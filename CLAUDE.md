@@ -181,6 +181,14 @@ Star Citizen 公會工具網站：玩家頁（艦長室、資料庫、規劃工�
   那裡新增一個），前端用 `frontend/src/utils/translations.js`。**不要再另外做 JSON 對照表**。
 - 翻譯包沒有、必須人工補的條目放 `src/data/sc_translation_manual.json`（同步時寫進同一張表，
   source=manual，不會被翻譯包覆蓋）；翻譯包有的一律以翻譯包為準。
+- **有對應中文就優先顯示中文**（全站一致）：名稱、類型、標題這類顯示文字，翻譯資料庫查得到中文就顯示中文
+  （英文放第二行 `.sf-name__en` 或括號），查不到才顯示英文；不要因為主檔的 `name_zh` 是空的就直接顯示英文。
+  - 主檔（`item_master` 等）的 `*_zh` 是同步當下的快照，可能比翻譯資料舊或沒對到：讀取時 `*_zh` 是空的，
+    再用英文名稱查一次（後端 `sc_zh.item_name_zh`、`vehicle_name_zh`…；`translation.by_english_name` 涵蓋
+    `item_Name*` 以外各種「…_Name」名稱 key，例如維克洛的人情 `TheCollector_Coin_Name`、商品 `items_commodities_*`）。
+  - 跨資料表顯示同一個東西時（例如維克洛交易的標題＝任務），用翻譯同步後會重新比對的那一份（任務主檔的 `title_zh`），
+    不要用自己存的舊快照。
+  - 新功能上線前檢查畫面上還有沒有「翻譯包明明有中文卻顯示英文」的地方，有就補查詢，不要留到使用者回報。
 - 例外：玩家頁「中文轉碼」的字典（社群 chsc-tw 的 textinput.txt，聊天輸入用的「中文字 ↔ @代碼」）是
   **字元編碼表、不是翻譯**，不放 `sc_translations`，另外快取在 `chat_code_dictionary`（見 `src/models/chat_code.py`）。
 

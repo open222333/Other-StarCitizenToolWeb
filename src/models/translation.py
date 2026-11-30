@@ -237,6 +237,41 @@ def by_english(text: str, prefixes: Iterable[str], lang: str = DEFAULT_LANG) -> 
     return _cached(('e', t, tuple(prefix_list), lang), load)
 
 
+#: 「名稱」類的 key（by_english_name 用）：物品／載具名稱、商品，以及各種「…_Name」結尾的物品名稱
+#: （例如 TheCollector_Coin_Name＝維克洛的人情、ItemGathering_ASD_HardDrive_Name＝聯科發安全驅動器）。
+_NAME_KEY_RANK = (
+    (re.compile(r'^manual\.(item|vehicle|commodity)\.'), 0),
+    (re.compile(r'^item_?name'), 1),
+    (re.compile(r'^vehicle_name'), 2),
+    (re.compile(r'^items_commodities_'), 3),
+    (re.compile(r'_name(_\d+)?$'), 4),
+)
+
+
+def by_english_name(text: str, lang: str = DEFAULT_LANG) -> Optional[str]:
+    """以英文名稱反查「名稱」類 key 的翻譯（by_english 只看指定開頭，這裡涵蓋遊戲裡各種名稱 key）。
+    多筆符合時依 _NAME_KEY_RANK 的順序、同一類取 key 最短的；不是名稱的 key（任務文字、說明…）不採用。"""
+    t = (text or '').strip().lower()
+    if not t:
+        return None
+
+    def load():
+        best = None
+        for row in _col().find({'en_lower': t}, {'key_lower': 1, 'text': 1}):
+            k = row.get('key_lower') or ''
+            rank = next((r for rx, r in _NAME_KEY_RANK if rx.search(k)), None)
+            if rank is None:
+                continue
+            value = _translation_of(row, lang)
+            if not value:
+                continue
+            score = (rank, len(k), k)
+            if best is None or score < best[0]:
+                best = (score, value)
+        return best[1] if best else None
+    return _cached(('n', t, lang), load)
+
+
 def match_english(text: str, patterns: Iterable[str], lang: str = DEFAULT_LANG) -> Optional[tuple]:
     """以英文原文反查翻譯，key 用正規式（re.search，比對小寫 key）篩選，回傳
     `(key_lower, 翻譯)`；查不到回 None。

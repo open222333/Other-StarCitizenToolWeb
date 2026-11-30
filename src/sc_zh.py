@@ -99,7 +99,8 @@ def item_name_zh(en_name: str = '', class_name: str = '', lang: str = DEFAULT_LA
         value = T.by_key(f'item_Name{cls}', lang)
         if value:
             return value
-    return T.by_english(en_name, [_manual('item'), 'item_name'], lang)
+    # 先看物品名稱 key；沒有再找遊戲裡其他「名稱」類 key（例如維克洛的人情是 TheCollector_Coin_Name）
+    return T.by_english(en_name, [_manual('item'), 'item_name'], lang) or T.by_english_name(en_name, lang)
 
 
 # ── 地點 ────────────────────────────────────────────────────────────

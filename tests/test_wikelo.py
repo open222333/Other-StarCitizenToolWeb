@@ -169,3 +169,19 @@ def test_title_zh_from_mission_master_and_name_fallback(app, trades, monkeypatch
     assert row['title_zh'] == '阿斯加德戰鬥改裝'
     assert row['requirements'][1]['name_zh'] == '固態硬碟'
     assert row['requirements'][0]['name_zh'] == '維克洛人情'
+
+
+def test_name_zh_from_any_name_key(app, seed_translations):
+    """名稱的中文不只在 item_Name*：維克洛的人情在 TheCollector_Coin_Name、商品在 items_commodities_*；
+    任務文字之類不是名稱的 key 不採用。"""
+    from src import sc_zh
+    seed_translations({
+        'TheCollector_Coin_Name': ('Wikelo Favor', '維克洛的人情'),
+        'ItemGathering_ASD_HardDrive_Name': ('ASD Secure Drive', '聯科發安全驅動器'),
+        'items_commodities_yormandi_eye': ('Yormandi Eye', '約曼迪眼'),
+        'Wikelo_Mission_Desc_01': ('Shiny Rock', '亮亮的石頭（任務文字）'),
+    })
+    assert sc_zh.item_name_zh('Wikelo Favor') == '維克洛的人情'
+    assert sc_zh.item_name_zh('asd secure drive') == '聯科發安全驅動器'
+    assert sc_zh.item_name_zh('Yormandi Eye') == '約曼迪眼'
+    assert sc_zh.item_name_zh('Shiny Rock') is None
