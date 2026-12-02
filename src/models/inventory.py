@@ -220,6 +220,9 @@ class Inventory:
         rows = list(cls._col().aggregate(data_pipeline, allowDiskUse=True))
         for row in rows:
             row['total_scu'] = uscu_to_scu(row.get('total_uscu'))
+        # 物品主檔的中文是同步快照，空的讀取時再查一次（見 sc_zh.fill_name_zh）
+        from src.sc_zh import fill_name_zh
+        fill_name_zh(rows, name_key='item_name', zh_key='item_name_zh', class_key='item_class_name')
         return rows, total
 
     @classmethod

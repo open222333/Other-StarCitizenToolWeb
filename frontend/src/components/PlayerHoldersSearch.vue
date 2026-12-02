@@ -117,7 +117,10 @@
               <i :class="WHO_KIND_ICON[row.kind]" class="me-1"></i>{{ WHO_KIND_LABEL[row.kind] }}</span></td>
             <td class="d-none d-md-table-cell" :class="{ 'who-na': !row.typeLabel }" data-label="類型">{{ row.typeLabel }}</td>
             <td class="d-none d-lg-table-cell" :class="{ 'who-na': !row.sizeLabel }" data-label="尺寸">{{ row.sizeLabel }}</td>
-            <td class="d-none d-lg-table-cell" :class="{ 'who-na': !row.mfr }" data-label="廠商">{{ row.mfr }}</td>
+            <td class="d-none d-lg-table-cell" :class="{ 'who-na': !row.mfr }" data-label="廠商">
+              <MfrTag v-if="row.kind === 'fleet' && row.mfr" :name="row.src.vehicle?.manufacturer_name" :code="row.src.vehicle?.manufacturer_code" />
+              <template v-else>{{ row.mfr }}</template>
+            </td>
             <td class="text-end text-nowrap d-none d-xl-table-cell" :class="{ 'who-na': !row.cargo }" data-label="載貨">{{ row.cargo ? scuLabel(row.cargo) : '' }}</td>
             <td class="text-end" data-label="持有人數">{{ row.holders }}</td>
             <td class="text-end" :class="{ 'who-na': row.qty == null }" data-label="數量">{{ row.qty ?? '' }}</td>
@@ -203,6 +206,7 @@
 </template>
 
 <script setup>
+import MfrTag from '@/components/MfrTag.vue'
 import SfChoice from '@/components/SfChoice.vue'
 /**
  * 查詢持有資訊（從 views/MyPlayerView.vue 拆出來，待辦 3-6）：別人的東西，唯讀。

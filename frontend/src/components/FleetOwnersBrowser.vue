@@ -63,7 +63,7 @@
                   <span v-else class="text-muted">—</span>
                 </td>
                 <td class="text-end">{{ r.quantity ?? '—' }}</td>
-                <td>{{ r.vehicle?.manufacturer_name || r.vehicle?.manufacturer_code || '—' }}</td>
+                <td>{{ manufacturerLabel(r.vehicle?.manufacturer_name, r.vehicle?.manufacturer_code) }}</td>
                 <td>{{ r.vehicle?.role_zh ? `${r.vehicle.role_zh}（${r.vehicle.role}）` : (r.vehicle?.role || '—') }}</td>
                 <td class="text-end">{{ r.vehicle?.size_class ?? '—' }}</td>
                 <td>
@@ -94,6 +94,7 @@
 </template>
 
 <script setup>
+import { manufacturerLabel } from '@/utils/vehicle'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { vehicleApi } from '@/api'
 import SortTh from '@/components/SortTh.vue'

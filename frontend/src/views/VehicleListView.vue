@@ -156,7 +156,7 @@
                     <span v-if="v?.system_note" class="badge bg-info text-dark ms-1" title="系統說明：同名變體的區別">{{ v.system_note }}</span>
                     <span v-if="v.class_name" class="small text-muted ms-1">{{ v.class_name }}</span>
                   </td>
-                  <td class="small">{{ v.manufacturer_name || v.manufacturer_code || '—' }}</td>
+                  <td class="small">{{ manufacturerLabel(v.manufacturer_name, v.manufacturer_code) }}</td>
                   <td class="small">{{ v.career || '—' }}</td>
                   <td class="small">{{ v.role_zh ? `${v.role_zh}（${v.role}）` : (v.role || '—') }}</td>
                   <td class="text-end small">{{ v.size_class ?? '—' }}</td>
@@ -236,6 +236,7 @@
 </template>
 
 <script setup>
+import { manufacturerLabel } from '@/utils/vehicle'
 import SfChoice from '@/components/SfChoice.vue'
 import { groupRoleOptions } from '@/utils/vehicleRole'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'

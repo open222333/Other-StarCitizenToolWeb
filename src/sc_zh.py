@@ -103,6 +103,22 @@ def item_name_zh(en_name: str = '', class_name: str = '', lang: str = DEFAULT_LA
     return T.by_english(en_name, [_manual('item'), 'item_name'], lang) or T.by_english_name(en_name, lang)
 
 
+def fill_name_zh(rows, name_key: str = 'name', zh_key: str = 'name_zh', class_key: str = 'class_name',
+                 lang: str = DEFAULT_LANG):
+    """主檔讀出來的列（一筆 dict 或清單）：name_zh 是空的，用英文名稱（＋class name）再查一次翻譯補上，原地修改並回傳。
+    主檔的 name_zh 是同步當下的快照，翻譯包後來才有的、或在 item_Name* 以外的名稱 key（例如維克洛的人情）
+    要等下一輪同步才會寫進去；讀取時補，畫面就不用等（CLAUDE.md「有對應中文就優先顯示中文」）。翻譯查詢有行程內快取。"""
+    if not rows:
+        return rows
+    for r in ([rows] if isinstance(rows, dict) else rows):
+        if not isinstance(r, dict) or r.get(zh_key) or not r.get(name_key):
+            continue
+        zh = item_name_zh(r.get(name_key) or '', r.get(class_key) or '', lang)
+        if zh and zh != r.get(name_key):
+            r[zh_key] = zh
+    return rows
+
+
 # ── 地點 ────────────────────────────────────────────────────────────
 
 #: 地點名稱會出現在好幾類 key 底下：星系本體（StantonN_…）、小行星帶採礦基地、

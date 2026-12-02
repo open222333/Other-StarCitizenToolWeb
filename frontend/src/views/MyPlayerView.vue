@@ -911,7 +911,7 @@
             <!-- 手機／平板藏次要欄位（「詳細」裡都看得到）；尺寸 ≥992、租用 ≥1200、aUEC／美金 ≥1400 才顯示，平板與一般筆電不用橫向捲 -->
             <td class="d-none d-md-table-cell" data-label="類型">{{ vehicleTypeLabel(row.vehicle?.vehicle_type) || '—' }}</td>
             <td class="d-none d-lg-table-cell" data-label="尺寸">{{ vehicleSizeLabel(row.vehicle?.size_class) || '—' }}</td>
-            <td class="d-none d-lg-table-cell" data-label="廠商" :title="row.vehicle?.manufacturer_name || row.vehicle?.manufacturer_code">{{ manufacturerShort(row.vehicle?.manufacturer_name, row.vehicle?.manufacturer_code) }}</td>
+            <td class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="row.vehicle?.manufacturer_name" :code="row.vehicle?.manufacturer_code" /></td>
             <td class="d-none d-lg-table-cell" data-label="角色">{{ vehicleRoleLabel(row.vehicle?.role, row.vehicle?.role_zh) || '—' }}</td>
             <td class="text-end text-nowrap" data-label="載貨">{{ scuLabel(row.vehicle?.cargo_capacity_scu) }}</td>
             <td class="text-end text-nowrap" data-label="美金">{{ fmtUsd(row.vehicle?.msrp) }}</td>
@@ -1115,6 +1115,7 @@ import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CU
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfBackToTop from '@/components/SfBackToTop.vue'
+import MfrTag from '@/components/MfrTag.vue'
 import GameLogReader from '@/components/GameLogReader.vue'
 import PayoutCalculator from '@/components/PayoutCalculator.vue'
 import CargoLoader from '@/components/CargoLoader.vue'
@@ -1143,7 +1144,7 @@ import AutocompleteField from '@/components/AutocompleteField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import { blueprintTypeLabel, blueprintTypeOptions as blueprintTypeOptionsOf } from '@/utils/blueprintOutputType'
 import { dismantleHits, materialLabel } from '@/utils/blueprintMaterial'
-import { groupRoleOptions, manufacturerLabel, manufacturerShort, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
+import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 // 地點中文：跟全站一樣查資料庫的翻譯（utils/translations.js），不在前端放對照表
 import { loadKnownLocations, loadStorageLocations, loadTranslations, translate } from '@/utils/translations'
 import { nameLabel, searchBlueprintNames } from '@/utils/nameLookup'

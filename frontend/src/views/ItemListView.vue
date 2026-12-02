@@ -108,7 +108,7 @@
                   <td class="text-end small">{{ it.grade ?? '—' }}
                     <div v-if="it.item_class" class="text-muted text-nowrap">{{ itemClassZh(it.item_class) || it.item_class }}</div>
                   </td>
-                  <td class="small">{{ it.manufacturer_name || it.manufacturer_code || '—' }}</td>
+                  <td class="small">{{ manufacturerLabel(it.manufacturer_name, it.manufacturer_code) }}</td>
                   <td class="text-end small text-nowrap">{{ it.volume_scu ? fmtNum(it.volume_scu) : '—' }}</td>
                   <td class="text-end small text-nowrap">
                     <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }}
@@ -140,6 +140,7 @@
 </template>
 
 <script setup>
+import { manufacturerLabel } from '@/utils/vehicle'
 import SfChoice from '@/components/SfChoice.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { itemApi } from '@/api'

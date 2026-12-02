@@ -210,3 +210,89 @@ class ItemTypeGroups:
         _col().update_one({'_id': ITEM_TYPE_GROUPS_ID}, {'$set': {
             'value': clean, 'updated_at': datetime.utcnow(), 'updated_by': updated_by}}, upsert=True)
         return {'groups': clean, 'custom': True}
+
+
+# ═══════════════════════════════════════════════════════════
+#  船廠代表色（待辦 K1）
+# ═══════════════════════════════════════════════════════════
+
+MANUFACTURER_COLORS_ID = 'manufacturer_colors'
+MFR_COLORS_MAX = 80
+_HEX_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
+_MFR_CODE_RE = re.compile(r'^[A-Za-z0-9_\-]{1,12}$')
+#: 預設值：使用者提供的建議色（依遊戲內飛船外觀、駕駛艙介面、廠商標誌，不是 CIG 官方色票）。
+#: code＝廠商代碼（翻譯包 manufacturer_Name<代碼>、載具主檔 manufacturer_code）；names＝英文全名（代碼對不到時用名稱比對）。
+DEFAULT_MANUFACTURER_COLORS = [
+    {'code': 'RSI', 'names': ['Roberts Space Industries'], 'label': '淡科技藍', 'hex': '#75B8D0', 'role': '科技、太空探索'},
+    {'code': 'AEGS', 'names': ['Aegis Dynamics'], 'label': '鋼鐵灰', 'hex': '#46515D', 'role': '軍事、重型戰艦'},
+    {'code': 'ANVL', 'names': ['Anvil Aerospace'], 'label': '軍用藍灰', 'hex': '#526A80', 'role': '軍事、戰鬥機'},
+    {'code': 'DRAK', 'names': ['Drake Interplanetary'], 'label': '深煤灰', 'hex': '#343B36', 'role': '粗獷、工業、海盜'},
+    {'code': 'ORIG', 'names': ['Origin Jumpworks', 'Origin'], 'label': '珍珠銀白', 'hex': '#D8DEE5', 'role': '奢華、高級、優雅'},
+    {'code': 'CRUS', 'names': ['Crusader Industries'], 'label': '航空藍', 'hex': '#6597BD', 'role': '航空、商務、運輸'},
+    {'code': 'MISC', 'names': ['Musashi Industrial & Starflight Concern', 'MISC'], 'label': '工業青綠', 'hex': '#568C88', 'role': '工業、可靠、實用'},
+    {'code': 'MRAI', 'names': ['Mirai'], 'label': '科技青', 'hex': '#32AFC3', 'role': '高性能、競速'},
+    {'code': 'ARGO', 'names': ['Argo Astronautics'], 'label': '工程橘', 'hex': '#E68B36', 'role': '工程、貨運、作業'},
+    {'code': 'CNOU', 'names': ['Consolidated Outland'], 'label': '探索綠', 'hex': '#718B5D', 'role': '平價、探索、民用'},
+    {'code': 'GRIN', 'names': ['Greycat Industrial'], 'label': '工業黃', 'hex': '#D4A62F', 'role': '工業、工程車輛'},
+    {'code': 'TMBL', 'names': ['Tumbril Land Systems', 'Tumbril'], 'label': '軍用卡其', 'hex': '#89815B', 'role': '地面軍事載具'},
+    {'code': 'XNAA', 'names': ['Aopoa'], 'label': '西安青', 'hex': '#478F91', 'role': '西安科技、異星設計'},
+    {'code': 'GAMA', 'names': ['Gatac Manufacture', 'Gatac'], 'label': '異星紫', 'hex': '#8272A7', 'role': '西安工業、異星科技'},
+    {'code': 'ESPR', 'names': ['Esperia'], 'label': '古銅金', 'hex': '#92785A', 'role': '異星仿製、復古'},
+    {'code': 'KRIG', 'names': ['Kruger Intergalactic'], 'label': '鈦金屬灰', 'hex': '#666D79', 'role': '精密武器、輕型戰機'},
+    {'code': 'BANU', 'names': ['Banu'], 'label': '古金色', 'hex': '#B69A55', 'role': '外星商業、貿易'},
+    {'code': 'VNCL', 'names': ['Vanduul'], 'label': '異族暗紅', 'hex': '#873F49', 'role': '外星軍事、侵略性'},
+    {'code': 'GREY', 'names': ["Grey's Market"], 'label': '舊化棕', 'hex': '#82745E', 'role': '黑市、廢品、改裝'},
+    {'code': '', 'names': ['Casse Aerospace'], 'label': '航空灰藍', 'hex': '#71899C', 'role': '航空、飛行器'},
+    {'code': '', 'names': ['Elio-Harman', 'Elio Harman'], 'label': '科技綠', 'hex': '#668A76', 'role': '航太、科技'},
+]
+
+
+def _clean_text(value, limit: int) -> str:
+    return value.strip()[:limit] if isinstance(value, str) else ''
+
+
+class ManufacturerColors:
+    """船廠代表色：每家廠商一個主色（列表、配裝等顯示廠商的地方用它標示，其他顏色照網站主題）。
+    存在 app_settings 的 manufacturer_colors；沒存過（或「恢復預設」）用 DEFAULT_MANUFACTURER_COLORS。"""
+
+    @staticmethod
+    def get() -> dict:
+        doc = _col().find_one({'_id': MANUFACTURER_COLORS_ID}) or {}
+        value = doc.get('value')
+        if not isinstance(value, list):
+            return {'colors': [dict(c, names=list(c['names'])) for c in DEFAULT_MANUFACTURER_COLORS], 'custom': False}
+        return {'colors': [dict(c) for c in value if isinstance(c, dict)], 'custom': True}
+
+    @staticmethod
+    def set(colors, updated_by=None) -> dict:
+        """colors：[{code, names, label, hex, role}]；None／空陣列＝恢復預設。格式不對丟 ValueError。"""
+        if not colors:
+            _col().delete_one({'_id': MANUFACTURER_COLORS_ID})
+            return ManufacturerColors.get()
+        if not isinstance(colors, list) or len(colors) > MFR_COLORS_MAX:
+            raise ValueError(f'最多 {MFR_COLORS_MAX} 家廠商')
+        clean, codes, names_seen = [], set(), set()
+        for i, c in enumerate(colors, start=1):
+            if not isinstance(c, dict):
+                raise ValueError('格式錯誤')
+            code = _clean_text(c.get('code'), 12).upper()
+            if code and not _MFR_CODE_RE.match(code):
+                raise ValueError(f'第 {i} 筆：代碼只能是英數字（最多 12 字）')
+            names = [n for n in dict.fromkeys(_clean_text(n, 60) for n in (c.get('names') or [])) if n][:5]
+            if not code and not names:
+                raise ValueError(f'第 {i} 筆：代碼或廠商名稱至少填一個')
+            if code and code in codes:
+                raise ValueError(f'代碼 {code} 重複')
+            for n in names:
+                if n.lower() in names_seen:
+                    raise ValueError(f'廠商名稱「{n}」重複')
+                names_seen.add(n.lower())
+            codes.add(code)
+            hex_ = _clean_text(c.get('hex'), 7)
+            if not _HEX_RE.match(hex_):
+                raise ValueError(f'第 {i} 筆：色碼要是 #RRGGBB')
+            clean.append({'code': code, 'names': names, 'label': _clean_text(c.get('label'), 12),
+                          'hex': hex_.upper(), 'role': _clean_text(c.get('role'), 30)})
+        _col().update_one({'_id': MANUFACTURER_COLORS_ID}, {'$set': {
+            'value': clean, 'updated_at': datetime.utcnow(), 'updated_by': updated_by}}, upsert=True)
+        return {'colors': clean, 'custom': True}

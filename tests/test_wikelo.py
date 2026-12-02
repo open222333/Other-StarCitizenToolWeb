@@ -185,3 +185,25 @@ def test_name_zh_from_any_name_key(app, seed_translations):
     assert sc_zh.item_name_zh('asd secure drive') == '聯科發安全驅動器'
     assert sc_zh.item_name_zh('Yormandi Eye') == '約曼迪眼'
     assert sc_zh.item_name_zh('Shiny Rock') is None
+
+
+def test_fill_name_zh_on_read(app, seed_translations):
+    """主檔 name_zh 是空的（同步時還沒有翻譯）：讀取時用英文名稱補（物品列表、單筆、names_by_ids）。"""
+    from src.models.item import ItemMaster
+    seed_translations({'TheCollector_Coin_Name': ('Wikelo Favor', '維克洛的人情')})
+    get_db()['item_master'].insert_many([
+        {'_id': 'fav', 'name': 'Wikelo Favor', 'name_lower': 'wikelo favor', 'name_zh': None, 'is_current': True},
+        {'_id': 'kept', 'name': 'Other', 'name_lower': 'other', 'name_zh': '原本的中文', 'is_current': True},
+    ])
+    assert ItemMaster.get('fav')['name_zh'] == '維克洛的人情'
+    assert ItemMaster.names_by_ids(['fav', 'kept']) == {
+        'fav': {'name': 'Wikelo Favor', 'name_zh': '維克洛的人情', 'type': None, 'output_type': None, 'is_available_by_default': None},
+        'kept': {'name': 'Other', 'name_zh': '原本的中文', 'type': None, 'output_type': None, 'is_available_by_default': None}}
+    rows, _ = ItemMaster.list_all(ids=['fav'])
+    assert rows[0]['name_zh'] == '維克洛的人情'
+
+
+def test_prerequisite_title_zh(app, trades):
+    get_db()['mission_master'].insert_one({'_id': '028d7a46', 'title': 'Wikelo Arrive to System', 'title_zh': '維克洛抵達星系'})
+    g = wikelo.get(ROW['uuid'])['prerequisite_groups'][0]
+    assert g['missions'][0]['title_zh'] == '維克洛抵達星系'

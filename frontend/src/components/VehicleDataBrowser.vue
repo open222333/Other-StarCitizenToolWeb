@@ -75,7 +75,7 @@
             <!-- 手機／平板藏次要欄位（「詳細」裡都看得到；手機卡片照樣顯示） -->
             <td class="d-none d-md-table-cell text-nowrap" data-label="類型">{{ vehicleTypeLabel(v.vehicle_type) || '—' }}</td>
             <td class="d-none d-lg-table-cell" data-label="尺寸">{{ vehicleSizeLabel(v.size_class) || '—' }}</td>
-            <td class="d-none d-lg-table-cell" data-label="廠商" :title="v.manufacturer_name || v.manufacturer_code">{{ manufacturerShort(v.manufacturer_name, v.manufacturer_code) }}</td>
+            <td class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="v.manufacturer_name" :code="v.manufacturer_code" /></td>
             <td class="d-none d-xl-table-cell" data-label="角色">{{ vehicleRoleLabel(v.role, v.role_zh) || '—' }}</td>
             <td class="text-end text-nowrap" data-label="載貨">{{ v.cargo_capacity_scu ? `${fmtNum(v.cargo_capacity_scu)} SCU` : '—' }}</td>
             <td class="text-end text-nowrap" data-label="美金">{{ fmtUsd(v.msrp) }}</td>
@@ -163,6 +163,7 @@
 </template>
 
 <script setup>
+import MfrTag from '@/components/MfrTag.vue'
 import { toast } from '@/utils/toast'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { scrollToListTop } from '@/utils/scrollAnchor'
@@ -178,7 +179,7 @@ import WikeloButton from '@/components/WikeloButton.vue'
 import ShipPriceButton from '@/components/ShipPriceButton.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { fmtAuec, fmtUsd, auecPerUsd, fmtAuecPerUsd, vehicleRangeParams } from '@/utils/uexCommodity'
-import { manufacturerShort, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
+import { vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 
 const props = defineProps({
   /** 帶身分的 fetch（玩家頁傳 playerFetch），回傳 Response 或 null */

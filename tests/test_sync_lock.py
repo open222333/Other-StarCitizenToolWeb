@@ -404,3 +404,14 @@ def test_cancel_endpoint(client, auth_headers, sync_mod, monkeypatch):
     body = client.post('/item/sync-jobs/items/cancel', headers=auth_headers).get_json()
     assert body['success'] and body['state'] == 'queued'
     assert client.post('/item/sync-jobs/items/cancel').status_code == 401
+
+
+def test_unknown_job_clears_queued_flag(app, sync_mod, monkeypatch):
+    """api 比 worker 新、派了這個 worker 不認得的項目：任務失敗，但「排隊中」標記一定要清掉
+    （不能經過 order_jobs，它會把不認得的 key 丟掉，那筆就一直卡在排隊中；6a31583 的修正）。"""
+    now = datetime.utcnow()
+    get_db()['sync_jobs'].update_one({'_id': 'brand_new_job'}, {'$set': {
+        'queued': True, 'queued_at': now, 'queued_task_id': 'task-x'}}, upsert=True)
+    with pytest.raises(ValueError):
+        sync_mod.sync_scdata.apply(kwargs={'jobs': ['brand_new_job']}, task_id='task-x').get()
+    assert get_db()['sync_jobs'].find_one({'_id': 'brand_new_job'})['queued'] is False

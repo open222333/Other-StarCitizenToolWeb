@@ -70,7 +70,10 @@ def _slot_items(slots, out: set):
 
 
 def _clean_item(doc: dict) -> dict:
+    """配件文件 → 回給前端的形狀（_id 改叫 id）；name_zh 是空的讀取時再查一次翻譯（見 sc_zh.fill_name_zh）。"""
+    from src.sc_zh import fill_name_zh
     doc['id'] = doc.pop('_id')
+    fill_name_zh(doc)
     return doc
 
 

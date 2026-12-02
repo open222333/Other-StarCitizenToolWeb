@@ -65,7 +65,7 @@
                     <td data-label="類型">{{ itemTypeLabel(it.type, it.sub_type) || '—' }}</td>
                     <td class="d-none d-md-table-cell" data-label="尺寸">{{ it.size !== null && it.size !== undefined ? `S${it.size}` : '—' }}</td>
                     <td class="d-none d-md-table-cell" data-label="等級">{{ it.grade ?? '—' }}</td>
-                    <td class="d-none d-lg-table-cell" data-label="廠商" :title="it.manufacturer_name || it.manufacturer_code">{{ manufacturerShort(it.manufacturer_name, it.manufacturer_code) }}</td>
+                    <td class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="it.manufacturer_name" :code="it.manufacturer_code" /></td>
                     <td v-if="showDismantle" class="text-end text-nowrap" data-label="拆解回收">{{ fmtScu(dismantleScu(it)) }}</td>
                     <td class="text-end text-nowrap pe-3" data-label="最低價">
                       <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }} 起</template>
@@ -94,6 +94,7 @@
 </template>
 
 <script setup>
+import MfrTag from '@/components/MfrTag.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import SortSelect from '@/components/SortSelect.vue'
@@ -103,7 +104,6 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import ItemDetail from '@/components/ItemDetail.vue'
-import { manufacturerShort } from '@/utils/vehicle'
 import { itemTypeLabel, loadItemTypeZh } from '@/utils/itemType'
 import { fmtAuec } from '@/utils/uexCommodity'
 import { dismantleHits } from '@/utils/blueprintMaterial'

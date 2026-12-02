@@ -96,6 +96,7 @@
                         可製作</span>
                       <template v-if="!it.buyable && !it.blueprint">—</template>
                     </template>
+                    <MfrTag v-else-if="c.key === 'manufacturer' && (it.manufacturer_name || it.manufacturer)" :name="it.manufacturer_name" :code="it.manufacturer" />
                     <template v-else>{{ c.fmt(c.get(it), it) }}</template>
                   </td>
                 </tr>
@@ -115,6 +116,7 @@
 </template>
 
 <script setup>
+import MfrTag from '@/components/MfrTag.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import { computed, ref, watch } from 'vue'
 import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
@@ -130,7 +132,7 @@ import { baseColumns, componentColumns, visibleColumns } from '@/utils/component
 import { getJson } from '@/utils/getJson'
 import { itemTypeGroup } from '@/utils/itemType'
 import { classLabel, loadLoadoutZh, typeLabel } from '@/utils/loadoutLabels'
-import { manufacturerLabel } from '@/utils/vehicle'
+import { manufacturerLabel, manufacturerShort } from '@/utils/vehicle'
 import { toast } from '@/utils/toast'
 
 const props = defineProps({
@@ -261,7 +263,7 @@ const shown = computed(() => {
 
 // 欄位：基本欄＋這個種類有值的參數欄
 const cols = computed(() => [
-  ...baseColumns(classLabel),
+  ...baseColumns(classLabel, manufacturerShort),
   ...visibleColumns(componentColumns(type.value), items.value),
 ])
 const accessors = {}

@@ -35,6 +35,12 @@ class _MasterBase:
     PROJECTION: dict = {'name': 1}
 
     @classmethod
+    def _fill_zh(cls, rows):
+        """name_zh 是空的列，讀取時用英文名稱再查一次翻譯（主檔的 name_zh 是同步當下的快照；CLAUDE.md「有中文優先顯示中文」）。
+        子類別覆寫；預設不做事。rows 可以是一筆 dict 或清單，原地修改並回傳。"""
+        return rows
+
+    @classmethod
     def _col(cls):
         return get_db()[cls.COLLECTION]
 
@@ -42,7 +48,7 @@ class _MasterBase:
     def get(cls, doc_id: str, with_raw: bool = False) -> Optional[dict]:
         """按 uuid 取單筆。不過濾 is_current —— 庫存可能指向已下架的物品。
         預設不含 raw（整包上游原始資料，常比其他欄位加起來還大；待辦 2-2），要的話 with_raw=True。"""
-        return cls._col().find_one({'_id': doc_id}, None if with_raw else {'raw': 0})
+        return cls._fill_zh(cls._col().find_one({'_id': doc_id}, None if with_raw else {'raw': 0}))
 
     @classmethod
     def names_by_ids(cls, doc_ids) -> dict:
@@ -62,7 +68,8 @@ class _MasterBase:
             return {}
         rows = cls._col().find({'_id': {'$in': ids}},
                                {'_id': 1, 'name': 1, 'name_zh': 1, 'type': 1, 'output_type': 1,
-                                'is_available_by_default': 1})
+                                'is_available_by_default': 1, 'class_name': 1, 'output_class': 1})
+        rows = cls._fill_zh(list(rows))
         return {r['_id']: {'name': r.get('name'), 'name_zh': r.get('name_zh'), 'type': r.get('type'),
                            'output_type': r.get('output_type'),
                            'is_available_by_default': r.get('is_available_by_default')}
@@ -166,6 +173,11 @@ SOURCE_FILTERS = {'vehicle': 'vehicle-items', 'personal': {'$ne': 'vehicle-items
 
 class ItemMaster(_MasterBase):
     COLLECTION = 'item_master'
+
+    @classmethod
+    def _fill_zh(cls, rows):
+        from src.sc_zh import fill_name_zh
+        return fill_name_zh(rows, class_key='class_name')
     PROJECTION = {
         'name': 1, 'name_zh': 1, 'class_name': 1, 'type': 1, 'sub_type': 1,
         'size': 1, 'grade': 1, 'volume_uscu': 1, 'manufacturer_code': 1,
@@ -226,7 +238,7 @@ class ItemMaster(_MasterBase):
                                               sort=order, offset=offset, limit=limit, relevance=relevance)
         if meta is not None:
             meta['match'] = match
-        return rows, total
+        return cls._fill_zh(rows), total
 
     @classmethod
     def facets(cls, visible_only: bool = False, source: str = '') -> dict:
@@ -292,7 +304,7 @@ class ItemMaster(_MasterBase):
             fallback['name_lower'] = {'$regex': escape_regex(query).lower()}
             rows = list(cls._col().find(fallback, cls.PROJECTION)
                         .sort('name', ASCENDING).limit(limit))
-        return rows
+        return cls._fill_zh(rows)
 
     #: 「貼上清單」一次最多比對幾行
     MATCH_MAX_LINES = 50
@@ -797,6 +809,11 @@ class BlueprintMaster(_MasterBase):
     """
 
     COLLECTION = 'blueprint_master'
+
+    @classmethod
+    def _fill_zh(cls, rows):
+        from src.sc_zh import fill_name_zh
+        return fill_name_zh(rows, class_key='output_class')
     #: 列表的名稱搜尋欄位（規則見 src/models/name_search.py）
     NAME_FIELDS = name_search.NameFields(en=['name_lower'], zh=['name_zh'], code=['key'], sort_field='name')
     PROJECTION = {
@@ -815,7 +832,7 @@ class BlueprintMaster(_MasterBase):
     @classmethod
     def get(cls, doc_id: str) -> Optional[dict]:
         """按 uuid 取單筆（含 ingredients / dismantle_returns，但不含 raw）。"""
-        return cls._col().find_one({'_id': doc_id}, cls.DETAIL_PROJECTION)
+        return cls._fill_zh(cls._col().find_one({'_id': doc_id}, cls.DETAIL_PROJECTION))
 
     @classmethod
     def search(cls, query: str = '', limit: int = 25, include_retired: bool = False,
@@ -847,7 +864,7 @@ class BlueprintMaster(_MasterBase):
             fallback['name_lower'] = {'$regex': escape_regex(query).lower()}
             rows = list(cls._col().find(fallback, cls.PROJECTION)
                         .sort('name', ASCENDING).limit(limit))
-        return rows
+        return cls._fill_zh(rows)
 
     @classmethod
     def list_all(cls, limit: int = 50, offset: int = 0,
@@ -893,7 +910,7 @@ class BlueprintMaster(_MasterBase):
                                               relevance=not sort_by)
         if meta is not None:
             meta['match'] = match
-        return rows, total
+        return cls._fill_zh(rows), total
 
     @classmethod
     def for_output_item(cls, item_uuid: str) -> list:

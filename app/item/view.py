@@ -20,7 +20,7 @@ from src.models import uex_item_price, uex_vehicle_price
 from src.models.item_stats import describe as describe_item
 from src.models.mission import Faction, Mission
 from src.models.inventory import uscu_to_scu
-from src.models.app_setting import ItemTypeGroups
+from src.models.app_setting import ItemTypeGroups, ManufacturerColors
 from src.models.log import Log
 from src.models.sync_schedule import (JOB_KEYS, SCHEDULE_TZ, SyncJobs, SyncScheduleError,
                                       order_jobs)
@@ -280,6 +280,49 @@ def set_type_groups():
     Log.create(username, 'set_item_type_groups', '物品類型分組：' + (
         '、'.join(f"{g['label']}（{len(g['types']) + len(g['prefixes'])}）" for g in result['groups'])
         if result['custom'] else '恢復預設'), success=True)
+    return jsonify({'success': True, 'data': result})
+
+
+@app_item.route('/manufacturer-colors', methods=['GET'])
+@limiter.limit('120 per minute')
+def get_manufacturer_colors():
+    """船廠代表色（列表、配裝等顯示廠商的地方用）。公開，跟物品類型分組一樣是顯示設定，不用登入。
+    ---
+    tags: [Item]
+    responses:
+      200:
+        description: 成功，data.colors [{code, names, label, hex, role}]、data.custom（false＝程式預設）
+    """
+    return jsonify({'success': True, 'data': ManufacturerColors.get()})
+
+
+@app_item.route('/manufacturer-colors', methods=['PUT'])
+@admin_api(*WRITE_ROLES)
+def set_manufacturer_colors():
+    """設定船廠代表色（後台「系統設定」）。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        schema:
+          properties:
+            colors: {type: array, items: {type: object}, description: "[{code, names, label, hex, role}]；空陣列＝恢復預設"}
+    responses:
+      200:
+        description: 成功
+      400:
+        description: 格式錯誤
+    """
+    data = request.get_json(silent=True) or {}
+    username = get_jwt_identity()
+    try:
+        result = ManufacturerColors.set(data.get('colors'), updated_by=username)
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    Log.create(username, 'set_manufacturer_colors',
+               f"船廠代表色：{len(result['colors'])} 家" if result['custom'] else '船廠代表色：恢復預設', success=True)
     return jsonify({'success': True, 'data': result})
 
 

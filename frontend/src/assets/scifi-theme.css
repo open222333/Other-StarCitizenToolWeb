@@ -26,11 +26,11 @@
   /* 更弱的提示文字（placeholder、停用欄位），7.87:1 */
   --sf-text-dim:   #9fb0c7;
 
-  /* 單一強調色：藍為主，橘做為次要/警示強調 */
-  --sf-accent:     #3ea6ff;
-  --sf-accent-rgb: 62, 166, 255;
-  --sf-accent-2:   #ff8a3d;
-  --sf-accent-2-rgb: 255, 138, 61;
+  /* 單一強調色：預設「RSI 淡科技藍」為主，「ARGO 工程橘」做為次要/警示強調（stores/scifiTheme.js 的 ACCENTS bridge） */
+  --sf-accent:     #75b8d0;
+  --sf-accent-rgb: 117, 184, 208;
+  --sf-accent-2:   #e68b36;
+  --sf-accent-2-rgb: 230, 139, 54;
 
   /* ── 表面微調（surface tint）────────────────────────────────────
    * 深色主題可以用「疊一層半透明白」來做輸入框底、hover 底、chip 底；

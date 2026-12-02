@@ -120,7 +120,7 @@ onMounted(() => { loadWikeloIndex(props.fetcher) })
 const fmtInt = n => Number(n).toLocaleString('zh-TW')
 const isHit = r => !!r.item_uuid && props.highlight.includes(r.item_uuid)
 const pre = computed(() => [...new Set((props.trade.prerequisite_groups || [])
-  .flatMap(g => [...(g.missions || []).map(m => m.title), ...(g.required_tags || [])]))])
+  .flatMap(g => [...(g.missions || []).map(m => m.title_zh || m.title), ...(g.required_tags || [])]))])
 
 // 對照倉庫：SCU 計的（礦物、商品）沒有數量可比
 const hasInventory = computed(() => Array.isArray(props.inventory))

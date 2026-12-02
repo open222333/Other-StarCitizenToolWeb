@@ -92,6 +92,7 @@
 </template>
 
 <script setup>
+import { manufacturerShort } from '@/utils/vehicle'
 import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { childGroups } from '@/utils/loadoutCalc'
 import { fmtAuec } from '@/utils/uexCommodity'
@@ -149,7 +150,7 @@ const meta = computed(() => {
   const it = item.value
   if (!it) return lo.typeLabel(first.value.types)
   return [lo.typeLabel([`${it.type}.${it.sub_type}`]), it.name_zh && it.name_zh !== it.name ? it.name : '',
-    it.manufacturer, [it.grade, lo.classLabel(it.item_class)].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+    manufacturerShort(it.manufacturer_name, it.manufacturer), [it.grade, lo.classLabel(it.item_class)].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
 })
 </script>
 

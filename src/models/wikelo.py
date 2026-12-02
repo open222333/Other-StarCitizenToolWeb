@@ -88,8 +88,15 @@ def _attach_names(rows: list) -> list:
                                                    {'_id': 1, 'output_item_uuid': 1}).sort('_id', 1):
             blueprint.setdefault(b['output_item_uuid'], b['_id'])
     # 交易標題：任務主檔的中文（翻譯同步後會重新比對，見 Mission.refresh_translations）比同步當下的快照新
+    # 前置任務的標題也用任務主檔的中文
+    pre_ids = [m.get('uuid') for r in rows for g in (r.get('prerequisite_groups') or []) for m in (g.get('missions') or [])
+               if m.get('uuid')]
     mission_zh = {d['_id']: d for d in get_db()['mission_master'].find(
-        {'_id': {'$in': [r['_id'] for r in rows if r.get('_id')]}}, {'title_zh': 1, 'description_zh': 1})}
+        {'_id': {'$in': [r['_id'] for r in rows if r.get('_id')] + pre_ids}}, {'title_zh': 1, 'description_zh': 1})}
+    for r in rows:
+        for g in r.get('prerequisite_groups') or []:
+            for m in g.get('missions') or []:
+                m['title_zh'] = (mission_zh.get(m.get('uuid')) or {}).get('title_zh')
     for r in rows:
         m = mission_zh.get(r.get('_id')) or {}
         r['title_zh'] = m.get('title_zh') or r.get('title_zh')

@@ -18,15 +18,23 @@ const LS_ACCENT = 'sc_player_accent'
 const LS_BG = 'sc_player_bg'
 const LS_DENSITY = 'sc_player_density'
 
-/** 強調色。名稱走星際公民的語感，不用「藍色／綠色」這種純顏色名。 */
+/**
+ * 強調色：船廠風格（待辦 K3），名稱是「廠商＋代表色」，色調取自船廠代表色（後台「系統設定 › 船廠代表色」的預設值）。
+ * 太暗的代表色（AEGIS 鋼鐵灰、DRAKE 深煤灰…）當不了強調色，不列；偏暗的（CNOU、GATAC、VANDUUL、MISC）調亮一階，
+ * 深色底上才看得清楚（亮底模式的文字用色另由 readableOn() 自動調深）。
+ * id 沿用舊的（bridge、alert…），玩家存在瀏覽器裡的選擇不會失效；新增的放後面。
+ */
 export const ACCENTS = [
-  { id: 'bridge', name: '艦橋藍', accent: '#3ea6ff', accent2: '#ff8a3d' },
-  { id: 'alert', name: '警示橘', accent: '#ff8a3d', accent2: '#3ea6ff' },
-  { id: 'quantum', name: '量子綠', accent: '#34d399', accent2: '#fbbf24' },
-  { id: 'ion', name: '離子紫', accent: '#a78bfa', accent2: '#22d3ee' },
-  { id: 'redalert', name: '赤色警戒', accent: '#f87171', accent2: '#fbbf24' },
-  { id: 'amber', name: '琥珀', accent: '#fbbf24', accent2: '#3ea6ff' },
-  { id: 'ice', name: '冰藍', accent: '#22d3ee', accent2: '#a78bfa' },
+  { id: 'bridge', name: 'RSI 淡科技藍', accent: '#75b8d0', accent2: '#e68b36' },
+  { id: 'alert', name: 'ARGO 工程橘', accent: '#e68b36', accent2: '#75b8d0' },
+  { id: 'quantum', name: 'CNOU 探索綠', accent: '#8db36e', accent2: '#d4a62f' },
+  { id: 'ion', name: 'GATAC 異星紫', accent: '#9b8ad0', accent2: '#32afc3' },
+  { id: 'redalert', name: 'VANDUUL 異族紅', accent: '#d0606f', accent2: '#d4a62f' },
+  { id: 'amber', name: 'GREYCAT 工業黃', accent: '#d4a62f', accent2: '#75b8d0' },
+  { id: 'ice', name: 'MIRAI 科技青', accent: '#32afc3', accent2: '#9b8ad0' },
+  { id: 'crusader', name: 'CRUSADER 航空藍', accent: '#6597bd', accent2: '#e68b36' },
+  { id: 'misc', name: 'MISC 工業青綠', accent: '#5fa8a2', accent2: '#b69a55' },
+  { id: 'origin', name: 'ORIGIN 珍珠銀', accent: '#d8dee5', accent2: '#75b8d0' },
 ]
 
 /**

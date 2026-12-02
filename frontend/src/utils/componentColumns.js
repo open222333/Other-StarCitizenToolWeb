@@ -141,13 +141,14 @@ const COMMON = [
   col('price', '最低售價', it => it?.price ?? null, num(), 'aUEC'),
 ]
 
-/** 名稱、尺寸、等級、分類、廠商（每種都有，不會因為沒值被拿掉）；classLabel＝組件類別的中文（utils/loadoutLabels.js） */
-export const baseColumns = classLabel => [
+/** 名稱、尺寸、等級、分類、廠商（每種都有，不會因為沒值被拿掉）；classLabel＝組件類別的中文（utils/loadoutLabels.js），
+ *  mfrLabel(name, code)＝廠商顯示（玩家頁傳 utils/vehicle.js 的 manufacturerShort：有中文顯示中文） */
+export const baseColumns = (classLabel, mfrLabel = (name, code) => name || code || '—') => [
   textCol('name', '名稱', it => it?.name_zh || it?.name || null),
   textCol('size', '尺寸', it => it?.size ?? null, v => (isNum(v) ? `S${v}` : '—')),
   textCol('grade', '等級', it => it?.grade || null),
   textCol('item_class', '分類', it => it?.item_class || null, v => (v ? classLabel(v) : '—')),
-  textCol('manufacturer', '廠商', it => it?.manufacturer_name || it?.manufacturer || null),
+  textCol('manufacturer', '廠商', it => (it?.manufacturer_name || it?.manufacturer ? mfrLabel(it.manufacturer_name, it.manufacturer) : null)),
   // 取得方式：後端 annotate 的 buyable（UEX 買得到）、blueprint（有藍圖可製作）；排序時兩者都可的在前
   wideCol('acquire', '取得', it => (it?.buyable ? 2 : 0) + (it?.blueprint ? 1 : 0) || null, (v, it) => acquireLabel(it)),
 ]

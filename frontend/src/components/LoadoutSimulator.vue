@@ -120,9 +120,10 @@
           <SfState :loading="shipLoading" :error="shipError" @retry="reloadShip">
             <template v-if="ship">
               <!-- 船名 -->
-              <div :class="[cardClass, 'lo-card']">
+              <!-- 船卡左側色條＝船廠代表色（utils/manufacturerColors.js） -->
+              <div :class="[cardClass, 'lo-card', { 'lo-card--mfr': shipMfrColor }]" :style="shipMfrColor ? { '--lo-mfr': shipMfrColor.hex } : null">
                 <div class="card-body lo-hero">
-                  <div class="lo-mfr">{{ ship.manufacturer_name || ship.manufacturer }}</div>
+                  <div class="lo-mfr"><MfrTag :name="ship.manufacturer_name" :code="ship.manufacturer" /></div>
                   <h3 class="lo-title">{{ ship.name_zh || ship.name }}</h3>
                   <div v-if="ship.name_zh && ship.name_zh !== ship.name" class="lo-en">{{ ship.name }}</div>
                   <div class="lo-badges">
@@ -275,6 +276,8 @@
 </template>
 
 <script setup>
+import MfrTag from '@/components/MfrTag.vue'
+import { loadManufacturerColors, mfrColor } from '@/utils/manufacturerColors'
 import SfToggle from '@/components/SfToggle.vue'
 import { getJson as fetchJson } from '@/utils/getJson'
 import { computed, provide, reactive, ref, shallowReactive, watch } from 'vue'
@@ -303,6 +306,9 @@ import {
   autoAllocate, consumerLoad, consumers, generation, maxAllocate, powerPlantEm, setWithinGen, powerSummary, partShares,
 } from '@/utils/loadoutPower'
 
+// 船廠代表色（船卡左側色條）
+loadManufacturerColors()
+const shipMfrColor = computed(() => (ship.value ? mfrColor(ship.value.manufacturer_name, ship.value.manufacturer) : null))
 const props = defineProps({
   fetcher: { type: Function, required: true },
   active: { type: Boolean, default: false },
@@ -1037,4 +1043,5 @@ provide('loadout', { itemOf, open: openPicker, primary, secondary, itemLabel, ty
 @media (max-width: 575.98px) {
   .lo-tile__v { font-size: 1.1rem; }
 }
+.lo-card--mfr { border-left: 4px solid var(--lo-mfr) !important; }
 </style>

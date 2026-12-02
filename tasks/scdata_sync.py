@@ -948,7 +948,8 @@ def sync_scdata(self, jobs=None):
     :param jobs: 同步項目 key 清單，預設全部（見 src/models/sync_schedule.py 的 SYNC_JOBS）
     """
     task_id = getattr(self.request, 'id', None)
-    requested = order_jobs(JOB_KEYS if jobs is None else jobs)
+    # 去重但不過濾：不能經過 order_jobs，它會丟掉這個 worker 不認得的 key（見 finally）
+    requested = list(dict.fromkeys(JOB_KEYS if jobs is None else jobs))
     # 排隊時就在後台按了「終止」的項目不跑（worker 沒收到 revoke 的情況，例如當時 worker 沒開）
     cancelled = [k for k in requested if SyncJobs.take_cancelled_task(k, task_id)]
     if cancelled:
@@ -965,9 +966,11 @@ def sync_scdata(self, jobs=None):
         logger.error('scdata_sync: 上游 API 不可用: %s', exc)
         raise self.retry(exc=exc, countdown=600)
     finally:
-        # 沒拿到鎖而略過的項目也要把「排隊中」標記清掉
-        for key in order_jobs(JOB_KEYS if jobs is None else jobs):
-            SyncJobs.clear_queued(key, getattr(self.request, 'id', None))
+        # 沒拿到鎖而略過的項目也要把「排隊中」標記清掉。
+        # 不能經過 order_jobs：它會丟掉這個 worker 不認得的 key（api 比 worker 新、
+        # 派了新項目時），那筆就會一直卡在「排隊中」直到 QUEUE_STALE_MIN 過期（6a31583）。
+        for key in requested:
+            SyncJobs.clear_queued(key, task_id)
 
 
 def cancel_job(key: str, by: str = None) -> str:
