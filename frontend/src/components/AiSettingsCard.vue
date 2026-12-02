@@ -88,18 +88,35 @@
                       </template>
                       <span v-else class="text-muted">新增</span>
                     </td>
-                    <td class="small text-nowrap">
+                    <td class="small ai-quota">
                       <template v-if="k.id && keyRt(p.key, k.id).quota">
-                        <div v-for="q in quotaLines(keyRt(p.key, k.id).quota)" :key="q.kind" :title="q.title">
-                          {{ q.label }}
-                          <span v-if="q.done" class="text-muted">已重置</span>
-                          <template v-else>
-                            <span :class="{ 'text-danger fw-semibold': q.low }">{{ q.text }}</span>
-                            <span v-if="q.reset" class="text-muted"> · {{ q.reset }}</span>
-                          </template>
+                        <div v-for="q in quotaLines(keyRt(p.key, k.id).quota)" :key="q.kind" class="ai-quota__line" :title="q.title">
+                          <div class="d-flex align-items-baseline gap-1 text-nowrap">
+                            <span>{{ q.label }}</span>
+                            <span v-if="q.done" class="text-muted">已重置</span>
+                            <template v-else>
+                              <span :class="{ 'text-danger fw-semibold': q.low }">{{ q.text }}</span>
+                              <span v-if="q.reset" class="text-muted ms-auto">{{ q.reset }}</span>
+                            </template>
+                          </div>
+                          <div class="progress ai-quota__bar" role="progressbar" :aria-label="`${p.label} #${ki + 1} ${q.label}剩餘`"
+                            :aria-valuenow="q.pct" aria-valuemin="0" aria-valuemax="100">
+                            <div class="progress-bar" :class="q.barClass" :style="{ width: `${q.pct}%` }"></div>
+                          </div>
                         </div>
                         <div class="text-muted ai-keys__at">{{ fmtTime(keyRt(p.key, k.id).quota.at) }} 記錄</div>
                       </template>
+                      <!-- 沒有額度標頭（Gemini）但有設每日上限：用自己記的今天次數畫 -->
+                      <div v-else-if="k.id && k.daily_limit" class="ai-quota__line" :title="`今天已用 ${keyRt(p.key, k.id).today} 次（自己記的）`">
+                        <div class="d-flex align-items-baseline gap-1 text-nowrap">
+                          <span>今日上限</span>
+                          <span>{{ fmtNum(Math.max(0, +k.daily_limit - keyRt(p.key, k.id).today)) }}／{{ fmtNum(+k.daily_limit) }}</span>
+                        </div>
+                        <div class="progress ai-quota__bar" role="progressbar" :aria-label="`${p.label} #${ki + 1} 今日上限剩餘`"
+                          :aria-valuenow="dailyPct(k, p.key)" aria-valuemin="0" aria-valuemax="100">
+                          <div class="progress-bar" :class="barClass(dailyPct(k, p.key))" :style="{ width: `${dailyPct(k, p.key)}%` }"></div>
+                        </div>
+                      </div>
                       <span v-else-if="p.key === 'gemini'" class="text-muted">不提供</span>
                       <span v-else class="text-muted">—</span>
                     </td>
@@ -291,6 +308,11 @@ const runtime = key => cfg.value?.runtime?.[key] || { cooldown: 0, today: 0, wee
 const keyRt = (key, id) => runtime(key).keys?.[id] || { cooldown: 0, today: 0, week: 0, last_error: '' }
 // 剩餘額度（最後一次回應帶的 x-ratelimit-* 標頭）：重置時間過了就標「已重置」，數字只是當時的
 const fmtNum = n => (n === null || n === undefined) ? '?' : n >= 100000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US')
+const barClass = pct => (pct < 10 ? 'bg-danger' : pct < 50 ? 'bg-warning' : 'bg-success')
+function dailyPct(k, key) {
+  const limit = +k.daily_limit
+  return limit ? Math.max(0, Math.min(100, Math.round((limit - keyRt(key, k.id).today) / limit * 100))) : 0
+}
 function quotaLines(quota) {
   const now = Date.now()
   return [['requests', '請求'], ['tokens', 'token']].filter(([kind]) => quota[kind]).map(([kind, label]) => {
@@ -302,8 +324,10 @@ function quotaLines(quota) {
       const min = Math.ceil((reset - now) / 60000)
       resetText = min >= 60 ? `${Math.floor(min / 60)} 小時 ${min % 60} 分後重置` : `${min} 分後重置`
     }
+    // 進度條＝剩下的比例；重置時間過了當成滿的
+    const pct = done ? 100 : (q.limit && q.remaining !== null ? Math.max(0, Math.min(100, Math.round(q.remaining / q.limit * 100))) : 0)
     return {
-      kind, label, done, reset: resetText,
+      kind, label, done, reset: resetText, pct, barClass: barClass(pct),
       text: `${fmtNum(q.remaining)}／${fmtNum(q.limit)}`,
       low: !done && q.limit && q.remaining !== null && q.remaining / q.limit < 0.1,
       title: reset !== null ? `重置時間：${new Date(reset).toLocaleString('zh-TW', { hour12: false })}` : '',
@@ -447,6 +471,9 @@ onMounted(() => { load(); loadModels() })
 .ai-keys__limit { width: 6rem; }
 .ai-keys__err td { border-top: 0; }
 .ai-keys__at { font-size: var(--sf-fs-xs); }
+.ai-quota { min-width: 12rem; }
+.ai-quota__line + .ai-quota__line { margin-top: .3rem; }
+.ai-quota__bar { height: .35rem; margin-top: .15rem; }
 .ai-key--removed td { text-decoration: line-through; opacity: .55; }
 .ai-key--removed td:last-child { text-decoration: none; opacity: 1; }
 </style>
