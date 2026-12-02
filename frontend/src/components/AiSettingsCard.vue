@@ -1,6 +1,6 @@
 <!--
   後台「系統設定」：AI 問答（Discord /ask，只有 admin 看得到）。見 src/ai/、GET／PUT /data/ai/config。
-  - 啟用開關（關掉時 Discord /ask 不能用；下面的「測試」照樣可以用）
+  - 啟用開關（關掉時 Discord /ask 不能用；下面的「測試」照樣可以用）＋「Discord 設定說明」（展開看怎麼接到 Discord）
   - 供應商：照順序輪換（上下按鈕調整），各自的啟用、模型、目前狀態（冷卻中、今天次數）
   - 每家可以有好幾把 API key（例如朋友各自提供的免費 key）：提供者、key（只顯示末 4 碼；留空＝不改）、每日上限（空＝不限）、
     啟用、順序、刪除（儲存後才刪）；每把各自的冷卻、今天／近 7 天次數、最後錯誤、剩餘額度
@@ -19,9 +19,56 @@
       <div v-if="message && messageType === 'danger'" class="alert alert-danger py-2">{{ message }}</div>
       <div v-if="loading" class="text-muted small">載入中…</div>
       <template v-else-if="cfg">
-        <div class="form-check form-switch mb-3">
-          <input id="ai-enabled" v-model="form.enabled" class="form-check-input" type="checkbox" role="switch">
-          <label class="form-check-label" for="ai-enabled">開放 Discord /ask</label>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <div class="form-check form-switch mb-0">
+            <input id="ai-enabled" v-model="form.enabled" class="form-check-input" type="checkbox" role="switch">
+            <label class="form-check-label" for="ai-enabled">開放 Discord /ask</label>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" :aria-expanded="helpOpen ? 'true' : 'false'"
+            @click="helpOpen = !helpOpen">
+            <i class="bi me-1" :class="helpOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>Discord 設定說明</button>
+        </div>
+        <!-- 怎麼接到 Discord（使用者要求放在後台） -->
+        <div v-if="helpOpen" class="ai-help mb-3">
+          <div class="ai-help__step">
+            <div class="fw-semibold">一、建立 Discord 機器人（已經在用 /stock 等指令就跳過）</div>
+            <ol class="mb-0">
+              <li><a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → New Application</li>
+              <li>Bot 頁 → Reset Token，複製 token</li>
+              <li>Installation 頁 → Guild Install；Scopes 勾 <code>applications.commands</code>、<code>bot</code>；Permissions 只要 <code>Send Messages</code>、<code>Embed Links</code></li>
+              <li>用產生的連結把機器人邀進伺服器</li>
+              <li>Discord 開發者模式 → 右鍵伺服器 → 複製伺服器 ID</li>
+              <li>填進專案的 <code>.env</code>：<code>DISCORD_TOKEN=token</code>、<code>DISCORD_GUILD_ID=伺服器 ID</code>（留空的話指令最久約一小時才出現）</li>
+            </ol>
+            <div class="small text-muted">不需要開 Message Content Intent，全部都是斜線指令。</div>
+          </div>
+          <div class="ai-help__step">
+            <div class="fw-semibold">二、啟動或重啟機器人</div>
+            <pre class="ai-help__code mb-1">docker compose --profile background up -d bot
+docker compose --profile background restart bot   # 部署新程式後
+docker compose logs -f bot                         # 看到「已同步 N 個指令到 guild」就成功</pre>
+          </div>
+          <div class="ai-help__step">
+            <div class="fw-semibold">三、在這裡開啟</div>
+            <ol class="mb-0">
+              <li>下面至少一家供應商「新增 key」並貼上 API key</li>
+              <li>打開上面的「開放 Discord /ask」，按「儲存」</li>
+              <li>用下面的「測試」先問一題，確認 AI 回答正常</li>
+            </ol>
+          </div>
+          <div class="ai-help__step">
+            <div class="fw-semibold">四、在 Discord 使用</div>
+            <div>在伺服器頻道打 <code>/ask</code> 加上問題，例如「誰有大力神 C2？」。只能在伺服器裡用、不能私訊；
+              每人次數照下面的「每人每分鐘／每人每天」。</div>
+          </div>
+          <div class="ai-help__step">
+            <div class="fw-semibold">疑難排解</div>
+            <ul class="mb-0">
+              <li>沒看到 /ask：機器人要重啟過、紀錄有同步指令；沒填伺服器 ID 要等最久約一小時；同步了還看不到就在 Discord 按 Ctrl+R（Mac 是 Cmd+R）重新載入</li>
+              <li>回「AI 問答目前沒有開放」：「開放 Discord /ask」沒打開或沒儲存</li>
+              <li>回「暫時忙碌」：沒有啟用中的 key，或全部在冷卻／到上限；看各把 key 的「最後錯誤」</li>
+            </ul>
+          </div>
         </div>
 
         <div class="fw-semibold mb-2">供應商</div>
@@ -254,6 +301,7 @@ const question = ref('')
 const testing = ref(false)
 const testResult = ref(null)
 const logsOpen = ref(false)
+const helpOpen = ref(false)
 const logs = ref([])
 // 模型清單（ai_models）
 const models = ref([])
@@ -472,6 +520,11 @@ onMounted(() => { load(); loadModels() })
 .ai-keys__err td { border-top: 0; }
 .ai-keys__at { font-size: var(--sf-fs-xs); }
 .ai-quota { min-width: 12rem; }
+.ai-help { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem 1rem; font-size: var(--sf-fs-sm); }
+.ai-help__step + .ai-help__step { margin-top: .75rem; padding-top: .75rem; border-top: 1px dashed var(--bs-border-color); }
+.ai-help ol, .ai-help ul { padding-left: 1.25rem; }
+.ai-help__code { background: var(--bs-tertiary-bg); border-radius: .375rem; padding: .5rem .75rem; font-size: var(--sf-fs-xs);
+  white-space: pre-wrap; word-break: break-all; }
 .ai-quota__line + .ai-quota__line { margin-top: .3rem; }
 .ai-quota__bar { height: .35rem; margin-top: .15rem; }
 .ai-key--removed td { text-decoration: line-through; opacity: .55; }
