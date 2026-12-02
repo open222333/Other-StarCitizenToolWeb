@@ -88,6 +88,19 @@ BUILTIN_ITEM_TYPES = frozenset({
     'MainThruster', 'ManneuverThruster', 'FuelIntake', 'WeaponDefensive',
 })
 
+#: 物品類型：船上內裝（座椅、床、螢幕、控制台、門、燈、按鈕…），跟著船、不能單獨買賣，
+#: 同名的一大堆（「Seat」、「TRGT. STATUS」、「SHIELDS」…）→ 玩家頁不顯示。後台仍可以逐筆手動改回顯示。
+SHIP_INTERIOR_TYPES = frozenset({
+    'Seat', 'SeatAccess', 'SeatDashboard', 'Bed', 'Display', 'Door', 'Button',
+    'DockingCollar', 'LifeSupportVent', 'WheeledController', 'StatusScreen',
+})
+#: 船上內裝的名稱（類型是 Misc／Container 這種太廣的，用名稱判斷）
+_INTERIOR_NAME_RE = re.compile(r'^\s*(personal\s+storage|access|seat|bed|bunk)\b', re.IGNORECASE)
+_INTERIOR_NAME_TYPES = frozenset({'Misc', 'Container', 'Cargo', 'Usable'})
+
+#: 點防禦砲塔用的武器（例如 KLWE_LaserRepeater_PDC_S2，名稱跟一般版一樣）
+_PDC_RE = re.compile(r'(^|_)pdc(_|$)', re.IGNORECASE)
+
 #: 遠景低模：主力艦遠距離顯示用的低面數模型（例如 BEHR_LaserCannon_S7_LowPoly），名稱跟本體一樣
 _LOWPOLY_RE = re.compile(r'(^|_)lowpoly(_|$)', re.IGNORECASE)
 #: 船用武器（WeaponGun）這個尺寸以上是主力艦武器：玩家買不到也拆不下來（M9A 等一整批同名的變體）
@@ -103,8 +116,71 @@ def unfinished_reason(name) -> Optional[str]:
     return None
 
 
-def auto_reason(dataset: str, doc: dict) -> Optional[str]:
-    """自動判斷「不顯示」的原因（None = 顯示）。除了名稱，任務另外看上游的開發中旗標。"""
+def ship_only(doc: dict, ctx: Optional[dict]) -> Optional[str]:
+    """這個物品是不是某艘船專用的版本 → 船名（看不出來回 None）。
+
+    - tags 只有船的標籤（例如 CF-557 的 Idris 版只有 AEGS_Idris_M_PU）
+    - class_name 結尾帶船名（例如 KLWE_LaserRepeater_S5_Idris_M）
+    ctx 由 items_context() 準備（艦船代碼）；沒有 ctx 就不判斷。
+    """
+    if not ctx:
+        return None
+    tags = [t for t in (doc.get('tags') or []) if isinstance(t, str) and t]
+    ship_tags = ctx.get('ship_tags') or {}
+    if tags:
+        names = [ship_tags.get(_tag_key(t)) for t in tags]
+        if all(names):
+            return names[0]
+    cls = (doc.get('class_name') or '').lower()
+    if cls:
+        for suffix, name in (ctx.get('ship_suffixes') or {}).items():
+            if cls.endswith('_' + suffix) and len(cls) > len(suffix) + 1:
+                return name
+    return None
+
+
+def _tag_key(tag: str) -> str:
+    t = tag.strip().lower()
+    return t[:-3] if t.endswith('_pu') else t
+
+
+def items_context(docs, vehicles=None) -> dict:
+    """物品規則要的整體資訊：艦船標籤／代碼結尾 → 船名、「有一般版」的物品名稱（小寫）。
+
+    vehicles：[{class_name, name}]，沒給就從 vehicle_master＋ship_loadout_master 讀。
+    「一般版」＝同名物品裡不是點防禦、也不是船專用的那筆；只有一般版存在時，船專用版才藏起來，
+    避免把只有專用版的物品整個藏掉。
+    """
+    if vehicles is None:
+        db = get_db()
+        vehicles = list(db['vehicle_master'].find({}, {'class_name': 1, 'name': 1}))
+        vehicles += list(db['ship_loadout_master'].find({}, {'class_name': 1, 'name': 1}))
+    ship_tags, suffixes = {}, {}
+    for v in vehicles:
+        cls = (v.get('class_name') or '').strip()
+        if not cls or '_' not in cls:
+            continue
+        name = v.get('name') or cls
+        ship_tags.setdefault(cls.lower(), name)
+        short = cls.split('_', 1)[1].lower()        # AEGS_Idris_M → idris_m
+        if len(short) >= 4:
+            suffixes.setdefault(short, name)
+    ctx = {'ship_tags': ship_tags, 'ship_suffixes': suffixes}
+    generic = set()
+    for d in docs:
+        if d.get('is_current') is False:
+            continue
+        cls = d.get('class_name') or ''
+        if _PDC_RE.search(cls) or ship_only(d, ctx):
+            continue
+        generic.add((d.get('name') or '').strip().lower())
+    ctx['generic_names'] = generic
+    return ctx
+
+
+def auto_reason(dataset: str, doc: dict, ctx: Optional[dict] = None) -> Optional[str]:
+    """自動判斷「不顯示」的原因（None = 顯示）。除了名稱，任務另外看上游的開發中旗標。
+    ctx：物品用的整體資訊（items_context()），船專用版的判斷要用；沒給就不判斷船專用版。"""
     if dataset == 'missions':
         if doc.get('work_in_progress') is True:
             return '上游標記開發中'
@@ -120,6 +196,17 @@ def auto_reason(dataset: str, doc: dict) -> Optional[str]:
     if dataset == 'items' and doc.get('type') == 'WeaponGun' and isinstance(doc.get('size'), (int, float)) \
             and doc['size'] >= CAPITAL_WEAPON_SIZE:
         return f'主力艦武器（S{doc["size"]:g}）'
+    if dataset == 'items':
+        cls = doc.get('class_name') if isinstance(doc.get('class_name'), str) else ''
+        if cls and _PDC_RE.search(cls):
+            return f'點防禦砲塔（{cls}）'
+        if doc.get('type') in SHIP_INTERIOR_TYPES:
+            return f'船上內裝（{doc.get("type")}）'
+        if doc.get('type') in _INTERIOR_NAME_TYPES and _INTERIOR_NAME_RE.search(doc.get('name') or ''):
+            return f'船上內裝（{doc.get("name")}）'
+        ship = ship_only(doc, ctx)
+        if ship and (doc.get('name') or '').strip().lower() in (ctx or {}).get('generic_names', ()):
+            return f'{ship} 專用（{cls or "、".join(doc.get("tags") or [])}）'
     code = doc.get(_KEY_FIELDS.get(dataset, ''))
     if isinstance(code, str) and _KEY_UNFINISHED_RE.search(code):
         return f'代碼含測試／範本標記（{code}）'
@@ -156,8 +243,8 @@ def overrides(dataset: str) -> dict:
                                                            {'doc_id': 1, 'visible': 1})}
 
 
-def _state(dataset: str, doc: dict, override) -> dict:
-    reason = auto_reason(dataset, doc)
+def _state(dataset: str, doc: dict, override, ctx: Optional[dict] = None) -> dict:
+    reason = auto_reason(dataset, doc, ctx)
     auto = reason is None
     return {
         'player_visible_auto': auto,
@@ -171,7 +258,7 @@ def _state(dataset: str, doc: dict, override) -> dict:
 #: auto_reason() 會讀到的欄位（apply()／set_override() 只取這些）。auto_reason 新規則用到新欄位時要加在這裡，
 #: 否則讀到的永遠是 None、規則不會生效（tests/test_visibility.py 的 test_apply_items_uses_all_rule_fields 會抓）
 _EXTRA_FIELDS = {'work_in_progress': 1, 'not_for_release': 1, 'key': 1, 'debug_name': 1, 'class_name': 1,
-                 'type': 1, 'size': 1}
+                 'type': 1, 'size': 1, 'tags': 1, 'is_current': 1}
 
 STATE_FIELDS = ('player_visible_auto', 'player_hidden_reason', 'player_visible_override', 'player_visible')
 
@@ -184,9 +271,12 @@ def apply(dataset: str) -> int:
     col = get_db()[collection]
     manual = overrides(dataset)
     projection = {name_field: 1, **_EXTRA_FIELDS, **{f: 1 for f in STATE_FIELDS}}
+    rows = list(col.find({}, projection))
+    # 物品：船專用版要看同名的有沒有一般版，先整批算好
+    ctx = items_context(rows) if dataset == 'items' else None
     ops = []
-    for row in col.find({}, projection):
-        new = _state(dataset, row, manual.get(row['_id']))
+    for row in rows:
+        new = _state(dataset, row, manual.get(row['_id']), ctx)
         if any(row.get(k) != v for k, v in new.items()):
             ops.append(UpdateOne({'_id': row['_id']}, {'$set': new}))
     for i in range(0, len(ops), 1000):
@@ -220,7 +310,13 @@ def set_override(dataset: str, doc_id: str, value, username: str = '') -> Option
         _col().update_one({'_id': key}, {'$set': {
             'dataset': dataset, 'doc_id': doc_id, 'visible': value,
             'updated_by': username or None, 'updated_at': datetime.utcnow()}}, upsert=True)
-    state = _state(dataset, doc, value)
+    ctx = None
+    if dataset == 'items':
+        # 船專用版的判斷要看同名的其他物品
+        name = (doc.get(name_field) or '').strip()
+        siblings = list(get_db()[collection].find({'name': name}, {name_field: 1, **_EXTRA_FIELDS})) if name else [doc]
+        ctx = items_context(siblings)
+    state = _state(dataset, doc, value, ctx)
     if collection:
         get_db()[collection].update_one({'_id': doc_id}, {'$set': state})
     return state

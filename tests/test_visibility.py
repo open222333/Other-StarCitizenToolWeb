@@ -186,3 +186,60 @@ def test_sync_job_applies_visibility(app, monkeypatch):
     col = get_db()['starmap_master']
     assert col.find_one({'_id': 's-1'})['player_visible'] is True
     assert col.find_one({'_id': 's-2'})['player_visible'] is False
+
+
+def test_items_pdc_ship_only_and_interior(app):
+    """同名重複：點防禦版、船專用版（有一般版才藏）、船上內裝。"""
+    db = get_db()
+    db['vehicle_master'].insert_many([{'_id': 'v-idris', 'name': 'Idris-M', 'class_name': 'AEGS_Idris_M'},
+                                      {'_id': 'v-pol', 'name': 'Polaris', 'class_name': 'RSI_Polaris'}])
+    col = db['item_master']
+    col.delete_many({})
+    col.insert_many([
+        {'_id': 'cf227', 'name': 'CF-227 Badger Repeater', 'class_name': 'KLWE_LaserRepeater_S2', 'type': 'WeaponGun', 'size': 2},
+        {'_id': 'cf227pdc', 'name': 'CF-227 Badger Repeater', 'class_name': 'KLWE_LaserRepeater_PDC_S2', 'type': 'WeaponGun', 'size': 2},
+        {'_id': 'cf557', 'name': 'CF-557 Galdereen Repeater', 'class_name': 'KLWE_LaserRepeater_S5', 'type': 'WeaponGun', 'size': 5,
+         'tags': []},
+        {'_id': 'cf557i', 'name': 'CF-557 Galdereen Repeater', 'class_name': 'KLWE_LaserRepeater_S5_Idris_M', 'type': 'WeaponGun',
+         'size': 5, 'tags': ['AEGS_Idris_M_PU']},
+        # 只有船專用版、沒有一般版 → 不藏
+        {'_id': 'only', 'name': 'Polaris Special Cannon', 'class_name': 'XXXX_Cannon_S4_Polaris', 'type': 'WeaponGun', 'size': 4},
+        {'_id': 'seat', 'name': 'Seat', 'class_name': 'Seat_Pilot_AEGS', 'type': 'Seat'},
+        {'_id': 'scr', 'name': 'TRGT. STATUS', 'class_name': 'Display_Target', 'type': 'Display'},
+        {'_id': 'ps', 'name': 'Personal Storage', 'class_name': 'Storage_Box', 'type': 'Misc'},
+        {'_id': 'misc', 'name': 'Gold Pen', 'class_name': 'Misc_Pen', 'type': 'Misc'},
+    ])
+    V.apply('items')
+    r = {d['_id']: (d['player_visible'], d.get('player_hidden_reason')) for d in col.find()}
+    assert r['cf227'] == (True, None) and r['cf557'] == (True, None)
+    assert r['cf227pdc'] == (False, '點防禦砲塔（KLWE_LaserRepeater_PDC_S2）')
+    assert r['cf557i'] == (False, 'Idris-M 專用（KLWE_LaserRepeater_S5_Idris_M）')
+    assert r['only'] == (True, None), '同名沒有一般版就不藏'
+    assert r['seat'] == (False, '船上內裝（Seat）') and r['scr'] == (False, '船上內裝（Display）')
+    assert r['ps'] == (False, '船上內裝（Personal Storage）') and r['misc'] == (True, None)
+    # 手動改回顯示優先；取消後回到自動判斷（set_override 也要看得到同名的一般版）
+    assert V.set_override('items', 'cf557i', True, 'admin')['player_visible'] is True
+    assert V.set_override('items', 'cf557i', None)['player_hidden_reason'] == 'Idris-M 專用（KLWE_LaserRepeater_S5_Idris_M）'
+
+
+def test_item_list_same_name_and_report(app):
+    from src.models.item import ItemMaster
+    from src import item_same_name_report as rep
+    col = get_db()['item_master']
+    col.delete_many({})
+    col.insert_many([
+        {'_id': 'a', 'name': 'CF-227 Badger Repeater', 'name_lower': 'cf-227 badger repeater', 'class_name': 'KLWE_LaserRepeater_S2',
+         'type': 'WeaponGun', 'size': 2, 'is_current': True},
+        {'_id': 'b', 'name': 'CF-227 Badger Repeater', 'name_lower': 'cf-227 badger repeater', 'class_name': 'KLWE_LaserRepeater_S2_Danger',
+         'type': 'WeaponGun', 'size': 2, 'is_current': True},
+        {'_id': 'c', 'name': 'Other', 'name_lower': 'other', 'class_name': 'X_Other', 'type': 'Misc', 'is_current': True,
+         'player_visible': False},
+        {'_id': 'd', 'name': 'Other', 'name_lower': 'other', 'class_name': 'X_Other2', 'type': 'Misc', 'is_current': True},
+    ])
+    rows, _ = ItemMaster.list_all(visible_only=True)
+    same = {r['_id']: r['same_name'] for r in rows}
+    assert same == {'a': 2, 'b': 2, 'd': 1}, '玩家端只算看得到的'
+    rows, _ = ItemMaster.list_all()
+    assert {r['_id']: r['same_name'] for r in rows}['d'] == 2, '後台不篩時算全部'
+    r = rep.report()
+    assert r['groups'] == 1 and r['extra'] == 1 and r['top'][0] == ('CF-227 Badger Repeater', 2)

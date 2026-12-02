@@ -55,6 +55,8 @@
                       <span class="sf-name">
                         <span class="fw-semibold">{{ it.name_zh || it.name }}</span>
                         <span v-if="it.name_zh" class="sf-name__en">{{ it.name }}</span>
+                        <!-- 同名的物品不只一筆（例如不同尺寸、某船專用版）：列出差異分辨，只有同名時才顯示 -->
+                        <span v-if="it.same_name > 1" class="sf-name__en idb-same">{{ sameNameHint(it) }}</span>
                         <WikeloButton :uuids="[it._id]" :name="it.name_zh || it.name" button-class="mt-1" />
                         <!-- 拆解會回收的材料（有選材料時只列那幾種；後端 dismantle_hits） -->
                         <span v-if="it.dismantle_hits?.length" class="d-block small text-muted">
@@ -94,6 +96,7 @@
 </template>
 
 <script setup>
+import { sameNameHint } from '@/utils/itemSameName'
 import MfrTag from '@/components/MfrTag.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'

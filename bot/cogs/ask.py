@@ -3,14 +3,15 @@
 AI 供應商輪換、工具、紀錄、每人限流都在 src/ai/（後台「系統設定 › AI 問答」設定 key 與順序）。
 AI 呼叫是同步的 httpx，丟到 thread 跑，不卡住機器人。
 
-對話記憶（src/ai/conversation.py）：
-- 在一般頻道 /ask：回答後從那則回覆開一個討論串（機器人要有「建立公開討論串」權限，沒有就只回答不開串）
-- 在這種討論串裡再 /ask：帶上前幾輪的問答
-- 後台打開「討論串直接打字追問」（要 Message Content Intent）時，在串裡直接打字就會回答（on_message）
+對話記憶（src/ai/conversation.py）：不開討論串，記「這個人在這個頻道」最近的問答——
+同一個人在同一個頻道、後台設定的時間內（預設 1 小時）再 /ask，就接上他自己的上一題；
+/ask 選「重新開始」會清掉前文。後台打開「直接打字追問」（要 Message Content Intent）時，
+回覆機器人的回答或 @機器人 也算追問（on_message）。
 """
 
 import asyncio
 import logging
+import re
 
 import discord
 from discord import app_commands
@@ -22,30 +23,39 @@ from src.ai import conversation
 
 #: Discord embed 描述上限 4096 字，留一點空間
 ANSWER_MAX = 3900
-THREAD_NAME_MAX = 90
+#: 回答的 embed 標題開頭，on_message 用它認出「這是 AI 問答的回答」
+TITLE_MARK = '🤖 '
 
 log = logging.getLogger('sc-bot.ask')
 
 
-def _answer_embed(question: str, result: dict) -> discord.Embed:
+def conv_key(channel, user) -> str:
+    """一人一頻道的對話 key（討論串也是一個頻道）。"""
+    return conversation.key(getattr(channel, 'id', ''), getattr(user, 'id', ''))
+
+
+def _answer_embed(question: str, result: dict, turns: int = 0) -> discord.Embed:
     answer = result['answer']
     if len(answer) > ANSWER_MAX:
         answer = answer[:ANSWER_MAX] + '\n…（太長，後面省略）'
-    embed = base_embed('🤖 ' + (question if len(question) <= 200 else question[:200] + '…'),
+    embed = base_embed(TITLE_MARK + (question if len(question) <= 200 else question[:200] + '…'),
                        color=COLOR_INFO, description=answer)
     keys = result.get('keys') or []
     label = keys[-1] if keys else (result.get('providers') or [''])[-1]
-    embed.set_footer(text=f'AI：{label} · 可能有誤，請以網站為準 · {DISCLAIMER}')
+    cont = f'接續前 {turns} 題 · ' if turns else ''
+    embed.set_footer(text=f'{cont}AI：{label} · 可能有誤，請以網站為準 · {DISCLAIMER}')
     return embed
 
 
-async def _ask(question: str, user: discord.abc.User, thread_id=None) -> dict:
-    """問 AI（帶這個討論串的歷史），答完記進對話。失敗丟 AskError。"""
-    user_key = f'discord:{user.id}'
-    await asyncio.to_thread(ai_ask.check_rate, user_key)
-    history = await asyncio.to_thread(conversation.history, thread_id) if thread_id else []
-    result = await asyncio.to_thread(ai_ask.ask, question, f'{user_key}:{user}', 'discord', history)
-    return result
+async def answer(question: str, user, channel, restart: bool = False) -> tuple:
+    """問 AI（帶這個人在這個頻道的前文），答完記進對話。回傳 (result, 接續了幾題)；失敗丟 AskError。"""
+    key = conv_key(channel, user)
+    if restart:
+        await asyncio.to_thread(conversation.clear, key)
+    history = await asyncio.to_thread(conversation.history, key)
+    result = await asyncio.to_thread(ai_ask.ask, question, f'discord:{user.id}:{user}', 'discord', history)
+    await asyncio.to_thread(conversation.append, key, question, result['answer'])
+    return result, len(history) // 2
 
 
 class Ask(commands.Cog):
@@ -53,11 +63,11 @@ class Ask(commands.Cog):
         self.bot = bot
 
     @app_commands.command(name='ask', description='問 AI：公會持有、船艦／物品價格與規格、藍圖、任務、礦物、地點、維克洛…')
-    @app_commands.describe(question='想問的問題，例如：C2 遊戲幣多少？誰有大力神 C2？')
+    @app_commands.rename(restart='重新開始')
+    @app_commands.describe(question='想問的問題，例如：C2 遊戲幣多少？誰有大力神 C2？',
+                           restart='不接前面的對話，從這題重新開始')
     @app_commands.guild_only()
-    async def ask(self, interaction: discord.Interaction, question: str) -> None:
-        channel = interaction.channel
-        in_thread = isinstance(channel, discord.Thread) and await asyncio.to_thread(conversation.exists, channel.id)
+    async def ask(self, interaction: discord.Interaction, question: str, restart: bool = False) -> None:
         try:
             await asyncio.to_thread(ai_ask.check_rate, f'discord:{interaction.user.id}')
         except ai_ask.AskError as exc:
@@ -65,48 +75,42 @@ class Ask(commands.Cog):
             return
         await interaction.response.defer(thinking=True)
         try:
-            history = await asyncio.to_thread(conversation.history, channel.id) if in_thread else []
-            result = await asyncio.to_thread(ai_ask.ask, question, f'discord:{interaction.user.id}:{interaction.user}',
-                                             'discord', history)
+            result, turns = await answer(question, interaction.user, interaction.channel, restart)
         except ai_ask.AskError as exc:
             await interaction.followup.send(embed=error_embed(str(exc)))
             return
-        msg = await interaction.followup.send(embed=_answer_embed(question, result), wait=True)
-        thread_id = channel.id if in_thread else None
-        if not in_thread:
-            # 從這則回覆開討論串，之後在串裡追問會帶上前文
-            try:
-                thread = await msg.create_thread(name=question[:THREAD_NAME_MAX] or 'AI 問答', auto_archive_duration=60)
-                thread_id = thread.id
-                hint = ('在這個討論串直接打字就能追問' if getattr(self.bot, 'message_content', False)
-                        else '在這個討論串用 /ask 追問會接著前面的內容')
-                await thread.send(f'💬 {hint}。')
-            except (discord.Forbidden, discord.HTTPException):
-                log.info('不能開討論串（機器人沒有「建立公開討論串」權限？），只回答不記對話')
-        if thread_id:
-            await asyncio.to_thread(conversation.append, thread_id, question, result['answer'])
+        await interaction.followup.send(embed=_answer_embed(question, result, turns))
+
+    def _is_followup(self, message: discord.Message) -> bool:
+        """回覆機器人的 AI 回答，或 @機器人。"""
+        me = self.bot.user
+        if me is None:
+            return False
+        if me in message.mentions:
+            return True
+        ref = message.reference.resolved if message.reference else None
+        if isinstance(ref, discord.Message) and ref.author.id == me.id:
+            return any((e.title or '').startswith(TITLE_MARK) for e in ref.embeds)
+        return False
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
-        """AI 問答開的討論串裡直接打字＝追問（後台打開「討論串直接打字追問」才收得到訊息內容）。"""
-        if not getattr(self.bot, 'message_content', False) or message.author.bot:
+        """直接打字追問：回覆機器人的回答或 @機器人（後台打開「直接打字追問」才收得到訊息內容）。"""
+        if not getattr(self.bot, 'message_content', False) or message.author.bot or message.guild is None:
             return
-        channel = message.channel
-        if not isinstance(channel, discord.Thread):
+        if not self._is_followup(message):
             return
-        question = (message.content or '').strip()
-        if not question or question.startswith('/'):
-            return
-        if not await asyncio.to_thread(conversation.exists, channel.id):
+        question = re.sub(r'<@!?\d+>', '', message.content or '').strip()
+        if not question:
             return
         try:
-            async with channel.typing():
-                result = await _ask(question, message.author, channel.id)
+            await asyncio.to_thread(ai_ask.check_rate, f'discord:{message.author.id}')
+            async with message.channel.typing():
+                result, turns = await answer(question, message.author, message.channel)
         except ai_ask.AskError as exc:
             await message.reply(embed=error_embed(str(exc)), mention_author=False)
             return
-        await message.reply(embed=_answer_embed(question, result), mention_author=False)
-        await asyncio.to_thread(conversation.append, channel.id, question, result['answer'])
+        await message.reply(embed=_answer_embed(question, result, turns), mention_author=False)
 
 
 async def setup(bot: commands.Bot) -> None:

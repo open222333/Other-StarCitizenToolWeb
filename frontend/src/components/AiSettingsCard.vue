@@ -8,6 +8,7 @@
   - 模型：有模型清單（排程「AI 模型清單」從各家 /models 抓，見 src/ai/models.py）就用下拉選；還沒抓過就用文字框。
     設定的模型被停用時標「已停用」，實際會改用預設模型
   - 模型清單：新增日期、停用日期、最後編輯日期，可以立即更新（POST /data/ai/models/sync）
+  - 對話記憶：同一個人在同一個頻道閒置多久內再 /ask 會接上前文（30 分鐘～7 天，預設 1 小時；src/ai/conversation.py）
   - 每人限流（Discord）：每分鐘／每天幾次，各自可以關掉（關掉＝不限）
   - 測試問答、最近紀錄
 -->
@@ -35,12 +36,12 @@
             <ol class="mb-0">
               <li><a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → New Application</li>
               <li>Bot 頁 → Reset Token，複製 token</li>
-              <li>Installation 頁 → Guild Install；Scopes 勾 <code>applications.commands</code>、<code>bot</code>；Permissions 勾 <code>Send Messages</code>、<code>Embed Links</code>、<code>Create Public Threads</code>、<code>Send Messages in Threads</code>、<code>Read Message History</code>（後三個是 AI 問答開討論串追問用）</li>
+              <li>Installation 頁 → Guild Install；Scopes 勾 <code>applications.commands</code>、<code>bot</code>；Permissions 勾 <code>Send Messages</code>、<code>Embed Links</code>、<code>Read Message History</code>（最後一個是直接打字追問時回覆用）</li>
               <li>用產生的連結把機器人邀進伺服器</li>
               <li>Discord 開發者模式 → 右鍵伺服器 → 複製伺服器 ID</li>
               <li>token 和伺服器 ID 填到「系統設定 › Discord 機器人」分頁（或專案的 <code>.env</code>：<code>DISCORD_TOKEN</code>、<code>DISCORD_GUILD_ID</code>）；伺服器 ID 留空的話指令最久約一小時才出現</li>
             </ol>
-            <div class="small text-muted">要在討論串直接打字追問才需要開 Message Content Intent（Bot 頁），並在「Discord 機器人」分頁打開對應選項；不開就在串裡用 /ask 追問。</div>
+            <div class="small text-muted">要直接打字追問（回覆機器人的回答或 @機器人）才需要開 Message Content Intent（Bot 頁），並在「Discord 機器人」分頁打開對應選項；不開就再用 /ask 追問。</div>
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">二、啟動機器人（只要第一次；之後改 token、伺服器 ID 不用重啟）</div>
@@ -59,8 +60,9 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">四、在 Discord 使用</div>
-            <div>在伺服器頻道打 <code>/ask</code> 加上問題，例如「C2 遊戲幣多少？」「誰有大力神 C2？」。回答後會開一個討論串，
-              在串裡追問（「那租的呢？」）會接著前面的內容（最近 6 輪、閒置 1 小時重新開始）。一般問題也可以問，AI 用自己知識回答的會標「一般知識，可能已過時」。
+            <div>在伺服器頻道打 <code>/ask</code> 加上問題，例如「C2 遊戲幣多少？」「誰有大力神 C2？」。同一個人在同一個頻道再 <code>/ask</code>
+              （例如「那租的呢？」）會接上自己的上一題（最近 6 題，閒置超過下面「對話記憶」的時間就重新開始）；想換話題就選 <code>重新開始</code>。
+              一般問題也可以問，AI 用自己知識回答的會標「一般知識，可能已過時」。
               只能在伺服器裡用、不能私訊；每人次數照下面的「每人每分鐘／每人每天」（可以分別關掉）。</div>
           </div>
           <div class="ai-help__step">
@@ -120,10 +122,10 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
                 <template v-for="(k, ki) in p.keys" :key="k.uid">
                   <tr :class="{ 'ai-key--removed': k.remove, 'text-body-tertiary': !k.enabled && !k.remove }">
                     <td class="text-nowrap">{{ ki + 1 }}</td>
-                    <td><input v-model="k.owner" type="text" class="form-control form-control-sm" maxlength="40"
+                    <td><input v-model="k.owner" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" class="form-control form-control-sm" maxlength="40"
                       :aria-label="`${p.label} #${ki + 1} 提供者`" placeholder="例如：小明" :disabled="k.remove"></td>
                     <td>
-                      <input v-model="k.newKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
+                      <input v-model="k.newKey" readonly @focus="unlockInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
                         :aria-label="`${p.label} #${ki + 1} API key`" :disabled="k.remove"
                         :placeholder="k.id ? `${k.masked_key}（留空＝不改）` : '貼上 API key'">
                     </td>
@@ -194,6 +196,12 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
         </div>
 
         <div class="row g-2 mt-1 mb-3">
+          <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold mb-1" for="ai-conv">對話記憶</label>
+            <select id="ai-conv" v-model.number="form.conversation_minutes" class="form-select form-select-sm">
+              <option v-for="o in convOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+          </div>
           <div class="col-6 col-md-3">
             <div class="d-flex align-items-center justify-content-between mb-1">
               <label class="form-label small fw-semibold mb-0" for="ai-pm">每人每分鐘</label>
@@ -294,6 +302,7 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
 </template>
 
 <script setup>
+import { unlockInput } from '@/utils/secretInput'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { toast } from '@/utils/toast'
@@ -318,6 +327,15 @@ const testing = ref(false)
 const testResult = ref(null)
 const logsOpen = ref(false)
 const helpOpen = ref(false)
+// 對話記憶：同一個人在同一個頻道閒置多久內再 /ask 會接上前文（後端範圍 5 分鐘～7 天）
+const CONV_PRESETS = [[30, '30 分鐘'], [60, '1 小時'], [180, '3 小時'], [360, '6 小時'], [720, '12 小時'],
+  [1440, '1 天'], [4320, '3 天'], [10080, '7 天']]
+const convOptions = computed(() => {
+  const opts = CONV_PRESETS.map(([value, label]) => ({ value, label }))
+  const cur = form.value?.conversation_minutes
+  if (cur && !opts.some(o => o.value === cur)) opts.push({ value: cur, label: `${cur} 分鐘` })
+  return opts
+})
 const logs = ref([])
 // 模型清單（ai_models）
 const models = ref([])
@@ -353,6 +371,7 @@ function applyCfg(data) {
     enabled: data.enabled,
     user_per_minute: data.user_per_minute,
     user_per_day: data.user_per_day,
+    conversation_minutes: data.conversation_minutes || 60,
     user_per_minute_on: data.user_per_minute_on !== false,
     user_per_day_on: data.user_per_day_on !== false,
     providers: data.providers.map(p => ({ ...p, keys: (p.keys || []).map(k => ({ ...k, uid: k.id, newKey: '', remove: false,
@@ -363,7 +382,7 @@ function applyCfg(data) {
 // 有沒有改過（跟上次載入／儲存時比）：只比會送出的欄位
 const savedForm = ref('')
 const formKey = f => JSON.stringify(f && {
-  enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on,
+  enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on, conv: f.conversation_minutes,
   p: f.providers.map(p => [p.key, p.enabled, (p.model || '').trim(),
     p.keys.map(k => [k.id, k.owner.trim(), k.newKey.trim(), String(k.daily_limit ?? ''), k.enabled, k.remove])]),
 })
@@ -481,7 +500,8 @@ async function save() {
   const res = await apiFetch('/data/ai/config', {
     method: 'PUT',
     body: JSON.stringify({ enabled: f.enabled, order: f.providers.map(p => p.key), user_per_minute: f.user_per_minute,
-      user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on, providers }),
+      user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on,
+      conversation_minutes: f.conversation_minutes, providers }),
   })
   const data = res ? await res.json().catch(() => null) : null
   saving.value = false

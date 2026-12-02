@@ -83,12 +83,11 @@ def test_tools_all_registered_and_run_returns_json(app):
 
 def test_conversation_history_and_idle(app):
     t0 = datetime(2026, 12, 2, 10, 0)
-    assert conversation.history('th1') == [] and not conversation.exists('th1')
+    assert conversation.history('th1') == []
     conversation.append('th1', 'C2 多少？', '1500 萬 aUEC', now=t0)
     conversation.append('th1', '那租的呢？', '12 萬', now=t0 + timedelta(minutes=5))
     h = conversation.history('th1', now=t0 + timedelta(minutes=10))
     assert [m['role'] for m in h] == ['user', 'assistant', 'user', 'assistant'] and h[2]['content'] == '那租的呢？'
-    assert conversation.exists('th1')
     assert conversation.history('th1', now=t0 + timedelta(hours=3)) == [], '閒置太久重新開始'
     for i in range(10):
         conversation.append('th2', f'q{i}', f'a{i}', now=t0)

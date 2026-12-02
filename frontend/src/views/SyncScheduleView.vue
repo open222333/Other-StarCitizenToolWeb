@@ -237,7 +237,7 @@
                 <td colspan="7" class="ps-3 pe-3">
                   <form class="d-flex flex-wrap align-items-center gap-2" @submit.prevent="saveUexToken(uexDraft)">
                     <label class="fw-semibold mb-0" for="uex-token-input">UEX API token</label>
-                    <input id="uex-token-input" v-model="uexDraft" type="text" class="form-control form-control-sm uex-token-input secret-input"
+                    <input id="uex-token-input" v-model="uexDraft" readonly @focus="unlockInput" type="text" class="form-control form-control-sm uex-token-input secret-input"
                       autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="500" :placeholder="uexStatus?.configured ? `目前 ${uexStatus.masked}，填新的會取代` : 'abcd1234'">
                     <button type="submit" class="btn btn-sm btn-primary" :disabled="uexSaving || !uexDraft.trim()">
                       <span v-if="uexSaving" class="spinner-border spinner-border-sm me-1"></span>儲存
@@ -302,6 +302,7 @@
 </template>
 
 <script setup>
+import { unlockInput } from '@/utils/secretInput'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'

@@ -88,7 +88,7 @@ class DiscordBotSetting:
     @classmethod
     def get(cls) -> tuple:
         """(token, guild_id, message_content)；token／伺服器 ID 都沒有就是空字串。
-        message_content＝AI 問答討論串可以直接打字追問（要在 Developer Portal 開 Message Content Intent）。"""
+        message_content＝AI 問答可以直接打字追問（回覆機器人的回答或 @機器人）（要在 Developer Portal 開 Message Content Intent）。"""
         doc = cls._doc()
         token = (doc.get('token') or '').strip() or DISCORD_TOKEN
         guild = (doc.get('guild_id') or '').strip() or DISCORD_GUILD_ID

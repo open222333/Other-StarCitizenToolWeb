@@ -95,7 +95,8 @@
                       <i class="bi me-1" :class="openId === it._id ? 'bi-chevron-down' : 'bi-chevron-right'"></i>{{ it.name }}
                     </button>
                     <span v-if="it.name_zh" class="ms-1">（{{ it.name_zh }}）</span>
-                    <div class="small text-muted">{{ it.class_name }}</div>
+                    <div class="small text-muted">{{ it.class_name }}
+                      <span v-if="it.same_name > 1" class="badge text-bg-warning ms-1" :title="sameNameHint(it)">同名 {{ it.same_name }} 筆</span></div>
                   </td>
                   <td class="small">
                     {{ it.type ? (itemTypeZh(it.type) || it.type) : '—' }}
@@ -140,6 +141,7 @@
 </template>
 
 <script setup>
+import { sameNameHint } from '@/utils/itemSameName'
 import { manufacturerLabel } from '@/utils/vehicle'
 import SfChoice from '@/components/SfChoice.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'

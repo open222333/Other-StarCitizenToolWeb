@@ -3,7 +3,7 @@
   GET／PUT /data/discord/config（src/models/app_setting.py 的 DiscordBotSetting）。
   - token：只顯示末 4 碼與來源（後台／.env）；留空＝不改，「清除」＝改回用 .env
   - 伺服器 ID：空白＝用 .env 的（.env 也沒有就是全域指令，最久約一小時才出現）
-  - AI 問答討論串直接打字追問（message_content）：要 Message Content Intent，沒開的話機器人連線失敗
+  - AI 問答直接打字追問（message_content；回覆機器人的回答或 @機器人）：要 Message Content Intent，沒開的話機器人連線失敗
   - 機器人狀態：機器人每 30 秒回報一次（bot/main.py），存檔後它 30 秒內會用新設定重新連線；
     3 分鐘沒回報顯示「離線」（容器沒開）。這張卡每 15 秒更新一次狀態。
 -->
@@ -32,7 +32,7 @@
               <span v-else class="text-danger fw-normal">未設定</span>
             </label>
             <div class="d-flex gap-2">
-              <input id="dbc-token" v-model="form.token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
+              <input id="dbc-token" v-model="form.token" readonly @focus="unlockInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
                 :placeholder="cfg.token.configured ? '留空＝不改' : '貼上 Developer Portal → Bot → Reset Token 的 token'"
                 :disabled="form.clearToken">
               <button v-if="cfg.token.source === 'admin'" type="button" class="btn btn-sm text-nowrap"
@@ -51,9 +51,9 @@
         </div>
         <div class="form-check form-switch mt-3 mb-0">
           <input id="dbc-mc" v-model="form.messageContent" class="form-check-input" type="checkbox" role="switch">
-          <label class="form-check-label" for="dbc-mc">AI 問答討論串直接打字追問</label>
+          <label class="form-check-label" for="dbc-mc">AI 問答直接打字追問（回覆機器人的回答或 @機器人）</label>
         </div>
-        <div class="small text-muted">要先在 Developer Portal → Bot 打開 Message Content Intent；沒打開的話機器人會連線失敗。關掉時在討論串用 /ask 追問。</div>
+        <div class="small text-muted">要先在 Developer Portal → Bot 打開 Message Content Intent；沒打開的話機器人會連線失敗。關掉時再用 /ask 追問。</div>
         <SettingsSaveBar class="mt-3" :dirty="dirty" :saving="saving" @save="save" @cancel="applyCfg(cfg)"
           :saved-text="cfg.updated_at ? `上次更新：${fmtTime(cfg.updated_at)}（${cfg.updated_by || '—'}）` : ''" />
       </template>
@@ -62,6 +62,7 @@
 </template>
 
 <script setup>
+import { unlockInput } from '@/utils/secretInput'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { toast } from '@/utils/toast'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'

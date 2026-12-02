@@ -18,7 +18,7 @@ token 與伺服器 ID：後台「系統設定 › Discord 機器人」填的優�
 （src/models/app_setting.py 的 DiscordBotSetting）。沒有 token 時不結束，每 30 秒再讀一次設定；
 連線中也每 30 秒檢查一次，設定變了就斷線、用新設定重新連（不用重啟容器）。
 連線狀態寫進 bot_status 給後台看（waiting／connecting／online／login_failed／error）。
-後台打開「討論串直接打字追問」時才要 Message Content Intent（bot/cogs/ask.py 的 on_message）。
+後台打開「直接打字追問」時才要 Message Content Intent（bot/cogs/ask.py 的 on_message）。
 
 Unofficial Star Citizen fan tool. Not affiliated with the Cloud Imperium group of companies.
 """
@@ -58,7 +58,7 @@ async def _config() -> tuple:
 
 class WmsBot(commands.Bot):
     def __init__(self, token: str, guild_id: str, message_content: bool = False) -> None:
-        # 只用斜線指令；後台打開「討論串直接打字追問」時才要讀訊息內容（Message Content Intent，特殊權限）
+        # 只用斜線指令；後台打開「直接打字追問」時才要讀訊息內容（Message Content Intent，特殊權限）
         intents = discord.Intents.default()
         intents.message_content = bool(message_content)
         super().__init__(command_prefix='!sc-unused', intents=intents)
@@ -195,7 +195,7 @@ async def main() -> int:
         except discord.PrivilegedIntentsRequired:
             log.error('Developer Portal 沒開 Message Content Intent')
             failed = config
-            failed_report = {'state': 'error', 'error': '後台開了「討論串直接打字追問」，但 Developer Portal → Bot 的 '
+            failed_report = {'state': 'error', 'error': '後台開了「AI 問答直接打字追問」，但 Developer Portal → Bot 的 '
                                                        'Message Content Intent 沒打開（打開它，或在後台關掉這個選項）'}
             await _report(**failed_report)
         except (discord.HTTPException, discord.GatewayNotFound, ValueError) as exc:

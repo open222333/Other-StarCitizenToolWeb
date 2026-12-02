@@ -238,7 +238,22 @@ class ItemMaster(_MasterBase):
                                               sort=order, offset=offset, limit=limit, relevance=relevance)
         if meta is not None:
             meta['match'] = match
+        cls._attach_same_name(rows, visible_only=visible_only, visibility=visibility)
         return cls._fill_zh(rows), total
+
+    @classmethod
+    def _attach_same_name(cls, rows: list, visible_only: bool = False, visibility=None) -> list:
+        """每列加 same_name＝同名（照同一個顯示篩選）的現行物品有幾筆。列表只在 > 1 時顯示代碼、尺寸、等級分辨。"""
+        names = list({r.get('name') for r in rows if r.get('name')})
+        if not names:
+            return rows
+        match = add_visibility_filter({'is_current': True, 'name': {'$in': names}},
+                                      visible_only=visible_only, visibility=visibility)
+        counts = {g['_id']: g['n'] for g in cls._col().aggregate([
+            {'$match': match}, {'$group': {'_id': '$name', 'n': {'$sum': 1}}}])}
+        for r in rows:
+            r['same_name'] = counts.get(r.get('name'), 1)
+        return rows
 
     @classmethod
     def facets(cls, visible_only: bool = False, source: str = '') -> dict:

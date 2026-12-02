@@ -225,8 +225,8 @@ def ensure_indexes():
     db['login_failures'].create_index('at', expireAfterSeconds=86400)
     # AI 問答紀錄（src/ai/ask.py），留 30 天
     db['ai_logs'].create_index('created_at', expireAfterSeconds=30 * 86400)
-    # AI 問答的對話記憶（Discord 討論串，src/ai/conversation.py），一天後自動刪
-    db['ai_conversations'].create_index('updated_at', expireAfterSeconds=86400)
+    # AI 問答的對話記憶（每人每頻道，src/ai/conversation.py），閒置 8 天自動刪（後台可設的接續時間最長 7 天）
+    _ensure_ttl(db['ai_conversations'], [('updated_at', ASCENDING)], 8 * 86400)
     # AI 模型清單（src/ai/models.py）
     db['ai_models'].create_index([('provider', ASCENDING), ('model', ASCENDING)])
     db['login_failures'].create_index([('scope', ASCENDING), ('account', ASCENDING), ('at', DESCENDING)])
