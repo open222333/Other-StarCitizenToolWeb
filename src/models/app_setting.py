@@ -7,6 +7,10 @@
 UEX Corp API token：後台「資料同步排程」頁可以直接填，不用再改 `.env`
 重啟容器。後台填的優先；沒填就退回環境變數 `UEX_API_TOKEN`（舊的設定方式照樣能用）。
 
+Discord 機器人的 token 與伺服器 ID（DiscordBotSetting）：後台「系統設定 › Discord 機器人」填，
+一樣是後台填的優先、沒填退回環境變數 DISCORD_TOKEN／DISCORD_GUILD_ID。機器人每 30 秒讀一次，
+變了就自己重新連線（bot/main.py），不用重啟容器；連線狀態寫在 `bot_status` collection 給後台看。
+
 token 是機密：API 只回「有沒有設定、來源、末 4 碼」，**不會把完整 token 回給前端**，
 也不寫進操作紀錄。
 """
@@ -14,7 +18,7 @@ token 是機密：API 只回「有沒有設定、來源、末 4 碼」，**不�
 import re
 from datetime import datetime
 
-from src import UEX_API_TOKEN
+from src import DISCORD_GUILD_ID, DISCORD_TOKEN, UEX_API_TOKEN
 from src.mongo import get_db
 
 UEX_TOKEN_ID = 'uex_api_token'
@@ -65,6 +69,94 @@ class UexToken:
         else:
             _col().delete_one({'_id': UEX_TOKEN_ID})
         return UexToken.status()
+
+
+DISCORD_BOT_ID = 'discord_bot'
+DISCORD_TOKEN_MAX = 200
+_GUILD_RE = re.compile(r'^\d{15,22}$')
+#: 機器人的心跳多久沒更新就當成離線（機器人每 30 秒寫一次）
+BOT_STALE_SECONDS = 180
+
+
+class DiscordBotSetting:
+    """Discord 機器人的 token 與伺服器 ID：後台設定（DB）優先，其次環境變數（各欄位分開判斷）。"""
+
+    @staticmethod
+    def _doc() -> dict:
+        return _col().find_one({'_id': DISCORD_BOT_ID}) or {}
+
+    @classmethod
+    def get(cls) -> tuple:
+        """(token, guild_id)；都沒有就是空字串。"""
+        doc = cls._doc()
+        token = (doc.get('token') or '').strip() or DISCORD_TOKEN
+        guild = (doc.get('guild_id') or '').strip() or DISCORD_GUILD_ID
+        return token, guild
+
+    @classmethod
+    def status(cls) -> dict:
+        doc = cls._doc()
+        token = (doc.get('token') or '').strip()
+        guild = (doc.get('guild_id') or '').strip()
+        return {
+            'token': {'configured': bool(token or DISCORD_TOKEN),
+                      'source': 'admin' if token else ('env' if DISCORD_TOKEN else None),
+                      'masked': _mask(token or DISCORD_TOKEN) if (token or DISCORD_TOKEN) else ''},
+            'guild_id': guild or DISCORD_GUILD_ID,
+            'guild_source': 'admin' if guild else ('env' if DISCORD_GUILD_ID else None),
+            'updated_at': doc.get('updated_at'), 'updated_by': doc.get('updated_by'),
+            'bot': cls.bot_status(),
+        }
+
+    @classmethod
+    def set(cls, data: dict, updated_by=None) -> dict:
+        """部分更新：token（沒帶＝不動、空字串＝清掉改回環境變數）、guild_id（空字串＝清掉）。格式不對丟 ValueError。"""
+        if not isinstance(data, dict):
+            raise ValueError('設定格式錯誤')
+        sets, unsets = {}, {}
+        if 'token' in data:
+            token = data['token']
+            if not isinstance(token, str):
+                raise ValueError('token 格式錯誤')
+            token = token.strip()
+            if len(token) > DISCORD_TOKEN_MAX or any(c.isspace() for c in token):
+                raise ValueError('token 格式錯誤（不能有空白，最多 200 字）')
+            if token:
+                sets['token'] = token
+            else:
+                unsets['token'] = ''
+        if 'guild_id' in data:
+            guild = data['guild_id']
+            guild = str(guild).strip() if isinstance(guild, (str, int)) and not isinstance(guild, bool) else None
+            if guild is None or (guild and not _GUILD_RE.match(guild)):
+                raise ValueError('伺服器 ID 要是 15–22 位數字（Discord 開發者模式右鍵伺服器 → 複製伺服器 ID）')
+            if guild:
+                sets['guild_id'] = guild
+            else:
+                unsets['guild_id'] = ''
+        if sets or unsets:
+            op = {'$set': {**sets, 'updated_at': datetime.utcnow(), 'updated_by': updated_by}}
+            if unsets:
+                op['$unset'] = unsets
+            _col().update_one({'_id': DISCORD_BOT_ID}, op, upsert=True)
+        return cls.status()
+
+    # ── 機器人的連線狀態（bot/main.py 寫，後台讀；放在另一個 collection，不跟設定一起備份）──
+
+    @staticmethod
+    def report(state: str, **fields) -> None:
+        """state：waiting（沒有 token）／connecting／online／login_failed／error。"""
+        get_db()['bot_status'].update_one({'_id': 'discord'}, {'$set': {
+            'state': state, 'at': datetime.utcnow(), **fields}}, upsert=True)
+
+    @staticmethod
+    def bot_status() -> dict:
+        doc = get_db()['bot_status'].find_one({'_id': 'discord'}) or {}
+        at = doc.get('at')
+        stale = not at or (datetime.utcnow() - at).total_seconds() > BOT_STALE_SECONDS
+        return {'state': 'offline' if stale else doc.get('state'), 'reported_state': doc.get('state'),
+                'at': at, 'user': doc.get('user'), 'guild_id': doc.get('guild_id'),
+                'synced': doc.get('synced'), 'error': doc.get('error')}
 
 
 PLAYER_TAB_ORDER_ID = 'player_tab_order'

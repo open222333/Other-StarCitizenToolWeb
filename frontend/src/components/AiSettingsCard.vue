@@ -38,15 +38,16 @@
               <li>Installation 頁 → Guild Install；Scopes 勾 <code>applications.commands</code>、<code>bot</code>；Permissions 只要 <code>Send Messages</code>、<code>Embed Links</code></li>
               <li>用產生的連結把機器人邀進伺服器</li>
               <li>Discord 開發者模式 → 右鍵伺服器 → 複製伺服器 ID</li>
-              <li>填進專案的 <code>.env</code>：<code>DISCORD_TOKEN=token</code>、<code>DISCORD_GUILD_ID=伺服器 ID</code>（留空的話指令最久約一小時才出現）</li>
+              <li>token 和伺服器 ID 填到「系統設定 › Discord 機器人」分頁（或專案的 <code>.env</code>：<code>DISCORD_TOKEN</code>、<code>DISCORD_GUILD_ID</code>）；伺服器 ID 留空的話指令最久約一小時才出現</li>
             </ol>
             <div class="small text-muted">不需要開 Message Content Intent，全部都是斜線指令。</div>
           </div>
           <div class="ai-help__step">
-            <div class="fw-semibold">二、啟動或重啟機器人</div>
+            <div class="fw-semibold">二、啟動機器人（只要第一次；之後改 token、伺服器 ID 不用重啟）</div>
             <pre class="ai-help__code mb-1">docker compose --profile background up -d bot
 docker compose --profile background restart bot   # 部署新程式後
 docker compose logs -f bot                         # 看到「已同步 N 個指令到 guild」就成功</pre>
+            <div class="small text-muted">連線狀態看「系統設定 › Discord 機器人」。</div>
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">三、在這裡開啟</div>

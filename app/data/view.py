@@ -9,6 +9,7 @@ from flask_jwt_extended import get_jwt_identity
 from src import backup
 from src.ai import ask as ai_ask, config as ai_config, models as ai_models, router as ai_router
 from src.models import data_browser
+from src.models.app_setting import DiscordBotSetting
 from src.models.log import Log
 from src.permissions import READ_ROLES, admin_api
 from src.limiter import limiter
@@ -204,6 +205,57 @@ def backup_import():
         return jsonify({'success': False, 'message': str(exc)}), 400
     Log.create(get_jwt_identity(), 'backup_import', detail=json.dumps(counts, ensure_ascii=False))
     return jsonify({'success': True, 'data': {'restored': counts}})
+
+
+# ═══════════════════════════════════════════
+#  Discord 機器人（token、伺服器 ID、連線狀態），只有 admin 可以用
+# ═══════════════════════════════════════════
+
+@app_data.route('/discord/config', methods=['GET'])
+@admin_api('admin')
+def discord_config_get():
+    """Discord 機器人設定（token 只給末 4 碼與來源）＋機器人連線狀態。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {token: {configured, source, masked}, guild_id, guild_source, updated_at, updated_by, bot: {state, at, user, guild_id, synced, error}}"
+    """
+    return jsonify({'success': True, 'data': DiscordBotSetting.status()})
+
+
+@app_data.route('/discord/config', methods=['PUT'])
+@admin_api('admin')
+def discord_config_put():
+    """更新 Discord 機器人設定（token 沒帶＝不動、空字串＝清掉改用 .env；guild_id 空字串＝清掉）。
+    機器人每 30 秒讀一次，變了就自己重新連線。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        schema:
+          type: object
+          properties:
+            token: {type: string}
+            guild_id: {type: string}
+    responses:
+      200:
+        description: 更新後的設定
+      400:
+        description: 格式錯誤
+    """
+    try:
+        data = DiscordBotSetting.set(request.get_json(silent=True) or {}, updated_by=get_jwt_identity())
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    # 不記 token 內容
+    Log.create(get_jwt_identity(), 'discord_config_update')
+    return jsonify({'success': True, 'data': data})
 
 
 # ═══════════════════════════════════════════

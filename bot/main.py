@@ -14,6 +14,11 @@
 
 庫存邏輯共用 src/models/inventory.py，與 Web API 同一份資料（WMS_SCOPE_ID 決定範圍）。
 
+token 與伺服器 ID：後台「系統設定 › Discord 機器人」填的優先，沒填用 .env 的 DISCORD_TOKEN／DISCORD_GUILD_ID
+（src/models/app_setting.py 的 DiscordBotSetting）。沒有 token 時不結束，每 30 秒再讀一次設定；
+連線中也每 30 秒檢查一次，設定變了就斷線、用新設定重新連（不用重啟容器）。
+連線狀態寫進 bot_status 給後台看（waiting／connecting／online／login_failed／error）。
+
 Unofficial Star Citizen fan tool. Not affiliated with the Cloud Imperium group of companies.
 """
 
@@ -27,18 +32,35 @@ from discord.ext import commands
 
 from bot import db, health
 from bot.ui import error_embed
-from src import DISCORD_GUILD_ID, DISCORD_TOKEN, LOG_LEVEL, WMS_SCOPE_ID
+from src import LOG_LEVEL, WMS_SCOPE_ID
+from src.models.app_setting import DiscordBotSetting
 from src.models.inventory import StockError
 
 COGS = ('bot.cogs.binding', 'bot.cogs.inventory', 'bot.cogs.stock', 'bot.cogs.prices', 'bot.cogs.ask')
 
 log = logging.getLogger('sc-bot')
 
+#: 每隔幾秒讀一次後台設定（沒 token 時等待、連線中檢查有沒有改）
+CONFIG_POLL = 30
+
+
+async def _report(state: str, **fields) -> None:
+    try:
+        await asyncio.to_thread(DiscordBotSetting.report, state, **fields)
+    except Exception:
+        log.warning('寫不進機器人狀態（bot_status）')
+
+
+async def _config() -> tuple:
+    return await asyncio.to_thread(DiscordBotSetting.get)
+
 
 class WmsBot(commands.Bot):
-    def __init__(self) -> None:
+    def __init__(self, token: str, guild_id: str) -> None:
         # 只用斜線指令，不需要讀訊息內容，intents 保持最小
         super().__init__(command_prefix='!sc-unused', intents=discord.Intents.default())
+        self.config = (token, guild_id)
+        self.synced = None
 
     async def setup_hook(self) -> None:
         await db.ping()
@@ -51,17 +73,21 @@ class WmsBot(commands.Bot):
 
         # 健康檢查的心跳（bot/health.py；docker-compose.bot.yml 的 healthcheck 看它多久沒更新）
         self._heartbeat_task = asyncio.create_task(self._heartbeat())
+        # 後台改了 token／伺服器 ID 就重新連線
+        self._watch_task = asyncio.create_task(self._watch_config())
 
-        if DISCORD_GUILD_ID:
-            # 指定 guild 的指令立即生效，開發時用這個
-            guild = discord.Object(id=int(DISCORD_GUILD_ID))
+        guild_id = self.config[1]
+        if guild_id:
+            # 指定 guild 的指令立即生效
+            guild = discord.Object(id=int(guild_id))
             self.tree.copy_global_to(guild=guild)
             synced = await self.tree.sync(guild=guild)
-            log.info('已同步 %d 個指令到 guild %s', len(synced), DISCORD_GUILD_ID)
+            log.info('已同步 %d 個指令到 guild %s', len(synced), guild_id)
         else:
             # 全域指令要等 Discord 傳播，最多約一小時
             synced = await self.tree.sync()
             log.info('已同步 %d 個全域指令（傳播可能需要一段時間）', len(synced))
+        self.synced = len(synced)
 
     async def _heartbeat(self) -> None:
         """連線正常（已就緒、沒關閉）時每 30 秒寫一次心跳檔；斷線期間不寫，太久沒寫就判定不健康。"""
@@ -71,7 +97,22 @@ class WmsBot(commands.Bot):
                     health.beat()
                 except OSError:
                     log.warning('寫不進健康檢查心跳檔 %s', health.HEARTBEAT_FILE)
+                await _report('online', user=str(self.user), guild_id=self.config[1] or None,
+                              synced=self.synced, error=None)
             await asyncio.sleep(health.HEARTBEAT_EVERY)
+
+    async def _watch_config(self) -> None:
+        """設定（token、伺服器 ID）變了就關掉這個連線，main() 會用新設定重連。"""
+        while not self.is_closed():
+            await asyncio.sleep(CONFIG_POLL)
+            try:
+                current = await _config()
+            except Exception:
+                continue
+            if current != self.config:
+                log.info('後台的 Discord 設定改了，重新連線')
+                await self.close()
+                return
 
     async def on_ready(self) -> None:
         log.info('已登入為 %s (id=%s)', self.user, getattr(self.user, 'id', '?'))
@@ -111,18 +152,48 @@ async def main() -> int:
         stream=sys.stdout,
     )
 
-    if not DISCORD_TOKEN:
-        log.error('沒有設定 DISCORD_TOKEN。到 '
-                  'https://discord.com/developers/applications 建 application '
-                  '→ Bot → Reset Token，填入 .env')
-        return 1
-
-    bot = WmsBot()
-    bot.tree.on_error = on_app_command_error
-
-    async with bot:
-        await bot.start(DISCORD_TOKEN)
-    return 0
+    failed = None      # 登入失敗的那組設定：設定沒改之前不再重試
+    failed_report = {}  # 失敗時回報的狀態，等待期間持續回報（不然後台過幾分鐘會顯示成離線）
+    warned = False
+    while True:
+        try:
+            config = await _config()
+        except Exception:
+            log.exception('讀不到 Discord 設定（MongoDB？），稍後再試')
+            await asyncio.sleep(CONFIG_POLL)
+            continue
+        token, guild_id = config
+        if not token:
+            if not warned:
+                log.warning('沒有設定 Discord token：到後台「系統設定 › Discord 機器人」填，'
+                            '或填 .env 的 DISCORD_TOKEN（https://discord.com/developers/applications → Bot → Reset Token）')
+                warned = True
+            await _report('waiting', error=None)
+            await asyncio.sleep(CONFIG_POLL)
+            continue
+        if config == failed:
+            await _report(**failed_report)
+            await asyncio.sleep(CONFIG_POLL)
+            continue
+        warned = False
+        await _report('connecting', guild_id=guild_id or None, error=None)
+        bot = WmsBot(token, guild_id)
+        bot.tree.on_error = on_app_command_error
+        try:
+            async with bot:
+                await bot.start(token)
+        except discord.LoginFailure:
+            log.error('Discord token 無效，等後台改設定')
+            failed = config
+            failed_report = {'state': 'login_failed', 'error': 'token 無效（Developer Portal → Bot → Reset Token 重新複製）'}
+            await _report(**failed_report)
+        except (discord.HTTPException, discord.GatewayNotFound, ValueError) as exc:
+            # 例如伺服器 ID 錯（機器人不在那個伺服器 → 同步指令 403）
+            log.exception('Discord 連線失敗')
+            failed = config
+            failed_report = {'state': 'error', 'error': f'{exc.__class__.__name__}：{str(exc)[:200]}'}
+            await _report(**failed_report)
+        # 正常關閉（設定改了）→ 回到迴圈用新設定連線
 
 
 if __name__ == '__main__':

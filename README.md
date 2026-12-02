@@ -373,8 +373,8 @@ MongoDB 是獨立節點這件事會直接影響移庫的一致性保證，見[�
 | 🔑 `UEX_API_TOKEN` | UEX Corp API token；也可以直接在後台「資料同步排程」的 UEX 那一列設定（後台設定優先）。兩邊都沒設則跳過 UEX 同步。取得方式見下方[金鑰與憑證盤點](#金鑰與憑證盤點) |
 | `WMS_SCOPE_ID` | 庫存範圍。**Web 與 bot 必須相同才會看到同一份庫存** |
 | `WMS_OPERATOR_ROLE` | 動公會共享庫需要的 Discord 角色；留空 = 退回要求 Manage Server 權限 |
-| 🔑 `DISCORD_TOKEN` | Discord bot token；留空則 bot 容器直接結束 |
-| `DISCORD_GUILD_ID` | Discord 伺服器 ID；留空則註冊全域指令 |
+| 🔑 `DISCORD_TOKEN` | Discord bot token；也可以在後台「系統設定 › Discord 機器人」填（後台優先）。都沒有時 bot 容器不結束，每 30 秒再讀一次設定 |
+| `DISCORD_GUILD_ID` | Discord 伺服器 ID；也可以在後台填（後台優先）；都留空則註冊全域指令 |
 
 `conf/config.ini` 的欄位見[設定檔說明](#設定檔說明)。
 
@@ -1210,11 +1210,15 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 ### 建立 bot
 
 1. [Developer Portal](https://discord.com/developers/applications) → New Application
-2. **Bot** → Reset Token → 填入 `.env` 的 `DISCORD_TOKEN`
+2. **Bot** → Reset Token → 填到後台「系統設定 › Discord 機器人」（或 `.env` 的 `DISCORD_TOKEN`）
 3. **Installation** → Guild Install，Scopes 勾 `applications.commands` 與 `bot`，
    Permissions 只需 `Send Messages` 和 `Embed Links`
 4. 用產生的連結邀請 bot 進伺服器
-5. 開發者模式下右鍵伺服器 → 複製伺服器 ID → 填 `DISCORD_GUILD_ID`
+5. 開發者模式下右鍵伺服器 → 複製伺服器 ID → 填到同一個後台分頁（或 `.env` 的 `DISCORD_GUILD_ID`）
+
+後台填的 token／伺服器 ID 存在 `app_settings` 的 `discord_bot`（`src/models/app_setting.py` 的 `DiscordBotSetting`，API `GET／PUT /data/discord/config`，只有 admin）。
+機器人每 30 秒讀一次設定，改了就自己用新設定重新連線，不用重啟容器；連線狀態（已連線／等待 token／token 無效／連線失敗）
+寫在 `bot_status` collection，後台同一頁看得到，3 分鐘沒回報顯示離線（容器沒開）。
 
 不需要 Message Content Intent —— 全部走斜線指令。
 

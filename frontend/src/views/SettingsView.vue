@@ -1,7 +1,7 @@
 <!--
   後台「系統設定」：分成幾個分頁（記在網址 ?tab=），全站設定跟「只存在這台瀏覽器」的外觀分開。
     玩家頁（components/PlayerTabOrderCard.vue）、物品分組（ItemTypeGroupsCard.vue）、船廠代表色（ManufacturerColorsCard.vue）、
-    AI 問答（AiSettingsCard.vue，admin）、備份（BackupCard.vue，admin）、外觀（這個檔案，存在瀏覽器，見 stores/theme.js）。
+    Discord 機器人（DiscordBotCard.vue，admin）、AI 問答（AiSettingsCard.vue，admin）、備份（BackupCard.vue，admin）、外觀（這個檔案，存在瀏覽器，見 stores/theme.js）。
   各卡片用 components/SettingsSaveBar.vue 的儲存列；有未儲存的變更時分頁標籤上有圓點，離開頁面前會先問。
   卡片用 v-show 切換（不是 v-if），切分頁時沒存的修改還在。
 -->
@@ -34,6 +34,9 @@
     </div>
     <div v-show="tab === 'mfr'" id="settings-panel-mfr" role="tabpanel" aria-labelledby="settings-tab-mfr">
       <ManufacturerColorsCard @dirty="v => dirty.mfr = v" />
+    </div>
+    <div v-if="auth.isAdmin" v-show="tab === 'discord'" id="settings-panel-discord" role="tabpanel" aria-labelledby="settings-tab-discord">
+      <DiscordBotCard @dirty="v => dirty.discord = v" />
     </div>
     <div v-if="auth.isAdmin" v-show="tab === 'ai'" id="settings-panel-ai" role="tabpanel" aria-labelledby="settings-tab-ai">
       <AiSettingsCard @dirty="v => dirty.ai = v" />
@@ -190,6 +193,7 @@ import ItemTypeGroupsCard from '@/components/ItemTypeGroupsCard.vue'
 import ManufacturerColorsCard from '@/components/ManufacturerColorsCard.vue'
 import BackupCard from '@/components/BackupCard.vue'
 import AiSettingsCard from '@/components/AiSettingsCard.vue'
+import DiscordBotCard from '@/components/DiscordBotCard.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const theme = useThemeStore()
@@ -203,6 +207,7 @@ const ALL_TABS = [
   { key: 'player', label: '玩家頁', icon: 'bi bi-window-sidebar', scope: '玩家頁分頁的順序與開放狀態，所有玩家生效。' },
   { key: 'items', label: '物品分組', icon: 'bi bi-collection', scope: '物品類型篩選的分組，後台與玩家頁都生效。' },
   { key: 'mfr', label: '船廠代表色', icon: 'bi bi-eyedropper', scope: '列出廠商的地方用的代表色，後台與玩家頁都生效。' },
+  { key: 'discord', label: 'Discord 機器人', icon: 'bi bi-discord', admin: true, scope: '機器人的 token 與伺服器 ID，存檔後機器人自己重新連線。' },
   { key: 'ai', label: 'AI 問答', icon: 'bi bi-robot', admin: true, scope: 'Discord /ask 的開關、供應商與限流。' },
   { key: 'backup', label: '備份', icon: 'bi bi-database-down', admin: true, scope: '匯出或還原帳號、會員與設定資料。' },
   { key: 'appearance', label: '外觀', icon: 'bi bi-palette', local: true, scope: '後台的配色，點了就生效，不用儲存；換電腦或瀏覽器要重新設定。' },
@@ -216,7 +221,7 @@ function setTab(key) {
 }
 
 // ── 未儲存的變更：分頁標籤上的圓點，離開頁面前先問 ──
-const dirty = reactive({ player: false, items: false, mfr: false, ai: false })
+const dirty = reactive({ player: false, items: false, mfr: false, discord: false, ai: false })
 const anyDirty = computed(() => Object.values(dirty).some(Boolean))
 onBeforeRouteLeave(async () => {
   if (!anyDirty.value) return true

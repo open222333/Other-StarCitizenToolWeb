@@ -31,7 +31,7 @@ BACKUP_SETS = [
     {'key': 'player_data', 'label': '會員資料（倉庫、藍圖、艦隊、戰術小隊分配表）',
      'collections': ['inventory', 'blueprints', 'fleet', 'squad_boards'],
      'default': True},
-    {'key': 'settings', 'label': '系統設定（分頁設定、物品類型分組、同步排程、玩家頁面顯示、礦物手動關聯、UEX token、AI 問答設定）',
+    {'key': 'settings', 'label': '系統設定（分頁設定、物品類型分組、同步排程、玩家頁面顯示、礦物手動關聯、UEX token、AI 問答設定、Discord 機器人設定）',
      'collections': ['app_settings', 'sync_schedule', 'player_visibility', 'mineral_uex_links'], 'default': True},
     {'key': 'tool_links', 'label': '工具網站', 'collections': ['tool_links', 'tool_link_tags'], 'default': True},
     {'key': 'news', 'label': '新聞與 API 金鑰', 'collections': ['news', 'api_keys'], 'default': True},
