@@ -5,10 +5,14 @@
   ai:cooldown:<id>         有值＝冷卻中（TTL 就是冷卻秒數）
   ai:count:<id>:<日期>      那天成功呼叫次數（留 8 天，給後台看近 7 天用量）
   ai:error:<id>            最後一次錯誤（給後台看，留 1 天）
+  ai:quota:<id>            最後一次回應帶的剩餘額度（x-ratelimit-* 標頭，Groq／OpenAI 有、Gemini 沒有；留 2 天）
 key 有設每日上限、今天已經用到上限時直接跳過，換下一把。
+剩餘額度只從平常的回應順便讀，不會為了查額度另外發請求（那樣會吃額度）。
 Redis 連不上時退回這個行程的記憶體（只是少了跨行程共用）。
 """
 
+import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -101,6 +105,67 @@ def cooldown(kid, seconds, message=''):
         _set(f'ai:error:{kid}', f'{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC {message}', 86400)
 
 
+_DURATION = re.compile(r'(\d+(?:\.\d+)?)(ms|h|m|s)')
+_UNIT = {'h': 3600, 'm': 60, 's': 1, 'ms': 0.001}
+
+
+def _seconds(text) -> float:
+    """x-ratelimit-reset-* 的時間長度（'2m59.56s'、'7.66s'、'120ms'、'1h0m0s'）→ 秒；看不懂回 None。"""
+    text = str(text or '').strip()
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    parts = _DURATION.findall(text)
+    return sum(float(n) * _UNIT[u] for n, u in parts) if parts else None
+
+
+def _int(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_quota(headers, now: datetime = None) -> dict:
+    """回應標頭 → {requests: {limit, remaining, reset_at}, tokens: {...}, at}；沒有任何 x-ratelimit 標頭回 None。"""
+    now = now or datetime.now(timezone.utc)
+    out = {}
+    for kind in ('requests', 'tokens'):
+        limit = _int(headers.get(f'x-ratelimit-limit-{kind}'))
+        remaining = _int(headers.get(f'x-ratelimit-remaining-{kind}'))
+        if limit is None and remaining is None:
+            continue
+        wait = _seconds(headers.get(f'x-ratelimit-reset-{kind}'))
+        out[kind] = {'limit': limit, 'remaining': remaining,
+                     'reset_at': (now + timedelta(seconds=wait)).isoformat() if wait is not None else None}
+    if not out:
+        return None
+    out['at'] = now.isoformat()
+    return out
+
+
+def _save_quota(kid: str, headers):
+    try:
+        quota = parse_quota(headers)
+        if quota:
+            _set(f'ai:quota:{kid}', json.dumps(quota), 2 * 86400)
+    except Exception:
+        pass
+
+
+def _quota(kid: str):
+    raw = _get(f'ai:quota:{kid}')
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+
+
 def _key_status(kid: str) -> dict:
     days = _days(7)
     counts = [int(_get(f'ai:count:{kid}:{d}') or 0) for d in days]
@@ -109,6 +174,7 @@ def _key_status(kid: str) -> dict:
         'today': counts[0],
         'week': sum(counts),
         'last_error': _get(f'ai:error:{kid}') or '',
+        'quota': _quota(kid),
     }
 
 
@@ -143,6 +209,8 @@ def _post(provider: dict, payload: dict) -> dict:
         raise ProviderError('逾時', COOLDOWN_SERVER)
     except httpx.HTTPError as exc:
         raise ProviderError(f'連線失敗：{exc.__class__.__name__}', COOLDOWN_SERVER)
+    if provider.get('key'):
+        _save_quota(_kid(provider), res.headers)
     if res.status_code == 429:
         try:
             wait = int(float(res.headers.get('retry-after') or COOLDOWN_RATE_LIMIT))

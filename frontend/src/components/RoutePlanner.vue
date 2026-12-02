@@ -18,7 +18,7 @@
           <!-- 超寬螢幕（21:9）：同一張卡片裡左邊放船／油量／起點／終點，右邊放途經站點，欄位不會被拉得太長 -->
           <div class="rp-split">
           <div class="rp-split__left">
-          <ShipFilter id="rp-filter" class="mb-2" />
+          <ShipFilter id="rp-filter" class="mb-2" :ships="base.ships.value" :fetcher="fetcher" :fleet-uuids="fleetUuids" />
           <ShipPicker id="rp" v-model:ship-id="shipId" v-model:ship-text="shipText" v-model:qd-id="qdId"
             :ships="base.ships.value" :quantum-drives="base.quantumDrives.value" :fleet-uuids="fleetUuids"
             :show-cargo="SHOW_CARGO" auto-pick @pick="s => { if (s) externalCargo = !!s.external_cargo }" />

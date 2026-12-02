@@ -3,7 +3,7 @@
   v-model 是 { min, max }，空字串＝那一邊不限（拉條拉到最左＝最低不限、最右＝最高不限）。
   拉條預設用對數刻度（價格、貨艙從幾十到上億都有，見 utils/rangeScale.js），拉出來的值取好看的整數；
   輸入框照輸入的值。presets：[{ label, min, max }]（min／max 空字串＝不限），點了直接套用，再點一次取消。
-  用在：艦長室 › 艦隊與資料庫 › 艦船的價格（每種貨幣一條）、貨物量；航線的「貨艙至少」（single：只有下限）。
+  用在：艦長室 › 艦隊與資料庫 › 艦船的價格（每種貨幣一條）、貨物量；小工具選船的貨物量（ShipSearchFilter.vue）。single：只有下限。
 -->
 <template>
   <div class="srf" :class="{ 'srf--single': single }">

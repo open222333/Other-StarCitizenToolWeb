@@ -20,33 +20,9 @@
               <label class="form-label small fw-semibold mb-1" for="lo-ship">船艦</label>
               <AutocompleteField id="lo-ship" v-model="shipText" :search="searchShips" :get-label="shipLabel"
                 :get-meta="shipMeta" :min-chars="0" :debounce-ms="0" aria-label="選擇船艦" @select="pickShip" />
-              <div v-if="member" class="sf-pills mt-2">
-                <SfToggle v-model="mineOnly" :disabled="!fleetSet.size">只看我的機庫<span class="lo-muted">{{ fleetSet.size }}</span></SfToggle>
-              </div>
-              <!-- 跟資料庫 › 艦船一樣的條件（類型、尺寸、廠商、角色），選了之後上面的候選只列符合的船 -->
-              <div class="row g-2 mt-1">
-                <div class="col-6">
-                  <label class="form-label small mb-1" for="lo-f-type">類型</label>
-                  <MultiSelectFilter id="lo-f-type" v-model="shipF.types" :options="shipFacet.types" label="類型" placeholder="全部" block />
-                </div>
-                <div class="col-6">
-                  <label class="form-label small mb-1" for="lo-f-size">尺寸</label>
-                  <MultiSelectFilter id="lo-f-size" v-model="shipF.sizes" :options="shipFacet.sizes" label="尺寸" placeholder="全部" block />
-                </div>
-                <div class="col-6">
-                  <label class="form-label small mb-1" for="lo-f-mfr">廠商</label>
-                  <MultiSelectFilter id="lo-f-mfr" v-model="shipF.mfrs" :options="shipFacet.mfrs" label="廠商" placeholder="全部" block searchable />
-                </div>
-                <div class="col-6">
-                  <label class="form-label small mb-1" for="lo-f-role">角色</label>
-                  <MultiSelectFilter id="lo-f-role" v-model="shipF.roles" :options="shipFacet.roles" label="角色" placeholder="全部" block searchable />
-                </div>
-              </div>
-              <div v-if="shipFiltering" class="d-flex align-items-center gap-2 mt-2">
-                <span class="sf-chip">符合 {{ filteredShips.length }} 艘</span>
-                <button type="button" class="btn btn-sm btn-secondary ms-auto" @click="clearShipFilters">
-                  <i class="bi bi-x-lg me-1"></i>清除條件</button>
-              </div>
+              <!-- 跟資料庫 › 艦船一樣的條件（components/ShipSearchFilter.vue），選了之後上面的候選只列符合的船；配裝不預設貨物量 -->
+              <ShipSearchFilter id="lo-f" class="mt-1" :filter="shipF" :ships="ships" :fetcher="fetcher" :info-of="shipInfo" compact
+                :show-fleet="member" :fleet-count="fleetSet.size" :match-count="shipFiltering ? filteredShips.length : null" />
             </div>
           </div>
 
@@ -278,7 +254,6 @@
 <script setup>
 import MfrTag from '@/components/MfrTag.vue'
 import { loadManufacturerColors, mfrColor } from '@/utils/manufacturerColors'
-import SfToggle from '@/components/SfToggle.vue'
 import { getJson as fetchJson } from '@/utils/getJson'
 import { computed, provide, reactive, ref, shallowReactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -287,13 +262,13 @@ import LoadoutPowerCard from '@/components/LoadoutPowerCard.vue'
 import LoadoutSlotGroup from '@/components/LoadoutSlotGroup.vue'
 import SfState from '@/components/SfState.vue'
 import LoadoutPicker from '@/components/LoadoutPicker.vue'
-import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
+import ShipSearchFilter from '@/components/ShipSearchFilter.vue'
+import { shipSearchCount, shipSearchPasses, useShipSearch } from '@/utils/shipSearch'
 import LoadoutItemModal from '@/components/LoadoutItemModal.vue'
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
 import { LOCKED_QUALITY, applyQuality, avgQuality, decodeQualities, encodeQualities, isDefault as isDefaultQuality, qualitiesOf } from '@/utils/loadoutCraft'
 import { clampQuality } from '@/utils/craftQuality'
 import { fmtAuec } from '@/utils/uexCommodity'
-import { groupRoleOptions, manufacturerLabel, vehicleRoleLabel, vehicleSizeLabel } from '@/utils/vehicle'
 import { fmtNum } from '@/utils/navFormat'
 import { DMG_LABEL, TRACK_LABEL, classLabel, loadLoadoutZh, typeLabel } from '@/utils/loadoutLabels'
 import {
@@ -364,42 +339,17 @@ function onLoadoutUrl() {
 }
 
 const fleetSet = computed(() => new Set(props.fleetUuids))
-// 只看我的機庫（登入才有；開關）
-const mineOnly = ref(false)
 const shipLabel = s => (!s ? '' : s.name_zh && s.name_zh !== s.name ? `${s.name_zh}（${s.name}）` : s.name)
 const shipMeta = s => [fleetSet.value.has(s.id) ? '我的機庫' : '', s.manufacturer, s.size ? `S${s.size}` : ''].filter(Boolean).join(' · ')
 const shipText = ref('')
-// 選船的篩選條件（跟資料庫 › 艦船一樣：類型、尺寸、廠商、角色；同一欄多選取聯集，欄位之間 AND）
-const shipF = reactive({ types: [], sizes: [], mfrs: [], roles: [] })
-const shipTypeOf = s => (s.is_spaceship === false ? 'ground' : 'space')
-const SHIP_TYPE_LABEL = { space: '太空船', ground: '地面載具' }
-const shipFacet = computed(() => {
-  const types = new Set(); const sizes = new Set(); const mfrs = new Map(); const roles = new Map()
-  for (const s of ships.value) {
-    types.add(shipTypeOf(s))
-    if (s.size != null) sizes.add(s.size)
-    if (s.manufacturer && !mfrs.has(s.manufacturer)) mfrs.set(s.manufacturer, manufacturerLabel(s.manufacturer_name, s.manufacturer))
-    if (s.role && !roles.has(s.role)) roles.set(s.role, vehicleRoleLabel(s.role, s.role_zh))
-  }
-  const byLabel = (a, b) => a.label.localeCompare(b.label, 'zh-Hant')
-  return {
-    types: [...types].map(v => ({ value: v, label: SHIP_TYPE_LABEL[v] })),
-    sizes: [...sizes].sort((a, b) => a - b).map(n => ({ value: String(n), label: vehicleSizeLabel(n) })),
-    mfrs: [...mfrs].map(([value, label]) => ({ value, label })).sort(byLabel),
-    roles: groupRoleOptions([...roles].map(([value, label]) => ({ value, label }))),
-  }
-})
-const shipFiltering = computed(() => mineOnly.value || Object.values(shipF).some(v => v.length))
+// 選船的篩選條件（跟資料庫 › 艦船一樣，utils/shipSearch.js；記在這台瀏覽器）
+const shipF = useShipSearch('sc_loadout_ship_filter')
+// 對不到載具主檔的船用配裝資料自己的類型／尺寸／廠商／角色
+const shipInfo = s => ({ vehicle_type: s.is_spaceship === false ? 'ground' : 'ship', size_class: s.size,
+  manufacturer_code: s.manufacturer, manufacturer_name: s.manufacturer_name, role: s.role, role_zh: s.role_zh })
+const shipFiltering = computed(() => shipSearchCount(shipF) > 0)
 const filteredShips = computed(() => ships.value.filter(s =>
-  (!mineOnly.value || fleetSet.value.has(s.id))
-  && (!shipF.types.length || shipF.types.includes(shipTypeOf(s)))
-  && (!shipF.sizes.length || shipF.sizes.includes(String(s.size)))
-  && (!shipF.mfrs.length || shipF.mfrs.includes(s.manufacturer))
-  && (!shipF.roles.length || shipF.roles.includes(s.role))))
-function clearShipFilters() {
-  mineOnly.value = false
-  for (const k of Object.keys(shipF)) shipF[k] = []
-}
+  shipSearchPasses(s, shipF, { inFleet: fleetSet.value.has(s.id), applyFleet: !!props.member, info: shipInfo(s) })))
 async function searchShips(q) {
   const t = (q || '').trim().toLowerCase()
   const rows = filteredShips.value.filter(s => !t || [s.name, s.name_zh, s.manufacturer, s.manufacturer_name, s.role_zh]

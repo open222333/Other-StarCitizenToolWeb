@@ -763,6 +763,30 @@ def list_vehicle_size_classes():
     return jsonify({'success': True, 'data': VehicleMaster.size_classes()})
 
 
+@app_item.route('/vehicles/brief', methods=['GET'])
+@public_api
+@limiter.limit('60 per minute')
+def vehicles_brief():
+    """全部載具的精簡資料（一次全拿，不分頁）：小工具（航線規劃、合約分配、貨艙網格、配裝模擬）的選船篩選用，
+    條件跟「資料庫 › 艦船」一樣（類型、尺寸、廠商、角色、價格、貨物量）。各工具的船用 uuid／class_name／名稱對到這裡。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: [{id, class_name, name, name_zh, vehicle_type, size_class, manufacturer_code, manufacturer_name, role, role_zh, cargo_capacity_scu, msrp, buy_min, rent_min}]"
+    """
+    rows, _ = VehicleMaster.list_all(limit=0, offset=0, visible_only=not viewer_sees_hidden())
+    uex_vehicle_price.attach_summaries(rows)
+    keys = ('class_name', 'name', 'name_zh', 'vehicle_type', 'size_class', 'manufacturer_code', 'manufacturer_name',
+            'role', 'role_zh', 'cargo_capacity_scu', 'msrp')
+    data = [{'id': r['_id'], **{k: r.get(k) for k in keys},
+             'buy_min': (r.get('uex_price') or {}).get('buy_min'),
+             'rent_min': (r.get('uex_price') or {}).get('rent_min')} for r in rows]
+    return jsonify({'success': True, 'data': data})
+
+
 @app_item.route('/vehicles/facets', methods=['GET'])
 @public_api
 def vehicle_facets():

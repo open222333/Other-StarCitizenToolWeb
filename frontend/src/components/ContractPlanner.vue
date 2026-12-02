@@ -76,7 +76,7 @@
           <!-- 小隊 -->
           <div class="mt-3">
             <div class="cp-section-title cp-section-title--squad mb-2"><i class="bi bi-people me-1"></i>小隊 {{ squads.length }} / {{ MAX_SQUADS }}</div>
-            <ShipFilter id="cp-filter" class="mb-2" fleet-label="我的小隊只看我的機庫" />
+            <ShipFilter id="cp-filter" class="mb-2" fleet-label="我的小隊只看我的機庫" :ships="base.ships.value" :fetcher="fetcher" :fleet-uuids="fleetUuids" />
             <div v-for="(sq, i) in squads" :key="sq.key" class="cp-box cp-box--squad mb-2">
               <!-- 標題列：編號徽章、隊名、我的小隊／另設起點、刪除 -->
               <div class="cp-squad-head">

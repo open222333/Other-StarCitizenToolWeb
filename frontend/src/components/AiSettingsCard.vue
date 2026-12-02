@@ -3,7 +3,8 @@
   - 啟用開關（關掉時 Discord /ask 不能用；下面的「測試」照樣可以用）
   - 供應商：照順序輪換（上下按鈕調整），各自的啟用、模型、目前狀態（冷卻中、今天次數）
   - 每家可以有好幾把 API key（例如朋友各自提供的免費 key）：提供者、key（只顯示末 4 碼；留空＝不改）、每日上限（空＝不限）、
-    啟用、順序、刪除（儲存後才刪）；每把各自的冷卻、今天／近 7 天次數、最後錯誤。同一家的 key 照順序用，都不能用才換下一家
+    啟用、順序、刪除（儲存後才刪）；每把各自的冷卻、今天／近 7 天次數、最後錯誤、剩餘額度
+    （最後一次回應帶的 x-ratelimit-* 標頭，Groq／OpenAI 有、Gemini 不提供；不會為了查額度另外發請求）。同一家的 key 照順序用，都不能用才換下一家
   - 模型：有模型清單（排程「AI 模型清單」從各家 /models 抓，見 src/ai/models.py）就用下拉選；還沒抓過就用文字框。
     設定的模型被停用時標「已停用」，實際會改用預設模型
   - 模型清單：新增日期、停用日期、最後編輯日期，可以立即更新（POST /data/ai/models/sync）
@@ -64,7 +65,7 @@
             <table class="table table-sm align-middle mb-1 ai-keys">
               <thead><tr>
                 <th class="text-nowrap">#</th><th>提供者</th><th>API key</th><th class="text-nowrap">每日上限</th>
-                <th class="text-nowrap text-end">今天／7 天</th><th class="text-nowrap">啟用</th><th></th>
+                <th class="text-nowrap text-end">今天／7 天</th><th class="text-nowrap">剩餘額度</th><th class="text-nowrap">啟用</th><th></th>
               </tr></thead>
               <tbody>
                 <template v-for="(k, ki) in p.keys" :key="k.uid">
@@ -87,6 +88,21 @@
                       </template>
                       <span v-else class="text-muted">新增</span>
                     </td>
+                    <td class="small text-nowrap">
+                      <template v-if="k.id && keyRt(p.key, k.id).quota">
+                        <div v-for="q in quotaLines(keyRt(p.key, k.id).quota)" :key="q.kind" :title="q.title">
+                          {{ q.label }}
+                          <span v-if="q.done" class="text-muted">已重置</span>
+                          <template v-else>
+                            <span :class="{ 'text-danger fw-semibold': q.low }">{{ q.text }}</span>
+                            <span v-if="q.reset" class="text-muted"> · {{ q.reset }}</span>
+                          </template>
+                        </div>
+                        <div class="text-muted ai-keys__at">{{ fmtTime(keyRt(p.key, k.id).quota.at) }} 記錄</div>
+                      </template>
+                      <span v-else-if="p.key === 'gemini'" class="text-muted">不提供</span>
+                      <span v-else class="text-muted">—</span>
+                    </td>
                     <td>
                       <div class="form-check form-switch mb-0">
                         <input v-model="k.enabled" class="form-check-input" type="checkbox" role="switch" :disabled="k.remove"
@@ -101,7 +117,7 @@
                     </td>
                   </tr>
                   <tr v-if="k.id && keyRt(p.key, k.id).last_error && !k.remove" class="ai-keys__err">
-                    <td></td><td colspan="6" class="small text-muted pt-0">最後錯誤：{{ keyRt(p.key, k.id).last_error }}</td>
+                    <td></td><td colspan="7" class="small text-muted pt-0">最後錯誤：{{ keyRt(p.key, k.id).last_error }}</td>
                   </tr>
                 </template>
               </tbody>
@@ -273,6 +289,27 @@ const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
 const runtime = key => cfg.value?.runtime?.[key] || { cooldown: 0, today: 0, week: 0, last_error: '', keys: {} }
 const keyRt = (key, id) => runtime(key).keys?.[id] || { cooldown: 0, today: 0, week: 0, last_error: '' }
+// 剩餘額度（最後一次回應帶的 x-ratelimit-* 標頭）：重置時間過了就標「已重置」，數字只是當時的
+const fmtNum = n => (n === null || n === undefined) ? '?' : n >= 100000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US')
+function quotaLines(quota) {
+  const now = Date.now()
+  return [['requests', '請求'], ['tokens', 'token']].filter(([kind]) => quota[kind]).map(([kind, label]) => {
+    const q = quota[kind]
+    const reset = q.reset_at ? new Date(q.reset_at).getTime() : null
+    const done = reset !== null && reset <= now
+    let resetText = ''
+    if (!done && reset !== null) {
+      const min = Math.ceil((reset - now) / 60000)
+      resetText = min >= 60 ? `${Math.floor(min / 60)} 小時 ${min % 60} 分後重置` : `${min} 分後重置`
+    }
+    return {
+      kind, label, done, reset: resetText,
+      text: `${fmtNum(q.remaining)}／${fmtNum(q.limit)}`,
+      low: !done && q.limit && q.remaining !== null && q.remaining / q.limit < 0.1,
+      title: reset !== null ? `重置時間：${new Date(reset).toLocaleString('zh-TW', { hour12: false })}` : '',
+    }
+  })
+}
 let uidSeq = 0
 function addKey(p) {
   p.keys.push({ id: null, uid: `new-${++uidSeq}`, owner: '', newKey: '', daily_limit: '', enabled: true, remove: false })
@@ -409,6 +446,7 @@ onMounted(() => { load(); loadModels() })
 .ai-keys td:nth-child(3) { min-width: 11rem; }
 .ai-keys__limit { width: 6rem; }
 .ai-keys__err td { border-top: 0; }
+.ai-keys__at { font-size: var(--sf-fs-xs); }
 .ai-key--removed td { text-decoration: line-through; opacity: .55; }
 .ai-key--removed td:last-child { text-decoration: none; opacity: 1; }
 </style>

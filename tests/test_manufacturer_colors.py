@@ -34,3 +34,19 @@ def test_endpoints(client, auth_headers):
     assert client.put('/item/manufacturer-colors', json={'colors': [{'code': 'X', 'hex': 'nope'}]},
                       headers=auth_headers).status_code == 400
     assert client.put('/item/manufacturer-colors', json={'colors': []}).status_code == 401
+
+
+def test_vehicles_brief(client):
+    from src.mongo import get_db
+    get_db()['vehicle_master'].insert_many([
+        {'_id': 'v-c2', 'name': 'C2 Hercules', 'class_name': 'CRUS_Starlifter_C2', 'is_current': True, 'is_spaceship': True,
+         'cargo_capacity_scu': 696, 'manufacturer_code': 'CRUS', 'manufacturer_name': 'Crusader Industries', 'size_class': 5,
+         'role': 'Heavy Freight', 'msrp': 400},
+        {'_id': 'v-old', 'name': 'Old', 'is_current': False}])
+    res = client.get('/item/vehicles/brief')
+    assert res.status_code == 200
+    rows = res.get_json()['data']
+    assert [r['id'] for r in rows] == ['v-c2']
+    r = rows[0]
+    assert r['vehicle_type'] == 'ship' and r['cargo_capacity_scu'] == 696 and r['class_name'] == 'CRUS_Starlifter_C2'
+    assert 'buy_min' in r and 'rent_min' in r

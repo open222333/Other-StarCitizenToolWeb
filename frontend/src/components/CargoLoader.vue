@@ -15,6 +15,9 @@
               <label class="form-label small fw-semibold mb-1" for="cl-add">加入船</label>
               <AutocompleteField id="cl-add" v-model="addText" :search="searchShips" :get-label="shipLabel"
                 :get-meta="shipMeta" :min-chars="0" :debounce-ms="0" aria-label="加入船" @select="addShip" />
+              <!-- 跟資料庫 › 艦船一樣的條件，選了之後上面的候選只列符合的船（貨物量預設 1 SCU 以上） -->
+              <ShipSearchFilter id="cl-f" class="mt-1" :filter="shipF" :ships="ships" :fetcher="fetcher" :defaults="SHIP_F_DEFAULTS"
+                compact :show-fleet="fleetUuids.length > 0" :fleet-count="fleetShips.length" :match-count="matchShips.length" />
               <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
                 <button v-if="fleetShips.length" type="button" class="btn btn-sm btn-success"
                   :disabled="vehicles.length >= MAX_VEHICLES" @click="addFleet">
@@ -88,6 +91,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import AutocompleteField from '@/components/AutocompleteField.vue'
 import CargoView3D from '@/components/CargoView3D.vue'
+import ShipSearchFilter from '@/components/ShipSearchFilter.vue'
+import { shipSearchPasses, useShipSearch } from '@/utils/shipSearch'
 import SfState from '@/components/SfState.vue'
 import { SIZES, autoFill, gridCapacity, packCounts } from '@/utils/cargoPack'
 import { fmtNum } from '@/utils/navFormat'
@@ -131,9 +136,13 @@ const fleetShips = computed(() => ships.value.filter(inFleet))
 const shipLabel = s => (!s ? '' : s.name_zh && s.name_zh !== s.name ? `${s.name_zh}（${s.name}）` : s.name)
 const shipMeta = s => [inFleet(s) ? '我的機庫' : '', `${fmtNum(s.capacity)} SCU`].filter(Boolean).join(' · ')
 const addText = ref('')
+// 選船篩選（components/ShipSearchFilter.vue，記在這台瀏覽器）
+const SHIP_F_DEFAULTS = { minScu: 1 }
+const shipF = useShipSearch('sc_cargo_loader_ship_filter', SHIP_F_DEFAULTS)
+const matchShips = computed(() => ships.value.filter(s => shipSearchPasses(s, shipF, { cargo: s.capacity, inFleet: inFleet(s) })))
 async function searchShips(q) {
   const t = (q || '').trim().toLowerCase()
-  const rows = ships.value.filter(s => !t || [s.name, s.name_zh, s.manufacturer, ...(s.aliases || [])]
+  const rows = matchShips.value.filter(s => !t || [s.name, s.name_zh, s.manufacturer, ...(s.aliases || [])]
     .some(x => (x || '').toLowerCase().includes(t)))
   rows.sort((a, b) => inFleet(b) - inFleet(a))
   return rows.slice(0, 40)

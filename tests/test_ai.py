@@ -295,3 +295,28 @@ def test_rotate_keys_within_provider_and_daily_limit(app, monkeypatch):
     ids = [k['id'] for k in config.load()['providers']['groq']['keys']]
     assert st['keys'][ids[0]]['cooldown'] > 0 and st['keys'][ids[1]]['today'] == 1 and st['week'] == 1
     assert st['cooldown'] == 0, '乙沒在冷卻，整家不算冷卻'
+
+
+def test_quota_from_response_headers(app, monkeypatch):
+    from datetime import timezone
+    now = datetime(2026, 12, 2, 6, 0, 0, tzinfo=timezone.utc)
+    q = router.parse_quota({'x-ratelimit-limit-requests': '1000', 'x-ratelimit-remaining-requests': '998',
+                            'x-ratelimit-reset-requests': '2m59.56s', 'x-ratelimit-limit-tokens': '6000',
+                            'x-ratelimit-remaining-tokens': '5800', 'x-ratelimit-reset-tokens': '120ms'}, now)
+    assert q['requests'] == {'limit': 1000, 'remaining': 998, 'reset_at': '2026-12-02T06:02:59.560000+00:00'}
+    assert q['tokens']['remaining'] == 5800 and q['tokens']['reset_at'].startswith('2026-12-02T06:00:00.12')
+    assert router.parse_quota({'content-type': 'application/json'}) is None, 'Gemini 沒有這些標頭'
+
+    class Res:
+        status_code = 200
+        headers = {'x-ratelimit-limit-requests': '14400', 'x-ratelimit-remaining-requests': '14399'}
+        text = ''
+
+        def json(self):
+            return _answer('好')
+    config.update({'providers': {'groq': {'keys': [{'api_key': 'gsk-a-1111', 'owner': '甲'}]}}})
+    kid = config.load()['providers']['groq']['keys'][0]['id']
+    monkeypatch.setattr(router.httpx, 'post', lambda *a, **k: Res())
+    router._post({'key': 'groq', 'key_id': kid, 'base_url': 'x', 'api_key': 'k', 'model': 'm'}, {})
+    quota = router.runtime_status()['groq']['keys'][kid]['quota']
+    assert quota['requests']['remaining'] == 14399 and quota['requests']['limit'] == 14400

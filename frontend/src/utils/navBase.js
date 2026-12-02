@@ -1,7 +1,8 @@
 // 航線規劃的基本資料（地點、船、量子引擎），「航線規劃」「合約分配」共用同一份，只載一次。
 import { getJson } from '@/utils/getJson'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { maxOf } from '@/utils/cargoPack'
+import { shipSearchPasses, useShipSearch } from '@/utils/shipSearch'
 
 const places = ref([])
 const ships = ref([])
@@ -15,34 +16,24 @@ const loaded = ref(false)
 let pending = null
 
 
-// 選船的篩選（components/ShipFilter.vue），兩個分頁共用，記在這台瀏覽器
-const FILTER_KEY = 'sc_route_ship_filter'
-function loadFilter() {
+// 選船的篩選（components/ShipFilter.vue → ShipSearchFilter.vue），兩個分頁共用，記在這台瀏覽器。
+// 條件跟「資料庫 › 艦船」一樣（utils/shipSearch.js）；貨物量預設 1 SCU 以上（只列有貨艙的船）。
+export const SHIP_FILTER_DEFAULTS = { minScu: 1 }
+export const shipFilter = useShipSearch('sc_route_ship_filter_v2', SHIP_FILTER_DEFAULTS, () => {
+  // 舊版（sc_route_ship_filter）：不顯示沒有貨艙的船、貨艙至少、只看我的機庫
   try {
-    return JSON.parse(localStorage.getItem(FILTER_KEY) || 'null') || {}
+    const old = JSON.parse(localStorage.getItem('sc_route_ship_filter') || 'null')
+    if (!old) return null
+    const min = Number(old.minScu) > 0 ? Number(old.minScu) : (old.hideNoCargo === false ? '' : 1)
+    return { scu: { min, max: '' }, fleetOnly: !!old.fleetOnly }
   } catch {
-    return {}
+    return null
   }
-}
-const savedFilter = loadFilter()
-export const shipFilter = reactive({
-  hideNoCargo: savedFilter.hideNoCargo !== false,
-  minScu: Number(savedFilter.minScu) > 0 ? Number(savedFilter.minScu) : null,
-  fleetOnly: !!savedFilter.fleetOnly,
 })
-watch(shipFilter, () => {
-  try {
-    localStorage.setItem(FILTER_KEY, JSON.stringify(shipFilter))
-  } catch { /* 存不了就算了 */ }
-}, { deep: true })
 
 /** 這艘船符不符合篩選（fleet：我的機庫的船 id Set；applyFleet＝false 時不套「只看我的機庫」） */
 export function shipPasses(s, fleet, applyFleet = true) {
-  const cargo = Number(s.cargo_scu) || 0
-  if (shipFilter.hideNoCargo && cargo <= 0) return false
-  if (Number(shipFilter.minScu) > 0 && cargo < Number(shipFilter.minScu)) return false
-  if (applyFleet && shipFilter.fleetOnly && !fleet.has(s.id)) return false
-  return true
+  return shipSearchPasses(s, shipFilter, { cargo: Number(s.cargo_scu) || 0, inFleet: fleet.has(s.id), applyFleet })
 }
 
 // 飛船貨物網格（GET /starmap/nav/cargo-grids，sc-cargo.space）：選船後顯示 8／16／32 SCU 貨櫃最多裝幾個
