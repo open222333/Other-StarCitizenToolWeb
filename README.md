@@ -128,7 +128,7 @@ docker compose exec api git log --oneline -1 2>/dev/null || docker compose exec 
 | 玩家頁分頁順序與開放 | http://localhost:8080/admin/settings?tab=player | 後台「系統設定」（分成玩家頁、物品分組、AI 問答、備份、外觀五個分頁，記在 `?tab=`；全站設定與只存在瀏覽器的「外觀」分開標示，各卡用共用的儲存列 `components/SettingsSaveBar.vue`：有未儲存的變更時分頁標籤有圓點、離開頁面前會問，「恢復預設」要再按一次「確定恢復」）：拖拉排玩家頁分頁順序，每個分頁選「開放／預設不顯示／不開放」。有子功能的分頁（艦長室、資料庫、航線、工具箱）可以展開，子功能（下層分頁）一樣能排順序、設成開放或不開放，存成「主分頁.下層分頁」（例如 `items.missions`、`toolbox.loadout`）跟主分頁放在同一份 `player_tab_order`／`player_tab_access`；子功能全部不開放時整個分頁不顯示；舊的工具分頁設成不開放的，會換成工具箱裡對應的子功能不開放。預設不顯示＝玩家要在「個人資料 › 顯示的分頁」自己打開；不開放＝玩家看不到也打不開；「個人資料」一定開放。存在 `app_settings` 的 `player_tab_order`、`player_tab_access`（只記不是開放的分頁），玩家自己的勾選存在 `players.hidden_tabs`（勾掉的）／`shown_tabs`（自己打開的預設不顯示分頁）。API：`GET／PUT /player/settings/tab-order`（`tab_order`、`tab_access`）、`PUT /player/me/tabs` |
 | 物品類型分組 | http://localhost:8080/admin/settings?tab=items | 後台「系統設定」：物品類型多選篩選（倉庫、新增／異動、物品頁）的分段，每組有名稱、類型（一個類型只能在一組）、代碼前綴（例如 `Char_Armor_`）；沒對到的歸「其他」，群組標題可整組勾選。存在 `app_settings` 的 `item_type_groups`，沒存＝程式預設（`DEFAULT_ITEM_TYPE_GROUPS`）。API：`GET /item/type-groups`（公開）、`PUT /item/type-groups` |
 | 資料備份 | http://localhost:8080/admin/settings?tab=backup | 後台「系統設定」（只有 admin）：匯出／匯入還原不是同步排程抓來的資料——後台帳號、會員、會員的倉庫／藍圖／艦隊、系統設定、工具網站，可選操作日誌與庫存異動紀錄（`src/backup.py`、`/data/backup/*`）。檔案是 gzip 壓縮的 JSON，含密碼雜湊與 UEX token，要自己保管；還原＝勾選的資料表整個換成檔案內容（先寫暫存表再一次換掉，之後重建索引），還原後台帳號時檔案裡必須有目前登入的帳號 |
-| AI 問答 | http://localhost:8080/admin/settings | 後台「系統設定 › AI 問答」（只有 admin）：Discord `/ask` 用 AI 回答公會資料問題（誰有某物品／藍圖／船、某玩家有什麼、物品或商品哪裡買得到）。設定 Gemini、Groq 的 API key 與模型、輪換順序（額度用完或出錯自動換下一家並冷卻）、每人限流，可直接測試、看最近紀錄（`src/ai/`、`/data/ai/*`、`bot/cogs/ask.py`；設計見 `docs/AI免費額度輪換設計.md`）。免費方案的服務商可能拿問答內容改進產品 |
+| AI 問答 | http://localhost:8080/admin/settings | 後台「系統設定 › AI 問答」（只有 admin）：Discord `/ask` 用 AI 回答公會資料問題（誰有某物品／藍圖／船、某玩家有什麼、物品或商品哪裡買得到）。設定 Gemini、Groq、OpenAI（ChatGPT）的 API key 與模型（模型從排程更新的模型清單 `ai_models` 下拉選，清單可看新增／停用／最後編輯日期、可立即更新；`/data/ai/models`、`/data/ai/models/sync`）。每家可以綁好幾把 key（例如朋友各自提供的免費 key）：每把記提供者、可設每日上限、可停用或刪除，後台看每把的冷卻、今天／近 7 天次數與最後錯誤；同一家照順序用，某把被限流或到上限就換同家下一把，都不能用才換下一家，問答紀錄會記用了哪一把、輪換順序（額度用完或出錯自動換下一家並冷卻）、每人限流，可直接測試、看最近紀錄（`src/ai/`、`/data/ai/*`、`bot/cogs/ask.py`；設計見 `docs/AI免費額度輪換設計.md`）。免費方案的服務商可能拿問答內容改進產品 |
 | 後台登入 | http://localhost:8080/admin/login | 預設帳號 `admin`，密碼見 `.env` 的 `ADMIN_PASSWORD`（**必須改掉，否則 api 會拒絕啟動**） |
 | 玩家自助註冊 | 玩家頁右上角「註冊」（跳出視窗） | 公開，不需登入；舊網址 `/player/register` 導到 `/player/me?register=1` 打開視窗（`components/PlayerAuthModal.vue`） |
 | **玩家登入** | 玩家頁右上角「登入」（跳出視窗） | 跟後台是分開的身分體系（players 集合＋遊戲ID，不是後台 users）。沒有獨立登入頁：`/player/login` 導到 `/player/me?login=1` 打開視窗，`?redirect=` 照帶（登入後回去）；登入成功整頁重新載入 |
@@ -963,7 +963,7 @@ cd frontend && npm run test:calc
 玩家端 `/player/me` 的藍圖 autocomplete 需要打這裡。
 
 **排程存在 DB 裡，每個資料庫各自一筆（`sync_jobs` collection，`src/models/sync_schedule.py`
-的 `SyncJobs`）**：翻譯、物品、載具、商品、藍圖、勢力、任務、礦物、地點、貨物網格、配裝、CCU、Open Hangar 歷史、借用船、維克洛、UEX 價格、UEX 精煉十七個同步項目，
+的 `SyncJobs`）**：翻譯、物品、載具、商品、藍圖、勢力、任務、礦物、地點、貨物網格、配裝、CCU、Open Hangar 歷史、借用船、維克洛、AI 模型清單、UEX 價格、UEX 精煉十八個同步項目，
 各自有 cron、啟用狀態與上次執行結果。後台「資料同步排程」頁（`/admin/sync-schedule`）
 可以個別改時間、個別「立即同步」，也可以「全部立即同步」。不用改 `tasks/celeryconfig.py`、
 也不用重啟 worker/beat。
@@ -1063,6 +1063,7 @@ curl -s -X POST http://localhost:8090/item/sync \
 | | GitHub raw | `sccargospace/sc-cargo.space/main/src/grids/<船>.json` | 每艘船一個檔案 → `cargo_grid_master`；之後對應艦船主檔（`src/models/cargo_grid.py` 的 `link_vehicles`：名稱、廠商＋名稱、別名完全一樣優先，對不到再用「載具名稱以船名開頭」、去掉 [Concept]、型號位置、廠商縮寫補對） |
 | 配裝 | GitHub raw | `scunpacked-data/master/ship-items.json`、`ships.json` | 艦船配件數值 → `ship_item_master`、每艘船的掛點樹 → `ship_loadout_master`（不存 raw） |
 | 維克洛 | Star Citizen Wiki API | `missions?filter[mission_giver]=Wikelo`（清單）、`missions/<uuid>`（每筆明細） | 維克洛的交易 → `wikelo_trades`（`src/models/wikelo.py`）：需求 `hauling_orders`、獎勵 `reward_items`、前置任務。某筆明細抓不到、或筆數少於原有 80%，整輪失敗不下架；API `GET /mission/wikelo`、`/mission/wikelo/<uuid>`（公開） |
+| AI 模型清單 | Gemini／Groq／OpenAI | 各家 OpenAI 相容 API 的 `/models` | 只抓後台「AI 問答」有設 API key 的那家 → `ai_models`（`src/ai/models.py`）：第一次看到記新增日期、清單裡不見了記停用日期（又出現會清掉）、有變動更新最後編輯日期；抓失敗的那家不動。後台 AI 問答的模型下拉選單用這份清單，設定的模型被停用時改用該家預設模型 |
 | UEX 價格 | UEX | `/categories/` → `/items/?id_category=<id>` | 每個物品分類一次 |
 | | UEX | `/terminals/`、`/items_prices_all/`、`/commodities/`、`/commodities_prices_all/`、`/commodities_raw_prices_all/`、`/vehicles/`、`/vehicles_purchases_prices_all/`、`/vehicles_rentals_prices_all/` | 價格表會刪掉這次沒出現的舊列（新筆數 ≥ 舊的 50% 才刪）；商品賣價也給玩家頁礦物卡片的「售價」（原礦／精煉品各自能賣的終端，`/mining/sell-prices`） |
 | UEX 精煉 | UEX | `/refineries_yields/`、`/refineries_methods/`、`/refineries_audits/`、`/refineries_capacities/` | 紀錄（audits）以外會刪掉這次沒出現的舊列（同上規則）；精煉產量加成（含近 7／30 天）、方式等級與紀錄彙整、精煉站估算容量 % 給礦物頁用（`/mining/refinery-yields`、`/mining/refinery-methods`、`/mining/refinery-capacities`） |
@@ -1110,6 +1111,7 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 | `ship_item_master` | 遊戲 uuid | ~1300 | 配裝模擬用的艦船配件（武器、飛彈、護盾、電源、冷卻、量子、雷達、砲塔、飛彈架…）：精簡數值 `stats`（DPS、穿透距離、護盾 HP…）、子槽 `ports`（含預設配件）、`tags`／`required_tags` |
 | `ship_loadout_master` | 遊戲 uuid | ~320 | 配裝模擬用的每艘船：掛點樹 `slots`（只留配裝相關的槽）、船體／裝甲（減傷、偏轉、穿透抗性）、穿透倍率、飛行、油箱、同時運作護盾數 `shield_slots`、船本身提供的標籤 `tags`、電源 `power`（發電格數、武器電源池、各類耗電者預設的耗電／EM／冷卻、裝甲訊號倍率、資料集算好的預設訊號） |
 | `wikelo_trades` | 任務 uuid | ~90 | 維克洛的交易（同步項目「維克洛」）：`requirements: [{item_uuid, name, amount, max_amount, min_scu, max_scu, kind}]`（要交的物品與數量）、`rewards: [{item_uuid, name, amount}]`、維克洛聲望 `reputation_amount`、前置任務 `prerequisite_groups`；物品中文名稱讀取時對主檔 |
+| `ai_models` | `<供應商>:<模型 id>` | ~150 | AI 供應商的模型清單（同步項目「AI 模型清單」）：`provider`、`model`、`chat`（是不是對話模型）、`owned_by`、`context_window`、`released_at`、新增日期 `created_at`、停用日期 `disabled_at`、最後編輯日期 `updated_at`、`last_seen_at` |
 | `cargo_grid_master` | sc-cargo.space 檔名（例如 `c2_herc`） | ~106 | 飛船貨物網格（每格位置、長寬高、貨櫃大小限制）、對到的載具 `vehicle_uuids` |
 | `rsi_ships` | RSI 商店的船 id | ~250 | RSI 商店的船：標準價 `msrp`（美金未稅）、廠商、類型、可飛狀態、對到的載具 `vehicle_uuid`、標準價變動紀錄 `msrp_history`（同步項目「CCU」） |
 | `ccu_offers` | `種類:SKU id:船 id` | — | 商店有賣過的單買 SKU（`ship`）與升級 SKU（`ccu`）：價格、比標準價省多少 `savings`、`is_warbond`／`is_discount`、保險、限量庫存，上架期間 `periods: [{start, end}]` 與價格變動 `price_history`。歷史抓不回來，備份在「CCU 價格紀錄」 |

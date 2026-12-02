@@ -1,8 +1,12 @@
 <!--
   後台「系統設定」：AI 問答（Discord /ask，只有 admin 看得到）。見 src/ai/、GET／PUT /data/ai/config。
   - 啟用開關（關掉時 Discord /ask 不能用；下面的「測試」照樣可以用）
-  - 供應商：照順序輪換（上下按鈕調整），各自的啟用、模型、API key（只顯示末 4 碼；留空＝不改，按「清除」才清掉）、
-    目前狀態（冷卻中、今天次數、最後錯誤）
+  - 供應商：照順序輪換（上下按鈕調整），各自的啟用、模型、目前狀態（冷卻中、今天次數）
+  - 每家可以有好幾把 API key（例如朋友各自提供的免費 key）：提供者、key（只顯示末 4 碼；留空＝不改）、每日上限（空＝不限）、
+    啟用、順序、刪除（儲存後才刪）；每把各自的冷卻、今天／近 7 天次數、最後錯誤。同一家的 key 照順序用，都不能用才換下一家
+  - 模型：有模型清單（排程「AI 模型清單」從各家 /models 抓，見 src/ai/models.py）就用下拉選；還沒抓過就用文字框。
+    設定的模型被停用時標「已停用」，實際會改用預設模型
+  - 模型清單：新增日期、停用日期、最後編輯日期，可以立即更新（POST /data/ai/models/sync）
   - 每人限流（Discord）：每分鐘／每天幾次
   - 測試問答、最近紀錄
 -->
@@ -30,6 +34,7 @@
             </div>
             <span v-if="runtime(p.key).cooldown" class="badge text-bg-warning">冷卻中 {{ runtime(p.key).cooldown }} 秒</span>
             <span class="badge text-bg-light border">今天 {{ runtime(p.key).today }} 次</span>
+            <span v-if="p.keys.length > 1" class="badge text-bg-light border">{{ p.keys.length }} 把 key</span>
             <div class="ms-auto d-flex gap-1">
               <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="i === 0" :aria-label="`${p.label} 往前`"
                 @click="move(i, i - 1)"><i class="bi bi-arrow-up"></i></button>
@@ -37,28 +42,73 @@
                 :aria-label="`${p.label} 往後`" @click="move(i, i + 1)"><i class="bi bi-arrow-down"></i></button>
             </div>
           </div>
-          <div class="row g-2">
-            <div class="col-12 col-md-5">
-              <label class="form-label small fw-semibold mb-1" :for="`ai-model-${p.key}`">模型</label>
-              <input :id="`ai-model-${p.key}`" v-model="p.model" type="text" class="form-control form-control-sm"
+          <div class="row g-2 mb-2">
+            <div class="col-12 col-md-6">
+              <label class="form-label small fw-semibold mb-1" :for="`ai-model-${p.key}`">模型
+                <span v-if="p.model_disabled && p.model === cfg.providers.find(x => x.key === p.key)?.model"
+                  class="badge text-bg-danger fw-normal ms-1">已停用，目前改用 {{ p.default_model }}</span>
+              </label>
+              <select v-if="modelOptions(p).length" :id="`ai-model-${p.key}`" v-model="p.model" class="form-select form-select-sm">
+                <option v-for="o in modelOptions(p)" :key="o.value" :value="o.value">{{ o.label }}</option>
+              </select>
+              <input v-else :id="`ai-model-${p.key}`" v-model="p.model" type="text" class="form-control form-control-sm"
                 :placeholder="p.default_model">
             </div>
-            <div class="col-12 col-md-7">
-              <label class="form-label small fw-semibold mb-1" :for="`ai-key-${p.key}`">
-                API key <span v-if="p.has_key" class="text-muted fw-normal">目前：{{ p.masked_key }}</span>
-                <span v-else class="text-danger fw-normal">未設定</span>
-                <a :href="p.key_url" target="_blank" rel="noopener noreferrer" class="ms-2 small">取得 key</a>
-              </label>
-              <div class="d-flex gap-2">
-                <input :id="`ai-key-${p.key}`" v-model="p.newKey" type="password" class="form-control form-control-sm"
-                  autocomplete="off" :placeholder="p.has_key ? '留空＝不改' : '貼上 API key'">
-                <button v-if="p.has_key" type="button" class="btn btn-sm btn-outline-danger text-nowrap"
-                  @click="p.clearKey = !p.clearKey">{{ p.clearKey ? '取消清除' : '清除' }}</button>
-              </div>
-              <div v-if="p.clearKey" class="small text-danger mt-1">儲存後會清掉這把 key</div>
-            </div>
           </div>
-          <div v-if="runtime(p.key).last_error" class="small text-muted mt-1">最後錯誤：{{ runtime(p.key).last_error }}</div>
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="small fw-semibold">API key</span>
+            <span v-if="!p.keys.length" class="small text-danger">未設定</span>
+            <a :href="p.key_url" target="_blank" rel="noopener noreferrer" class="small">取得 key</a>
+          </div>
+          <div v-if="p.keys.length" class="table-responsive">
+            <table class="table table-sm align-middle mb-1 ai-keys">
+              <thead><tr>
+                <th class="text-nowrap">#</th><th>提供者</th><th>API key</th><th class="text-nowrap">每日上限</th>
+                <th class="text-nowrap text-end">今天／7 天</th><th class="text-nowrap">啟用</th><th></th>
+              </tr></thead>
+              <tbody>
+                <template v-for="(k, ki) in p.keys" :key="k.uid">
+                  <tr :class="{ 'ai-key--removed': k.remove, 'text-body-tertiary': !k.enabled && !k.remove }">
+                    <td class="text-nowrap">{{ ki + 1 }}</td>
+                    <td><input v-model="k.owner" type="text" class="form-control form-control-sm" maxlength="40"
+                      :aria-label="`${p.label} #${ki + 1} 提供者`" placeholder="例如：小明" :disabled="k.remove"></td>
+                    <td>
+                      <input v-model="k.newKey" type="password" class="form-control form-control-sm" autocomplete="off"
+                        :aria-label="`${p.label} #${ki + 1} API key`" :disabled="k.remove"
+                        :placeholder="k.id ? `${k.masked_key}（留空＝不改）` : '貼上 API key'">
+                    </td>
+                    <td><input v-model="k.daily_limit" type="number" min="1" class="form-control form-control-sm ai-keys__limit"
+                      :aria-label="`${p.label} #${ki + 1} 每日上限`" placeholder="不限" :disabled="k.remove"></td>
+                    <td class="text-end text-nowrap small">
+                      <template v-if="k.id">
+                        <span v-if="keyRt(p.key, k.id).cooldown" class="badge text-bg-warning me-1">冷卻 {{ keyRt(p.key, k.id).cooldown }} 秒</span>
+                        <span v-if="k.daily_limit && keyRt(p.key, k.id).today >= +k.daily_limit" class="badge text-bg-secondary me-1">已達上限</span>
+                        {{ keyRt(p.key, k.id).today }}／{{ keyRt(p.key, k.id).week }}
+                      </template>
+                      <span v-else class="text-muted">新增</span>
+                    </td>
+                    <td>
+                      <div class="form-check form-switch mb-0">
+                        <input v-model="k.enabled" class="form-check-input" type="checkbox" role="switch" :disabled="k.remove"
+                          :aria-label="`${p.label} #${ki + 1} 啟用`">
+                      </div>
+                    </td>
+                    <td class="text-nowrap text-end">
+                      <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="ki === 0"
+                        :aria-label="`${p.label} #${ki + 1} 往前`" @click="moveKey(p, ki, ki - 1)"><i class="bi bi-arrow-up"></i></button>
+                      <button type="button" class="btn btn-sm ms-1" :class="k.remove ? 'btn-secondary' : 'btn-outline-danger'"
+                        @click="removeKey(p, ki)">{{ k.remove ? '復原' : '刪除' }}</button>
+                    </td>
+                  </tr>
+                  <tr v-if="k.id && keyRt(p.key, k.id).last_error && !k.remove" class="ai-keys__err">
+                    <td></td><td colspan="6" class="small text-muted pt-0">最後錯誤：{{ keyRt(p.key, k.id).last_error }}</td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-primary" :disabled="p.keys.length >= 20" @click="addKey(p)">
+            <i class="bi bi-plus-lg me-1"></i>新增 key</button>
         </div>
 
         <div class="row g-2 mt-1 mb-3">
@@ -75,6 +125,39 @@
           :saved-text="cfg.updated_at ? `上次更新：${fmtTime(cfg.updated_at)}（${cfg.updated_by || '—'}）` : ''" />
 
         <hr>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" @click="modelsOpen = !modelsOpen">
+            <i class="bi me-1" :class="modelsOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>模型清單</button>
+          <span class="small text-muted">上次更新：{{ fmtTime(modelsSyncedAt) }}</span>
+          <button type="button" class="btn btn-sm btn-primary ms-auto" :disabled="modelsSyncing" @click="syncModels">
+            <span v-if="modelsSyncing" class="spinner-border spinner-border-sm me-1"></span>
+            <i v-else class="bi bi-arrow-repeat me-1"></i>立即更新</button>
+        </div>
+        <template v-if="modelsOpen">
+          <div class="d-flex flex-wrap gap-3 mb-2">
+            <SfChoice v-model="modelProvider" label="供應商"
+              :options="cfg.providers.map(p => ({ value: p.key, label: p.label, count: models.filter(m => m.provider === p.key && !m.disabled_at).length }))" />
+            <SfChoice v-model="modelState" label="狀態" :options="[{ value: 'active', label: '使用中' }, { value: 'disabled', label: '已停用' }]" />
+          </div>
+          <div class="table-responsive ai-models">
+            <table class="table table-sm align-middle mb-0">
+              <thead><tr><th>供應商</th><th>模型</th><th>新增日期</th><th>停用日期</th><th>最後編輯日期</th></tr></thead>
+              <tbody>
+                <tr v-if="!shownModels.length"><td colspan="5" class="text-muted">沒有資料</td></tr>
+                <tr v-for="m in shownModels" :key="`${m.provider}:${m.model}`" :class="{ 'text-body-tertiary': m.disabled_at }">
+                  <td class="small text-nowrap">{{ providerLabel(m.provider) }}</td>
+                  <td><code>{{ m.model }}</code>
+                    <span v-if="usedModel(m)" class="badge text-bg-success ms-1">目前設定</span></td>
+                  <td class="small text-nowrap">{{ fmtTime(m.created_at) }}</td>
+                  <td class="small text-nowrap">{{ m.disabled_at ? fmtTime(m.disabled_at) : '—' }}</td>
+                  <td class="small text-nowrap">{{ fmtTime(m.updated_at) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+
+        <hr>
         <div class="fw-semibold mb-2">測試</div>
         <div class="d-flex gap-2">
           <input v-model="question" type="text" class="form-control form-control-sm" maxlength="500"
@@ -84,7 +167,7 @@
         </div>
         <div v-if="testResult" class="ai-answer mt-2">
           <div class="small text-muted mb-1">
-            {{ testResult.providers.map(providerLabel).join(' → ') }} · {{ testResult.ms }} ms
+            {{ (testResult.keys?.length ? testResult.keys : testResult.providers.map(providerLabel)).join(' → ') }} · {{ testResult.ms }} ms
             <template v-if="testResult.tools.length"> · 工具：{{ testResult.tools.map(t => t.name).join('、') }}</template>
           </div>
           <div class="ai-answer__text">{{ testResult.answer }}</div>
@@ -102,7 +185,7 @@
                 <td class="text-nowrap">{{ fmtTime(l.created_at) }}</td>
                 <td class="small">{{ l.asker }}</td>
                 <td>{{ l.question }}<div v-if="!l.ok" class="small text-danger">{{ l.error }}</div></td>
-                <td class="small text-nowrap">{{ (l.providers || []).map(providerLabel).join(' → ') }}</td>
+                <td class="small text-nowrap">{{ (l.keys?.length ? l.keys : (l.providers || []).map(providerLabel)).join(' → ') }}</td>
                 <td class="small">{{ (l.tools || []).map(t => t.name).join('、') }}</td>
                 <td class="text-end text-nowrap">{{ l.ms }} ms</td>
               </tr>
@@ -116,6 +199,7 @@
 
 <script setup>
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
+import SfChoice from '@/components/SfChoice.vue'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, ref, watch } from 'vue'
 import { apiFetch } from '@/api'
@@ -138,6 +222,28 @@ const testing = ref(false)
 const testResult = ref(null)
 const logsOpen = ref(false)
 const logs = ref([])
+// 模型清單（ai_models）
+const models = ref([])
+const modelsSyncedAt = ref(null)
+const modelsOpen = ref(false)
+const modelsSyncing = ref(false)
+const modelProvider = ref('')
+const modelState = ref('active')
+const shownModels = computed(() => models.value.filter(m => (!modelProvider.value || m.provider === modelProvider.value)
+  && (modelState.value === 'active' ? !m.disabled_at : modelState.value === 'disabled' ? !!m.disabled_at : true)))
+// 下拉選項：這家使用中的模型；目前設定的不在清單（停用或手動打的）也列出來，不然選單會變空白
+function modelOptions(p) {
+  const list = models.value.filter(m => m.provider === p.key && !m.disabled_at)
+  if (!list.length) return []
+  const opts = list.map(m => ({ value: m.model, label: m.model === p.default_model ? `${m.model}（預設）` : m.model }))
+  const cur = (p.model || '').trim()
+  if (cur && !list.some(m => m.model === cur)) {
+    const gone = models.value.some(m => m.provider === p.key && m.model === cur && m.disabled_at)
+    opts.unshift({ value: cur, label: `${cur}（${gone ? '已停用' : '不在清單'}）` })
+  }
+  return opts
+}
+const usedModel = m => cfg.value?.providers.some(p => p.key === m.provider && p.model === m.model)
 
 function say(text, type = 'success') {
   message.value = text
@@ -150,7 +256,8 @@ function applyCfg(data) {
     enabled: data.enabled,
     user_per_minute: data.user_per_minute,
     user_per_day: data.user_per_day,
-    providers: data.providers.map(p => ({ ...p, newKey: '', clearKey: false })),
+    providers: data.providers.map(p => ({ ...p, keys: (p.keys || []).map(k => ({ ...k, uid: k.id, newKey: '', remove: false,
+      daily_limit: k.daily_limit ?? '' })) })),
   }
   savedForm.value = formKey(form.value)
 }
@@ -158,12 +265,27 @@ function applyCfg(data) {
 const savedForm = ref('')
 const formKey = f => JSON.stringify(f && {
   enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day,
-  p: f.providers.map(p => [p.key, p.enabled, (p.model || '').trim(), p.newKey.trim(), p.clearKey]),
+  p: f.providers.map(p => [p.key, p.enabled, (p.model || '').trim(),
+    p.keys.map(k => [k.id, k.owner.trim(), k.newKey.trim(), String(k.daily_limit ?? ''), k.enabled, k.remove])]),
 })
 const dirty = computed(() => !!form.value && formKey(form.value) !== savedForm.value)
 const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
-const runtime = key => cfg.value?.runtime?.[key] || { cooldown: 0, today: 0, last_error: '' }
+const runtime = key => cfg.value?.runtime?.[key] || { cooldown: 0, today: 0, week: 0, last_error: '', keys: {} }
+const keyRt = (key, id) => runtime(key).keys?.[id] || { cooldown: 0, today: 0, week: 0, last_error: '' }
+let uidSeq = 0
+function addKey(p) {
+  p.keys.push({ id: null, uid: `new-${++uidSeq}`, owner: '', newKey: '', daily_limit: '', enabled: true, remove: false })
+}
+// 還沒存的新 key 直接拿掉；存過的標成刪除（儲存後才真的刪，按「復原」可以反悔）
+function removeKey(p, i) {
+  const k = p.keys[i]
+  if (!k.id) p.keys.splice(i, 1)
+  else k.remove = !k.remove
+}
+function moveKey(p, from, to) {
+  p.keys.splice(to, 0, p.keys.splice(from, 1)[0])
+}
 const providerLabel = key => cfg.value?.providers.find(p => p.key === key)?.label || key
 
 async function load() {
@@ -175,11 +297,37 @@ async function load() {
   applyCfg(data.data)
 }
 
+async function loadModels() {
+  const res = await apiFetch('/data/ai/models')
+  const data = res ? await res.json().catch(() => null) : null
+  if (!data?.success) return
+  models.value = data.data.rows
+  modelsSyncedAt.value = data.data.synced_at
+}
+
+async function syncModels() {
+  modelsSyncing.value = true
+  const res = await apiFetch('/data/ai/models/sync', { method: 'POST' })
+  const data = res ? await res.json().catch(() => null) : null
+  modelsSyncing.value = false
+  if (!data?.success) return say(data?.message || '更新失敗。', 'danger')
+  await loadModels()
+  refreshRuntime()
+  const d = data.data
+  const errs = d.errors?.length ? `；${d.errors.join('；')}` : ''
+  toast(`模型清單已更新：共 ${d.seen} 個，新增／恢復 ${d.written}、停用 ${d.retired}${errs}`, errs ? 'warning' : 'success')
+}
+
 // 測試完只更新各供應商的狀態（冷卻、今天次數），不要蓋掉還沒儲存的表單
 async function refreshRuntime() {
   const res = await apiFetch('/data/ai/config')
   const data = res ? await res.json().catch(() => null) : null
-  if (data?.success && cfg.value) cfg.value = { ...cfg.value, runtime: data.data.runtime }
+  if (!data?.success || !cfg.value) return
+  // 模型清單更新後「已停用」可能變了：只同步這個旗標，不動表單其他欄位
+  const disabled = Object.fromEntries(data.data.providers.map(p => [p.key, p.model_disabled]))
+  cfg.value = { ...cfg.value, runtime: data.data.runtime,
+    providers: cfg.value.providers.map(p => ({ ...p, model_disabled: disabled[p.key] })) }
+  for (const p of form.value?.providers || []) p.model_disabled = disabled[p.key]
 }
 
 function move(from, to) {
@@ -193,9 +341,15 @@ async function save() {
   const f = form.value
   const providers = {}
   for (const p of f.providers) {
-    providers[p.key] = { enabled: p.enabled, model: (p.model || '').trim() }
-    if (p.clearKey) providers[p.key].api_key = ''
-    else if (p.newKey.trim()) providers[p.key].api_key = p.newKey.trim()
+    providers[p.key] = {
+      enabled: p.enabled, model: (p.model || '').trim(),
+      // 整份清單：有 id＝改原本那把（沒填 key＝不動）、沒 id＝新增、標了刪除的不送＝刪掉
+      keys: p.keys.filter(k => !k.remove && (k.id || k.newKey.trim())).map(k => ({
+        ...(k.id ? { id: k.id } : {}), owner: k.owner.trim(), enabled: k.enabled,
+        daily_limit: k.daily_limit === '' || k.daily_limit === null ? '' : Number(k.daily_limit),
+        ...(k.newKey.trim() ? { api_key: k.newKey.trim() } : {}),
+      })),
+    }
   }
   const res = await apiFetch('/data/ai/config', {
     method: 'PUT',
@@ -241,11 +395,20 @@ function fmtTime(v) {
   return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('zh-TW', { hour12: false })
 }
 
-onMounted(load)
+onMounted(() => { load(); loadModels() })
 </script>
 
 <style scoped>
 .ai-provider { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem; }
 .ai-answer { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem; }
 .ai-answer__text { white-space: pre-wrap; }
+.ai-models { max-height: 24rem; overflow-y: auto; }
+.ai-keys th { font-size: var(--sf-fs-xs); font-weight: 600; color: var(--bs-secondary-color); white-space: nowrap; }
+.ai-keys td { min-width: 0; }
+.ai-keys td:nth-child(2) { min-width: 7rem; }
+.ai-keys td:nth-child(3) { min-width: 11rem; }
+.ai-keys__limit { width: 6rem; }
+.ai-keys__err td { border-top: 0; }
+.ai-key--removed td { text-decoration: line-through; opacity: .55; }
+.ai-key--removed td:last-child { text-decoration: none; opacity: 1; }
 </style>

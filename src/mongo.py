@@ -225,6 +225,8 @@ def ensure_indexes():
     db['login_failures'].create_index('at', expireAfterSeconds=86400)
     # AI 問答紀錄（src/ai/ask.py），留 30 天
     db['ai_logs'].create_index('created_at', expireAfterSeconds=30 * 86400)
+    # AI 模型清單（src/ai/models.py）
+    db['ai_models'].create_index([('provider', ASCENDING), ('model', ASCENDING)])
     db['login_failures'].create_index([('scope', ASCENDING), ('account', ASCENDING), ('at', DESCENDING)])
     db['login_failures'].create_index([('ip', ASCENDING), ('at', DESCENDING)])
     db['uex_vehicles_purchases'].create_index('id_vehicle')

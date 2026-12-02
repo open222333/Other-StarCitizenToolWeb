@@ -136,3 +136,162 @@ def test_tools_run_on_real_models(client, auth_headers):
                        ('where_to_buy', {'name': 'agri'}), ('player_summary', {'player': 'nobody'})):
         json.loads(tools.run(name, args))
     assert ItemMaster.get('item-x')
+
+
+# ── 模型清單（src/ai/models.py）、OpenAI、下架模型 ─────────────────────────
+
+from datetime import datetime, timedelta
+
+from src.ai import models as ai_models
+
+
+def test_models_save_tracks_added_disabled_restored(app):
+    t0 = datetime(2026, 12, 1)
+    s = ai_models.save('groq', [{'id': 'openai/gpt-oss-120b', 'owned_by': 'OpenAI', 'context_window': 131072},
+                                {'id': 'whisper-large-v3'}, {'id': 'old-model', 'active': True}], now=t0)
+    assert s == {'seen': 3, 'added': 3, 'disabled': 0, 'restored': 0}
+    rows = {r['model']: r for r in ai_models.list_models('groq', chat_only=False)}
+    assert rows['openai/gpt-oss-120b']['chat'] and not rows['whisper-large-v3']['chat']
+    assert rows['old-model']['created_at'] == t0 and rows['old-model']['disabled_at'] is None
+    # 下一輪 old-model 不見了 → 停用；其他沒變的不動最後編輯日期
+    t1 = t0 + timedelta(days=1)
+    s = ai_models.save('groq', [{'id': 'openai/gpt-oss-120b', 'owned_by': 'OpenAI', 'context_window': 131072},
+                                {'id': 'whisper-large-v3'}], now=t1)
+    assert s['disabled'] == 1
+    rows = {r['model']: r for r in ai_models.list_models('groq', chat_only=False)}
+    assert rows['old-model']['disabled_at'] == t1 and rows['old-model']['updated_at'] == t1
+    assert rows['openai/gpt-oss-120b']['updated_at'] == t0 and rows['openai/gpt-oss-120b']['last_seen_at'] == t1
+    assert ai_models.disabled_set('groq') == {'old-model'}
+    # 又出現 → 恢復
+    t2 = t1 + timedelta(days=1)
+    s = ai_models.save('groq', [{'id': 'old-model'}, {'id': 'openai/gpt-oss-120b', 'owned_by': 'OpenAI',
+                                                       'context_window': 131072}, {'id': 'whisper-large-v3'}], now=t2)
+    assert s['restored'] == 1 and not ai_models.disabled_set('groq')
+
+
+def test_models_gemini_prefix_and_sync_skips_missing_keys(app, monkeypatch):
+    _setup(keys=('gemini',))
+    monkeypatch.setattr(ai_models, '_fetch', lambda base, key: [{'id': 'models/gemini-3.5-flash-lite'},
+                                                                 {'id': 'models/text-embedding-004'}])
+    result = ai_models.sync()
+    assert result['providers']['groq'] == {'skipped': '沒有 API key'}
+    assert [r['model'] for r in ai_models.list_models('gemini')] == ['gemini-3.5-flash-lite']
+
+
+def test_models_sync_all_fail(app, monkeypatch):
+    _setup(keys=('groq',))
+
+    def boom(base, key):
+        raise ai_models.ModelSyncError('請求被拒（401）')
+    monkeypatch.setattr(ai_models, '_fetch', boom)
+    with pytest.raises(ai_models.ModelSyncError):
+        ai_models.sync()
+
+
+def test_retired_default_and_disabled_model_fallback(app):
+    get_db()['app_settings'].update_one({'_id': config.CONFIG_ID}, {'$set': {
+        'providers.gemini.model': 'gemini-2.5-flash', 'providers.groq.model': 'my-groq-model',
+        'providers.gemini.api_key': 'k-gem', 'providers.groq.api_key': 'k-groq'}}, upsert=True)
+    cfg = config.load()
+    assert cfg['providers']['gemini']['model'] == 'gemini-3.5-flash-lite', '舊預設已下架，改用新預設'
+    ai_models.save('groq', [{'id': 'my-groq-model'}, {'id': 'openai/gpt-oss-120b'}])
+    ai_models.save('groq', [{'id': 'openai/gpt-oss-120b'}])
+    groq = next(p for p in config.active_providers() if p['key'] == 'groq')
+    assert groq['model'] == 'openai/gpt-oss-120b', '設定的模型被停用 → 改用預設'
+    st = next(p for p in config.status()['providers'] if p['key'] == 'groq')
+    assert st['model'] == 'my-groq-model' and st['model_disabled']
+
+
+def test_openai_provider_without_temperature(app, monkeypatch):
+    _setup(keys=('openai',))
+    seen = []
+
+    def fake_post(provider, payload):
+        seen.append((provider['key'], payload))
+        return _answer('嗨')
+    monkeypatch.setattr(router, '_post', fake_post)
+    ask.ask('你好')
+    key, payload = seen[0]
+    assert key == 'openai' and payload['model'] == 'gpt-5.4-mini' and 'temperature' not in payload
+
+
+def test_model_not_found_message(app, monkeypatch):
+    class Res:
+        status_code = 404
+        text = '{"error":{"code":"model_not_found"}}'
+        headers = {}
+    monkeypatch.setattr(router.httpx, 'post', lambda *a, **k: Res())
+    with pytest.raises(router.ProviderError) as exc:
+        router._post({'base_url': 'x', 'api_key': 'k', 'model': 'llama-old'}, {})
+    assert '已下架' in str(exc.value) and 'llama-old' in str(exc.value)
+
+
+def test_admin_models_api(client, auth_headers, monkeypatch):
+    _setup(keys=('groq',))
+    monkeypatch.setattr(ai_models, '_fetch', lambda base, key: [{'id': 'openai/gpt-oss-120b'}])
+    h = auth_headers
+    res = client.post('/data/ai/models/sync', headers=h)
+    assert res.status_code == 200 and res.get_json()['data']['seen'] == 1
+    res = client.get('/data/ai/models?provider=groq', headers=h)
+    rows = res.get_json()['data']['rows']
+    assert rows[0]['model'] == 'openai/gpt-oss-120b' and rows[0]['created_at']
+    assert client.get('/data/ai/models?provider=nope', headers=h).status_code == 400
+    assert client.get('/data/ai/models').status_code in (401, 422)
+
+
+# ── 同一家多把 key（朋友提供的免費 key）──────────────────────────────
+
+def test_legacy_single_key_reads_as_list(app):
+    get_db()['app_settings'].update_one({'_id': config.CONFIG_ID},
+                                        {'$set': {'providers.groq.api_key': 'gsk-old-5678'}}, upsert=True)
+    groq = next(p for p in config.status()['providers'] if p['key'] == 'groq')
+    assert [k['id'] for k in groq['keys']] == ['legacy'] and groq['keys'][0]['masked_key'] == '••••5678'
+    # 存成清單後換新 id、拿掉舊欄位，key 本身不動
+    config.update({'providers': {'groq': {'keys': [{'id': 'legacy', 'owner': '小明'}]}}})
+    doc = get_db()['app_settings'].find_one({'_id': config.CONFIG_ID})
+    assert 'api_key' not in doc['providers']['groq']
+    k = doc['providers']['groq']['keys'][0]
+    assert k['id'] != 'legacy' and k['api_key'] == 'gsk-old-5678' and k['owner'] == '小明'
+
+
+def test_merge_keys_rules(app):
+    config.update({'providers': {'groq': {'keys': [{'api_key': 'gsk-a-1111', 'owner': '甲'},
+                                                   {'api_key': 'gsk-b-2222', 'owner': '乙', 'daily_limit': 50}]}}})
+    keys = config.load()['providers']['groq']['keys']
+    assert [k['owner'] for k in keys] == ['甲', '乙'] and keys[1]['daily_limit'] == 50
+    a, b = keys
+    # 換順序、刪掉甲、乙沒帶 api_key＝不動、新增丙
+    config.update({'providers': {'groq': {'keys': [{'id': b['id'], 'daily_limit': ''},
+                                                   {'api_key': 'gsk-c-3333', 'owner': '丙', 'enabled': False}]}}})
+    keys = config.load()['providers']['groq']['keys']
+    assert [(k['owner'], k['api_key'], k['daily_limit'], k['enabled']) for k in keys] == [
+        ('乙', 'gsk-b-2222', None, True), ('丙', 'gsk-c-3333', None, False)]
+    for bad in ([{'owner': '沒 key'}], [{'id': 'nope'}], [{'id': b['id'], 'daily_limit': 0}],
+                [{'api_key': 'has space'}]):
+        with pytest.raises(ValueError):
+            config.update({'providers': {'groq': {'keys': bad}}})
+    assert 'gsk-' not in json.dumps(config.status(), default=str), '狀態不能帶完整 key'
+
+
+def test_rotate_keys_within_provider_and_daily_limit(app, monkeypatch):
+    config.update({'enabled': True, 'order': ['groq', 'gemini'], 'providers': {
+        'groq': {'keys': [{'api_key': 'gsk-a-1111', 'owner': '甲'}, {'api_key': 'gsk-b-2222', 'owner': '乙', 'daily_limit': 1}]},
+        'gemini': {'api_key': 'gem-9999'}}})
+    calls = []
+
+    def fake_post(provider, payload):
+        calls.append(provider['api_key'])
+        if provider['api_key'] == 'gsk-a-1111':
+            raise router.ProviderError('429', 60)
+        return _answer('好')
+    monkeypatch.setattr(router, '_post', fake_post)
+    result = ask.ask('你好')
+    assert calls == ['gsk-a-1111', 'gsk-b-2222'], '甲被限流 → 同一家換乙，不是換下一家'
+    assert result['providers'] == ['groq'] and result['keys'] == ['Groq #2（乙）']
+    # 乙今天已用到上限 1 次、甲冷卻中 → 換 Gemini
+    calls.clear()
+    assert ask.ask('再問')['providers'] == ['gemini'] and calls == ['gem-9999']
+    st = router.runtime_status()['groq']
+    ids = [k['id'] for k in config.load()['providers']['groq']['keys']]
+    assert st['keys'][ids[0]]['cooldown'] > 0 and st['keys'][ids[1]]['today'] == 1 and st['week'] == 1
+    assert st['cooldown'] == 0, '乙沒在冷卻，整家不算冷卻'

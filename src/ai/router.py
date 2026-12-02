@@ -1,14 +1,16 @@
 """照順序呼叫 AI 供應商（OpenAI 相容 /chat/completions），被限流或出錯就冷卻並換下一家。
 
+同一家可以有好幾把 key（見 config.py），冷卻與用量都是「每把 key」分開算，<id> = <供應商>:<key id>。
 冷卻與用量放 Redis（多個 worker／機器人共用）：
-  ai:cooldown:<key>        有值＝冷卻中（TTL 就是冷卻秒數）
-  ai:count:<key>:<日期>     今天成功呼叫次數（留 3 天）
-  ai:error:<key>           最後一次錯誤（給後台看，留 1 天）
+  ai:cooldown:<id>         有值＝冷卻中（TTL 就是冷卻秒數）
+  ai:count:<id>:<日期>      那天成功呼叫次數（留 8 天，給後台看近 7 天用量）
+  ai:error:<id>            最後一次錯誤（給後台看，留 1 天）
+key 有設每日上限、今天已經用到上限時直接跳過，換下一把。
 Redis 連不上時退回這個行程的記憶體（只是少了跨行程共用）。
 """
 
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -73,31 +75,61 @@ def _today() -> str:
     return datetime.now(timezone.utc).strftime('%Y%m%d')
 
 
-def _count_ok(key):
-    name = f'ai:count:{key}:{_today()}'
+def _days(n: int) -> list:
+    now = datetime.now(timezone.utc)
+    return [(now - timedelta(days=i)).strftime('%Y%m%d') for i in range(n)]
+
+
+def _kid(p: dict) -> str:
+    return f"{p['key']}:{p.get('key_id') or 'legacy'}"
+
+
+def _count_ok(kid):
+    name = f'ai:count:{kid}:{_today()}'
     r = _r()
     if r is not None:
         r.incr(name)
-        r.expire(name, 3 * 86400)
+        r.expire(name, 8 * 86400)
     else:
-        exp, val = _memory.get(name, (time.time() + 3 * 86400, 0))
+        exp, val = _memory.get(name, (time.time() + 8 * 86400, 0))
         _memory[name] = (exp, int(val) + 1)
 
 
-def cooldown(key, seconds, message=''):
-    _set(f'ai:cooldown:{key}', '1', seconds)
+def cooldown(kid, seconds, message=''):
+    _set(f'ai:cooldown:{kid}', '1', seconds)
     if message:
-        _set(f'ai:error:{key}', f'{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC {message}', 86400)
+        _set(f'ai:error:{kid}', f'{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC {message}', 86400)
+
+
+def _key_status(kid: str) -> dict:
+    days = _days(7)
+    counts = [int(_get(f'ai:count:{kid}:{d}') or 0) for d in days]
+    return {
+        'cooldown': _ttl(f'ai:cooldown:{kid}') if _get(f'ai:cooldown:{kid}') else 0,
+        'today': counts[0],
+        'week': sum(counts),
+        'last_error': _get(f'ai:error:{kid}') or '',
+    }
 
 
 def runtime_status() -> dict:
-    """每家目前狀態：冷卻剩幾秒、今天成功幾次、最後錯誤。"""
+    """每家目前狀態：{家: {cooldown, today, week, last_error, keys: {key id: {cooldown, today, week, last_error}}}}。
+
+    家的 cooldown：啟用的 key 全部都在冷卻時取最短的剩餘秒數，否則 0；today／week 是各把加總；
+    last_error 取最新的一則。
+    """
+    cfg = config.load()
     out = {}
     for key in config.PROVIDERS:
+        keys = {k['id']: {**_key_status(f"{key}:{k['id']}"), 'enabled': k['enabled']} for k in cfg['providers'][key]['keys']}
+        active = [v for v in keys.values() if v['enabled']]
+        errors = sorted((v['last_error'] for v in keys.values() if v['last_error']), reverse=True)
         out[key] = {
-            'cooldown': _ttl(f'ai:cooldown:{key}') if _get(f'ai:cooldown:{key}') else 0,
-            'today': int(_get(f'ai:count:{key}:{_today()}') or 0),
-            'last_error': _get(f'ai:error:{key}') or '',
+            'cooldown': min(v['cooldown'] for v in active) if active and all(v['cooldown'] for v in active) else 0,
+            'today': sum(v['today'] for v in keys.values()),
+            'week': sum(v['week'] for v in keys.values()),
+            'last_error': errors[0] if errors else '',
+            'keys': {kid: {k: v for k, v in st.items() if k != 'enabled'} for kid, st in keys.items()},
         }
     return out
 
@@ -120,7 +152,11 @@ def _post(provider: dict, payload: dict) -> dict:
     if res.status_code >= 500:
         raise ProviderError(f'伺服器錯誤（{res.status_code}）', COOLDOWN_SERVER)
     if res.status_code >= 400:
-        raise ProviderError(f'請求被拒（{res.status_code}）：{res.text[:200]}', COOLDOWN_CLIENT)
+        text = res.text or ''
+        if res.status_code == 404 or 'model_not_found' in text or 'no longer available' in text:
+            raise ProviderError(f'模型「{provider.get("model")}」已下架或沒有權限，請到後台「AI 問答」換模型'
+                                f'（{res.status_code}）：{text[:150]}', COOLDOWN_CLIENT)
+        raise ProviderError(f'請求被拒（{res.status_code}）：{text[:200]}', COOLDOWN_CLIENT)
     try:
         return res.json()
     except ValueError:
@@ -128,16 +164,23 @@ def _post(provider: dict, payload: dict) -> dict:
 
 
 def chat(messages: list, tools: list) -> tuple:
-    """回傳 (assistant message dict, 供應商 key)。全部失敗丟 AllBusy。"""
+    """回傳 (assistant message dict, 供應商 key, 用的那把 key 的名稱)。全部失敗丟 AllBusy。"""
     providers = config.active_providers()
     if not providers:
         raise AllBusy('還沒有設定任何 AI 供應商的 API key')
     errors = []
     for p in providers:
-        if _get(f"ai:cooldown:{p['key']}"):
-            errors.append(f"{p['label']} 冷卻中")
+        kid = _kid(p)
+        name = p.get('key_label') or p['label']
+        if _get(f'ai:cooldown:{kid}'):
+            errors.append(f'{name} 冷卻中')
             continue
-        payload = {'model': p['model'], 'messages': messages, 'temperature': 0.2}
+        if p.get('daily_limit') and int(_get(f'ai:count:{kid}:{_today()}') or 0) >= p['daily_limit']:
+            errors.append(f"{name} 今天已用到上限 {p['daily_limit']} 次")
+            continue
+        payload = {'model': p['model'], 'messages': messages}
+        if not p.get('no_temperature'):
+            payload['temperature'] = 0.2
         if tools:
             payload['tools'] = tools
             payload['tool_choice'] = 'auto'
@@ -148,9 +191,9 @@ def chat(messages: list, tools: list) -> tuple:
             if not isinstance(message, dict):
                 raise ProviderError('回應格式不對', COOLDOWN_SERVER)
         except ProviderError as exc:
-            cooldown(p['key'], exc.cooldown, str(exc))
-            errors.append(f"{p['label']}：{exc}")
+            cooldown(kid, exc.cooldown, str(exc))
+            errors.append(f'{name}：{exc}')
             continue
-        _count_ok(p['key'])
-        return message, p['key']
+        _count_ok(kid)
+        return message, p['key'], name
     raise AllBusy('；'.join(errors) or 'AI 暫時無法使用')

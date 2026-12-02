@@ -591,6 +591,21 @@ def _sync_wikelo(client, run_id: str, stamp: datetime) -> dict:
     return {'resource': 'wikelo', 'collection': wikelo.COLLECTION, **stats}
 
 
+def _sync_ai_models() -> dict:
+    """「AI 模型清單」：各 AI 供應商（有設 API key 的）的 /models → ai_models（新增日期、停用日期、最後編輯日期），
+    見 src/ai/models.py。某家抓失敗只記錯誤、不停用那家的模型；一家都沒成功（或都沒設 key）才算失敗。
+    """
+    from src.ai import models as ai_models
+    _report(force=True, phase='讀取 AI 模型清單')
+    result = ai_models.sync()
+    logger.info('scdata_sync: AI 模型清單 完成 %d 個（新增／恢復 %d、停用 %d）',
+                result['seen'], result['written'], result['retired'])
+    if result['errors']:
+        logger.warning('scdata_sync: AI 模型清單部分失敗：%s', '；'.join(result['errors']))
+    return {'resource': 'ai_models', 'collection': ai_models.COLLECTION,
+            **{k: result[k] for k in ('seen', 'written', 'retired')}}
+
+
 def _sync_openhangar(client, run_id: str, stamp: datetime) -> dict:
     """「Open Hangar 歷史」：openhangar.space 整理的 RSI 商店上架歷史（2021-11 起）→ ship_sale_history。
 
@@ -786,6 +801,13 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
         except Exception as err:
             logger.exception('scdata_sync: 維克洛失敗')
             errors.append(f'wikelo: {err}')
+
+    elif key == 'ai_models':
+        try:
+            stats.append(_sync_ai_models())
+        except Exception as err:
+            logger.exception('scdata_sync: AI 模型清單失敗')
+            errors.append(f'ai_models: {err}')
 
     elif key == 'loaners':
         try:

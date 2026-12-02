@@ -214,6 +214,8 @@ SYNC_JOBS = [
     ('loaners', '借用船', '51 4 * * *'),
     # 維克洛（Wikelo Emporium）的交易：Wiki API 的維克洛任務逐筆明細（需求、獎勵），見 src/models/wikelo.py；每天一次
     ('wikelo', '維克洛', '23 5 * * *'),
+    # AI 問答各供應商（Gemini、Groq、OpenAI）的模型清單：新增／停用日期，見 src/ai/models.py；每天一次
+    ('ai_models', 'AI 模型清單', '37 5 * * *'),
 ]
 JOB_KEYS = [k for k, _, _ in SYNC_JOBS]
 JOB_LABELS = {k: label for k, label, _ in SYNC_JOBS}
@@ -416,6 +418,7 @@ class SyncJobs:
         'openhangar': ('ship_sale_history', {}),
         'loaners': ('ship_loaners', {'is_current': True}),
         'wikelo': ('wikelo_trades', {'is_current': True}),
+        'ai_models': ('ai_models', {}),
     }
 
     @classmethod

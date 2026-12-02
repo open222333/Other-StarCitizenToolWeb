@@ -74,13 +74,14 @@ def ask(question: str, asker: str = '', source: str = 'discord') -> dict:
 
     start = time.time()
     messages = [{'role': 'system', 'content': SYSTEM_PROMPT}, {'role': 'user', 'content': question}]
-    used_providers, used_tools = [], []
+    used_providers, used_keys, used_tools = [], [], []
     answer = ''
     try:
         for round_no in range(MAX_ROUNDS):
             # 最後一輪不給工具，逼 AI 用手上的資料作答
-            message, provider = router.chat(messages, tools.TOOLS if round_no < MAX_ROUNDS - 1 else [])
+            message, provider, key_name = router.chat(messages, tools.TOOLS if round_no < MAX_ROUNDS - 1 else [])
             used_providers.append(provider)
+            used_keys.append(key_name)
             calls = message.get('tool_calls') or []
             if not calls:
                 answer = (message.get('content') or '').strip()
@@ -93,14 +94,14 @@ def ask(question: str, asker: str = '', source: str = 'discord') -> dict:
                                  'content': tools.run(fn.get('name'), fn.get('arguments'))})
     except router.AllBusy as exc:
         _log({'question': question, 'asker': asker, 'source': source, 'providers': used_providers,
-              'tools': used_tools, 'ok': False, 'error': str(exc), 'ms': int((time.time() - start) * 1000)})
+              'keys': used_keys, 'tools': used_tools, 'ok': False, 'error': str(exc), 'ms': int((time.time() - start) * 1000)})
         raise AskError('AI 暫時忙碌或沒有設定，請稍後再試。') from exc
     if not answer:
         answer = '抱歉，這個問題我整理不出答案，換個問法試試。'
     ms = int((time.time() - start) * 1000)
     _log({'question': question, 'asker': asker, 'source': source, 'providers': used_providers,
-          'tools': used_tools, 'ok': True, 'answer': answer[:2000], 'ms': ms})
-    return {'answer': answer, 'providers': used_providers, 'tools': used_tools, 'ms': ms}
+          'keys': used_keys, 'tools': used_tools, 'ok': True, 'answer': answer[:2000], 'ms': ms})
+    return {'answer': answer, 'providers': used_providers, 'keys': used_keys, 'tools': used_tools, 'ms': ms}
 
 
 def recent_logs(limit: int = 30) -> list:

@@ -1604,6 +1604,15 @@ UPSTREAM_PROVIDERS: dict = {
         'limit': '公開 API、沒有公開配額；每輪只打 1 次，排程每天一次',
         'url': 'https://openhangar.space',
     },
+    'ai': {
+        'short': 'AI',
+        'name': 'AI 供應商的模型清單（Gemini、Groq、OpenAI）',
+        'base': '各家 OpenAI 相容 API',
+        'auth': '後台「AI 問答」設定的 API key（沒設 key 的那家略過）',
+        'limit_level': 'none',
+        'limit': '/models 不算對話額度；每輪每家 1 次，排程每天一次',
+        'url': 'https://platform.openai.com/docs/api-reference/models/list',
+    },
     'github': {
         'short': 'GitHub',
         'name': 'GitHub raw（scunpacked-data、翻譯包）',
@@ -1671,4 +1680,7 @@ def job_upstreams() -> dict:
                      {'provider': 'wiki', 'url': f'{wiki}/missions/<uuid>', 'note': '每筆交易一次明細（需求、獎勵）'}]
     from src import rsi_loaners
     out['loaners'] = [{'provider': 'rsi_support', 'url': rsi_loaners.ARTICLE_API, 'note': '借用船清單文章（Loaner Ship Matrix）'}]
+    from src.ai import config as ai_config
+    out['ai_models'] = [{'provider': 'ai', 'url': f"{meta['base_url']}/models", 'note': f"{meta['label']}的模型清單"}
+                        for meta in ai_config.PROVIDERS.values()]
     return out

@@ -202,7 +202,7 @@ const confirmRef = ref(null)
 const ALL_TABS = [
   { key: 'player', label: '玩家頁', icon: 'bi bi-window-sidebar', scope: '玩家頁分頁的順序與開放狀態，所有玩家生效。' },
   { key: 'items', label: '物品分組', icon: 'bi bi-collection', scope: '物品類型篩選的分組，後台與玩家頁都生效。' },
-  { key: 'mfr', label: '船廠代表色', icon: 'bi bi-palette', scope: '列出廠商的地方用的代表色，後台與玩家頁都生效。' },
+  { key: 'mfr', label: '船廠代表色', icon: 'bi bi-eyedropper', scope: '列出廠商的地方用的代表色，後台與玩家頁都生效。' },
   { key: 'ai', label: 'AI 問答', icon: 'bi bi-robot', admin: true, scope: 'Discord /ask 的開關、供應商與限流。' },
   { key: 'backup', label: '備份', icon: 'bi bi-database-down', admin: true, scope: '匯出或還原帳號、會員與設定資料。' },
   { key: 'appearance', label: '外觀', icon: 'bi bi-palette', local: true, scope: '後台的配色，點了就生效，不用儲存；換電腦或瀏覽器要重新設定。' },

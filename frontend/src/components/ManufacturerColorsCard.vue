@@ -7,7 +7,7 @@
 <template>
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body p-4">
-      <h6 class="fw-semibold mb-3"><i class="bi bi-palette me-1"></i>船廠代表色</h6>
+      <h6 class="fw-semibold mb-3"><i class="bi bi-eyedropper me-1"></i>船廠代表色</h6>
       <div v-if="message && messageType === 'danger'" class="alert alert-danger py-2">{{ message }}</div>
       <div v-if="loading" class="text-muted small">載入中…</div>
       <template v-else>

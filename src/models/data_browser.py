@@ -62,6 +62,9 @@ CATALOG = [
         ('faction_master', '勢力主檔（含 raw）'),
         ('wikelo_trades', '維克洛交易（含 raw）'),
     ]),
+    ('AI', [
+        ('ai_models', 'AI 模型清單'),
+    ]),
     ('翻譯', [
         ('sc_translations', '翻譯資料'),
         ('sc_translation_meta', '翻譯同步資訊'),

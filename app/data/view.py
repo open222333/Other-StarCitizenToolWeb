@@ -7,10 +7,11 @@ from flask import stream_with_context, Blueprint, Response, jsonify, request
 from flask_jwt_extended import get_jwt_identity
 
 from src import backup
-from src.ai import ask as ai_ask, config as ai_config, router as ai_router
+from src.ai import ask as ai_ask, config as ai_config, models as ai_models, router as ai_router
 from src.models import data_browser
 from src.models.log import Log
 from src.permissions import READ_ROLES, admin_api
+from src.limiter import limiter
 
 app_data = Blueprint('app_data', __name__)
 
@@ -242,7 +243,7 @@ def ai_config_put():
             order: {type: array, items: {type: string}}
             user_per_minute: {type: integer}
             user_per_day: {type: integer}
-            providers: {type: object, description: "{gemini: {enabled, model, api_key}, groq: {...}}"}
+            providers: {type: object, description: "{gemini: {enabled, model, api_key}, groq: {...}, openai: {...}}"}
     responses:
       200:
         description: 更新後的設定
@@ -256,6 +257,51 @@ def ai_config_put():
     # 不記 key 內容
     Log.create(get_jwt_identity(), 'ai_config_update')
     return jsonify({'success': True, 'data': {**data, 'runtime': ai_router.runtime_status()}})
+
+
+@app_data.route('/ai/models', methods=['GET'])
+@admin_api('admin')
+def ai_models_list():
+    """AI 供應商的模型清單（排程「AI 模型清單」從各家 /models 更新）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: query, name: provider, type: string, description: "gemini／groq／openai，不帶＝全部"}
+      - {in: query, name: all, type: string, description: "1＝連非對話模型（嵌入、語音…）也列"}
+    responses:
+      200:
+        description: "data: {rows: [{provider, model, chat, owned_by, context_window, released_at, created_at, disabled_at, updated_at, last_seen_at}], synced_at}"
+    """
+    provider = request.args.get('provider') or None
+    if provider and provider not in ai_config.PROVIDERS:
+        return jsonify({'success': False, 'message': '沒有這個供應商'}), 400
+    rows = ai_models.list_models(provider, chat_only=request.args.get('all') != '1')
+    return jsonify({'success': True, 'data': {'rows': rows, 'synced_at': ai_models.last_synced_at()}})
+
+
+@app_data.route('/ai/models/sync', methods=['POST'])
+@admin_api('admin')
+@limiter.limit('6 per minute')
+def ai_models_sync():
+    """立即更新 AI 模型清單（跟排程同一支，直接在這個請求裡跑；只抓有設 API key 的供應商）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {providers: {key: {seen, added, disabled, restored} 或 {error} 或 {skipped}}, errors, seen, written, retired}"
+      400:
+        description: 一家都沒設 key，或全部抓取失敗
+    """
+    try:
+        result = ai_models.sync()
+    except ai_models.ModelSyncError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    Log.create(get_jwt_identity(), 'ai_models_sync', detail=f"seen={result['seen']} retired={result['retired']}")
+    return jsonify({'success': True, 'data': result})
 
 
 @app_data.route('/ai/test', methods=['POST'])
