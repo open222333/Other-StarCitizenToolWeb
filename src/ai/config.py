@@ -109,6 +109,9 @@ def load() -> dict:
         'providers': providers,
         'user_per_minute': int(doc.get('user_per_minute') or DEFAULT_LIMITS['user_per_minute']),
         'user_per_day': int(doc.get('user_per_day') or DEFAULT_LIMITS['user_per_day']),
+        # 每人限流可以分別關掉（關掉＝不限次數），預設開
+        'user_per_minute_on': doc.get('user_per_minute_on', True) is not False,
+        'user_per_day_on': doc.get('user_per_day_on', True) is not False,
         'updated_at': doc.get('updated_at'),
         'updated_by': doc.get('updated_by'),
     }
@@ -169,6 +172,8 @@ def status() -> dict:
         'order': cfg['order'],
         'user_per_minute': cfg['user_per_minute'],
         'user_per_day': cfg['user_per_day'],
+        'user_per_minute_on': cfg['user_per_minute_on'],
+        'user_per_day_on': cfg['user_per_day_on'],
         'updated_at': cfg['updated_at'],
         'updated_by': cfg['updated_by'],
         'models_synced_at': models.last_synced_at(),
@@ -232,7 +237,7 @@ def _merge_keys(key: str, old: list, items) -> list:
 
 
 def update(data: dict, updated_by: str = '') -> dict:
-    """部分更新：enabled、order、user_per_minute、user_per_day、providers.{key}.{enabled, model, keys}。
+    """部分更新：enabled、order、user_per_minute、user_per_day、user_per_minute_on、user_per_day_on（關掉＝不限）、providers.{key}.{enabled, model, keys}。
 
     keys：整份清單，見 _merge_keys。舊格式 providers.{key}.api_key 也收：空字串＝全部清掉、
     有值＝改第一把（沒有就新增一把）。格式不對丟 ValueError（訊息直接給管理員看）。
@@ -248,6 +253,9 @@ def update(data: dict, updated_by: str = '') -> dict:
         if not isinstance(order, list) or any(k not in PROVIDERS for k in order) or len(set(order)) != len(order):
             raise ValueError('供應商順序格式錯誤')
         sets['order'] = order + [k for k in DEFAULT_ORDER if k not in order]
+    for field in ('user_per_minute_on', 'user_per_day_on'):
+        if field in data:
+            sets[field] = bool(data[field])
     for field, lo, hi in (('user_per_minute', 1, 60), ('user_per_day', 1, 5000)):
         if field in data:
             try:

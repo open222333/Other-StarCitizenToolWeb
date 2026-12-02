@@ -32,7 +32,7 @@
               <span v-else class="text-danger fw-normal">未設定</span>
             </label>
             <div class="d-flex gap-2">
-              <input id="dbc-token" v-model="form.token" type="password" class="form-control form-control-sm" autocomplete="off"
+              <input id="dbc-token" v-model="form.token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
                 :placeholder="cfg.token.configured ? '留空＝不改' : '貼上 Developer Portal → Bot → Reset Token 的 token'"
                 :disabled="form.clearToken">
               <button v-if="cfg.token.source === 'admin'" type="button" class="btn btn-sm text-nowrap"

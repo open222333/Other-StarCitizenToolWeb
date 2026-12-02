@@ -1375,3 +1375,8 @@ body > .scifi-page { display: contents; }
 @media (prefers-reduced-motion: reduce) { .scifi-page .sf-pill { transition: none; } }
 /* 搜尋卡裡當成一個欄位的膠囊列：高度跟旁邊的輸入框一樣，標籤會在同一條線上 */
 .scifi-page :is(.sf-pills--field, .msf-chips) { min-height: calc(1.5em + .75rem + 2px); }
+
+/* API key／token 輸入框（後台 AI 問答、Discord 機器人、UEX token）：用一般文字框加遮罩，不用 type="password"，
+   瀏覽器才不會把它當成登入密碼、跳出「要不要儲存密碼」。配合 autocomplete="off" 與密碼管理器的忽略屬性。 */
+.secret-input { -webkit-text-security: disc; text-security: disc; font-family: text-security-disc, var(--bs-font-monospace); }
+.secret-input::placeholder { -webkit-text-security: none; text-security: none; font-family: var(--bs-body-font-family); }

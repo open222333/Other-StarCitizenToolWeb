@@ -8,7 +8,7 @@
   - 模型：有模型清單（排程「AI 模型清單」從各家 /models 抓，見 src/ai/models.py）就用下拉選；還沒抓過就用文字框。
     設定的模型被停用時標「已停用」，實際會改用預設模型
   - 模型清單：新增日期、停用日期、最後編輯日期，可以立即更新（POST /data/ai/models/sync）
-  - 每人限流（Discord）：每分鐘／每天幾次
+  - 每人限流（Discord）：每分鐘／每天幾次，各自可以關掉（關掉＝不限）
   - 測試問答、最近紀錄
 -->
 <template>
@@ -61,7 +61,7 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
             <div class="fw-semibold">四、在 Discord 使用</div>
             <div>在伺服器頻道打 <code>/ask</code> 加上問題，例如「C2 遊戲幣多少？」「誰有大力神 C2？」。回答後會開一個討論串，
               在串裡追問（「那租的呢？」）會接著前面的內容（最近 6 輪、閒置 1 小時重新開始）。一般問題也可以問，AI 用自己知識回答的會標「一般知識，可能已過時」。
-              只能在伺服器裡用、不能私訊；每人次數照下面的「每人每分鐘／每人每天」。</div>
+              只能在伺服器裡用、不能私訊；每人次數照下面的「每人每分鐘／每人每天」（可以分別關掉）。</div>
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">疑難排解</div>
@@ -123,7 +123,7 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
                     <td><input v-model="k.owner" type="text" class="form-control form-control-sm" maxlength="40"
                       :aria-label="`${p.label} #${ki + 1} 提供者`" placeholder="例如：小明" :disabled="k.remove"></td>
                     <td>
-                      <input v-model="k.newKey" type="password" class="form-control form-control-sm" autocomplete="off"
+                      <input v-model="k.newKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
                         :aria-label="`${p.label} #${ki + 1} API key`" :disabled="k.remove"
                         :placeholder="k.id ? `${k.masked_key}（留空＝不改）` : '貼上 API key'">
                     </td>
@@ -195,12 +195,26 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
 
         <div class="row g-2 mt-1 mb-3">
           <div class="col-6 col-md-3">
-            <label class="form-label small fw-semibold mb-1" for="ai-pm">每人每分鐘</label>
-            <input id="ai-pm" v-model.number="form.user_per_minute" type="number" min="1" max="60" class="form-control form-control-sm">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <label class="form-label small fw-semibold mb-0" for="ai-pm">每人每分鐘</label>
+              <div class="form-check form-switch mb-0">
+                <input id="ai-pm-on" v-model="form.user_per_minute_on" class="form-check-input" type="checkbox" role="switch">
+                <label class="form-check-label small" for="ai-pm-on">限制</label>
+              </div>
+            </div>
+            <input id="ai-pm" v-model.number="form.user_per_minute" type="number" min="1" max="60" class="form-control form-control-sm"
+              :disabled="!form.user_per_minute_on">
           </div>
           <div class="col-6 col-md-3">
-            <label class="form-label small fw-semibold mb-1" for="ai-pd">每人每天</label>
-            <input id="ai-pd" v-model.number="form.user_per_day" type="number" min="1" max="5000" class="form-control form-control-sm">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <label class="form-label small fw-semibold mb-0" for="ai-pd">每人每天</label>
+              <div class="form-check form-switch mb-0">
+                <input id="ai-pd-on" v-model="form.user_per_day_on" class="form-check-input" type="checkbox" role="switch">
+                <label class="form-check-label small" for="ai-pd-on">限制</label>
+              </div>
+            </div>
+            <input id="ai-pd" v-model.number="form.user_per_day" type="number" min="1" max="5000" class="form-control form-control-sm"
+              :disabled="!form.user_per_day_on">
           </div>
         </div>
         <SettingsSaveBar :dirty="dirty" :saving="saving" @save="save" @cancel="applyCfg(cfg)"
@@ -339,6 +353,8 @@ function applyCfg(data) {
     enabled: data.enabled,
     user_per_minute: data.user_per_minute,
     user_per_day: data.user_per_day,
+    user_per_minute_on: data.user_per_minute_on !== false,
+    user_per_day_on: data.user_per_day_on !== false,
     providers: data.providers.map(p => ({ ...p, keys: (p.keys || []).map(k => ({ ...k, uid: k.id, newKey: '', remove: false,
       daily_limit: k.daily_limit ?? '' })) })),
   }
@@ -347,7 +363,7 @@ function applyCfg(data) {
 // 有沒有改過（跟上次載入／儲存時比）：只比會送出的欄位
 const savedForm = ref('')
 const formKey = f => JSON.stringify(f && {
-  enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day,
+  enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on,
   p: f.providers.map(p => [p.key, p.enabled, (p.model || '').trim(),
     p.keys.map(k => [k.id, k.owner.trim(), k.newKey.trim(), String(k.daily_limit ?? ''), k.enabled, k.remove])]),
 })
@@ -465,7 +481,7 @@ async function save() {
   const res = await apiFetch('/data/ai/config', {
     method: 'PUT',
     body: JSON.stringify({ enabled: f.enabled, order: f.providers.map(p => p.key), user_per_minute: f.user_per_minute,
-      user_per_day: f.user_per_day, providers }),
+      user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on, providers }),
   })
   const data = res ? await res.json().catch(() => null) : null
   saving.value = false

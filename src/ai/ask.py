@@ -47,14 +47,16 @@ def _limit_key(user: str, span: str) -> str:
 
 
 def check_rate(user: str) -> None:
-    """每人限流，超過丟 AskError。Redis 不能用時不擋（不要因為 Redis 掛掉整個功能停擺）。"""
+    """每人限流（後台可以分別關掉每分鐘／每天），超過丟 AskError。Redis 不能用時不擋（不要因為 Redis 掛掉整個功能停擺）。"""
     if not user:
         return
     cfg = config.load()
     try:
         r = redis_client.get_redis()
-        for span, limit, ttl, text in (('m', cfg['user_per_minute'], 70, '每分鐘'),
-                                       ('d', cfg['user_per_day'], 90000, '每天')):
+        for span, limit, ttl, text, on in (('m', cfg['user_per_minute'], 70, '每分鐘', cfg['user_per_minute_on']),
+                                           ('d', cfg['user_per_day'], 90000, '每天', cfg['user_per_day_on'])):
+            if not on:
+                continue
             key = _limit_key(user, span)
             count = r.incr(key)
             if count == 1:

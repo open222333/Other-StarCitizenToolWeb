@@ -320,3 +320,15 @@ def test_quota_from_response_headers(app, monkeypatch):
     router._post({'key': 'groq', 'key_id': kid, 'base_url': 'x', 'api_key': 'k', 'model': 'm'}, {})
     quota = router.runtime_status()['groq']['keys'][kid]['quota']
     assert quota['requests']['remaining'] == 14399 and quota['requests']['limit'] == 14400
+
+
+def test_user_rate_limit_can_be_turned_off(app):
+    config.update({'user_per_minute': 1, 'user_per_day': 1, 'user_per_minute_on': False, 'user_per_day_on': False})
+    st = config.status()
+    assert st['user_per_minute_on'] is False and st['user_per_day_on'] is False
+    for _ in range(5):
+        ask.check_rate('discord:off')
+    config.update({'user_per_day_on': True})
+    ask.check_rate('discord:off2')
+    with pytest.raises(ask.AskError, match='每天'):
+        ask.check_rate('discord:off2')
