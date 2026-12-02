@@ -18,6 +18,7 @@ token 與伺服器 ID：後台「系統設定 › Discord 機器人」填的優�
 （src/models/app_setting.py 的 DiscordBotSetting）。沒有 token 時不結束，每 30 秒再讀一次設定；
 連線中也每 30 秒檢查一次，設定變了就斷線、用新設定重新連（不用重啟容器）。
 連線狀態寫進 bot_status 給後台看（waiting／connecting／online／login_failed／error）。
+後台打開「討論串直接打字追問」時才要 Message Content Intent（bot/cogs/ask.py 的 on_message）。
 
 Unofficial Star Citizen fan tool. Not affiliated with the Cloud Imperium group of companies.
 """
@@ -56,10 +57,13 @@ async def _config() -> tuple:
 
 
 class WmsBot(commands.Bot):
-    def __init__(self, token: str, guild_id: str) -> None:
-        # 只用斜線指令，不需要讀訊息內容，intents 保持最小
-        super().__init__(command_prefix='!sc-unused', intents=discord.Intents.default())
-        self.config = (token, guild_id)
+    def __init__(self, token: str, guild_id: str, message_content: bool = False) -> None:
+        # 只用斜線指令；後台打開「討論串直接打字追問」時才要讀訊息內容（Message Content Intent，特殊權限）
+        intents = discord.Intents.default()
+        intents.message_content = bool(message_content)
+        super().__init__(command_prefix='!sc-unused', intents=intents)
+        self.config = (token, guild_id, bool(message_content))
+        self.message_content = bool(message_content)
         self.synced = None
 
     async def setup_hook(self) -> None:
@@ -98,6 +102,7 @@ class WmsBot(commands.Bot):
                 except OSError:
                     log.warning('寫不進健康檢查心跳檔 %s', health.HEARTBEAT_FILE)
                 await _report('online', user=str(self.user), guild_id=self.config[1] or None,
+                              message_content=self.message_content,
                               synced=self.synced, error=None)
             await asyncio.sleep(health.HEARTBEAT_EVERY)
 
@@ -162,7 +167,7 @@ async def main() -> int:
             log.exception('讀不到 Discord 設定（MongoDB？），稍後再試')
             await asyncio.sleep(CONFIG_POLL)
             continue
-        token, guild_id = config
+        token, guild_id, message_content = config
         if not token:
             if not warned:
                 log.warning('沒有設定 Discord token：到後台「系統設定 › Discord 機器人」填，'
@@ -177,7 +182,7 @@ async def main() -> int:
             continue
         warned = False
         await _report('connecting', guild_id=guild_id or None, error=None)
-        bot = WmsBot(token, guild_id)
+        bot = WmsBot(token, guild_id, message_content)
         bot.tree.on_error = on_app_command_error
         try:
             async with bot:
@@ -186,6 +191,12 @@ async def main() -> int:
             log.error('Discord token 無效，等後台改設定')
             failed = config
             failed_report = {'state': 'login_failed', 'error': 'token 無效（Developer Portal → Bot → Reset Token 重新複製）'}
+            await _report(**failed_report)
+        except discord.PrivilegedIntentsRequired:
+            log.error('Developer Portal 沒開 Message Content Intent')
+            failed = config
+            failed_report = {'state': 'error', 'error': '後台開了「討論串直接打字追問」，但 Developer Portal → Bot 的 '
+                                                       'Message Content Intent 沒打開（打開它，或在後台關掉這個選項）'}
             await _report(**failed_report)
         except (discord.HTTPException, discord.GatewayNotFound, ValueError) as exc:
             # 例如伺服器 ID 錯（機器人不在那個伺服器 → 同步指令 403）

@@ -128,7 +128,7 @@ docker compose exec api git log --oneline -1 2>/dev/null || docker compose exec 
 | 玩家頁分頁順序與開放 | http://localhost:8080/admin/settings?tab=player | 後台「系統設定」（分成玩家頁、物品分組、AI 問答、備份、外觀五個分頁，記在 `?tab=`；全站設定與只存在瀏覽器的「外觀」分開標示，各卡用共用的儲存列 `components/SettingsSaveBar.vue`：有未儲存的變更時分頁標籤有圓點、離開頁面前會問，「恢復預設」要再按一次「確定恢復」）：拖拉排玩家頁分頁順序，每個分頁選「開放／預設不顯示／不開放」。有子功能的分頁（艦長室、資料庫、航線、工具箱）可以展開，子功能（下層分頁）一樣能排順序、設成開放或不開放，存成「主分頁.下層分頁」（例如 `items.missions`、`toolbox.loadout`）跟主分頁放在同一份 `player_tab_order`／`player_tab_access`；子功能全部不開放時整個分頁不顯示；舊的工具分頁設成不開放的，會換成工具箱裡對應的子功能不開放。預設不顯示＝玩家要在「個人資料 › 顯示的分頁」自己打開；不開放＝玩家看不到也打不開；「個人資料」一定開放。存在 `app_settings` 的 `player_tab_order`、`player_tab_access`（只記不是開放的分頁），玩家自己的勾選存在 `players.hidden_tabs`（勾掉的）／`shown_tabs`（自己打開的預設不顯示分頁）。API：`GET／PUT /player/settings/tab-order`（`tab_order`、`tab_access`）、`PUT /player/me/tabs` |
 | 物品類型分組 | http://localhost:8080/admin/settings?tab=items | 後台「系統設定」：物品類型多選篩選（倉庫、新增／異動、物品頁）的分段，每組有名稱、類型（一個類型只能在一組）、代碼前綴（例如 `Char_Armor_`）；沒對到的歸「其他」，群組標題可整組勾選。存在 `app_settings` 的 `item_type_groups`，沒存＝程式預設（`DEFAULT_ITEM_TYPE_GROUPS`）。API：`GET /item/type-groups`（公開）、`PUT /item/type-groups` |
 | 資料備份 | http://localhost:8080/admin/settings?tab=backup | 後台「系統設定」（只有 admin）：匯出／匯入還原不是同步排程抓來的資料——後台帳號、會員、會員的倉庫／藍圖／艦隊、系統設定、工具網站，可選操作日誌與庫存異動紀錄（`src/backup.py`、`/data/backup/*`）。檔案是 gzip 壓縮的 JSON，含密碼雜湊與 UEX token，要自己保管；還原＝勾選的資料表整個換成檔案內容（先寫暫存表再一次換掉，之後重建索引），還原後台帳號時檔案裡必須有目前登入的帳號 |
-| AI 問答 | http://localhost:8080/admin/settings | 後台「系統設定 › AI 問答」（只有 admin）：Discord `/ask` 用 AI 回答公會資料問題（誰有某物品／藍圖／船、某玩家有什麼、物品或商品哪裡買得到）。設定 Gemini、Groq、OpenAI（ChatGPT）的 API key 與模型（模型從排程更新的模型清單 `ai_models` 下拉選，清單可看新增／停用／最後編輯日期、可立即更新；`/data/ai/models`、`/data/ai/models/sync`）。每家可以綁好幾把 key（例如朋友各自提供的免費 key）：每把記提供者、可設每日上限、可停用或刪除，後台看每把的冷卻、今天／近 7 天次數與最後錯誤；同一家照順序用，某把被限流或到上限就換同家下一把，都不能用才換下一家，問答紀錄會記用了哪一把；每把也顯示剩餘額度（最後一次回應帶的 `x-ratelimit-*` 標頭：剩幾次請求／token、多久後重置，Groq、OpenAI 有，Gemini 不提供；只從平常的回應順便讀，不會為了查額度另外發請求）、輪換順序（額度用完或出錯自動換下一家並冷卻）、每人限流，可直接測試、看最近紀錄（`src/ai/`、`/data/ai/*`、`bot/cogs/ask.py`；設計見 `docs/AI免費額度輪換設計.md`）。免費方案的服務商可能拿問答內容改進產品 |
+| AI 問答 | http://localhost:8080/admin/settings | 後台「系統設定 › AI 問答」（只有 admin）：Discord `/ask` 像一般 AI 聊天，需要的資料用工具從資料庫查（`src/ai/tools.py`：公會持有的物品／藍圖／船、玩家摘要、物品或商品哪裡買、船艦價格 `ship_price`（遊戲內 aUEC 購買／租船與官網美金價分開）與規格、物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易）；一般問題用 AI 自己的知識回答並標「一般知識，可能已過時」。回答後開討論串，串裡追問帶前文（`src/ai/conversation.py` 的 `ai_conversations`：最近 6 輪、閒置 1 小時重新開始、一天後刪；後台「Discord 機器人」打開「討論串直接打字追問」並在 Developer Portal 開 Message Content Intent 後可直接打字，否則串裡用 `/ask`）。設定 Gemini、Groq、OpenAI（ChatGPT）的 API key 與模型（模型從排程更新的模型清單 `ai_models` 下拉選，清單可看新增／停用／最後編輯日期、可立即更新；`/data/ai/models`、`/data/ai/models/sync`）。每家可以綁好幾把 key（例如朋友各自提供的免費 key）：每把記提供者、可設每日上限、可停用或刪除，後台看每把的冷卻、今天／近 7 天次數與最後錯誤；同一家照順序用，某把被限流或到上限就換同家下一把，都不能用才換下一家，問答紀錄會記用了哪一把；每把也顯示剩餘額度（最後一次回應帶的 `x-ratelimit-*` 標頭：剩幾次請求／token、多久後重置，Groq、OpenAI 有，Gemini 不提供；只從平常的回應順便讀，不會為了查額度另外發請求）、輪換順序（額度用完或出錯自動換下一家並冷卻）、每人限流，可直接測試、看最近紀錄（`src/ai/`、`/data/ai/*`、`bot/cogs/ask.py`；設計見 `docs/AI免費額度輪換設計.md`）。免費方案的服務商可能拿問答內容改進產品 |
 | 後台登入 | http://localhost:8080/admin/login | 預設帳號 `admin`，密碼見 `.env` 的 `ADMIN_PASSWORD`（**必須改掉，否則 api 會拒絕啟動**） |
 | 玩家自助註冊 | 玩家頁右上角「註冊」（跳出視窗） | 公開，不需登入；舊網址 `/player/register` 導到 `/player/me?register=1` 打開視窗（`components/PlayerAuthModal.vue`） |
 | **玩家登入** | 玩家頁右上角「登入」（跳出視窗） | 跟後台是分開的身分體系（players 集合＋遊戲ID，不是後台 users）。沒有獨立登入頁：`/player/login` 導到 `/player/me?login=1` 打開視窗，`?redirect=` 照帶（登入後回去）；登入成功整頁重新載入 |
@@ -1212,7 +1212,7 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 1. [Developer Portal](https://discord.com/developers/applications) → New Application
 2. **Bot** → Reset Token → 填到後台「系統設定 › Discord 機器人」（或 `.env` 的 `DISCORD_TOKEN`）
 3. **Installation** → Guild Install，Scopes 勾 `applications.commands` 與 `bot`，
-   Permissions 只需 `Send Messages` 和 `Embed Links`
+   Permissions 勾 `Send Messages`、`Embed Links`；AI 問答要開討論串追問再勾 `Create Public Threads`、`Send Messages in Threads`、`Read Message History`
 4. 用產生的連結邀請 bot 進伺服器
 5. 開發者模式下右鍵伺服器 → 複製伺服器 ID → 填到同一個後台分頁（或 `.env` 的 `DISCORD_GUILD_ID`）
 
@@ -1220,7 +1220,7 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 機器人每 30 秒讀一次設定，改了就自己用新設定重新連線，不用重啟容器；連線狀態（已連線／等待 token／token 無效／連線失敗）
 寫在 `bot_status` collection，後台同一頁看得到，3 分鐘沒回報顯示離線（容器沒開）。
 
-不需要 Message Content Intent —— 全部走斜線指令。
+不需要 Message Content Intent —— 全部走斜線指令；只有後台打開「AI 問答討論串直接打字追問」才要在 Bot 頁打開它（沒開的話機器人連線失敗，後台狀態會顯示原因）。
 
 ### 權限與可見性
 

@@ -3,6 +3,7 @@
   GET／PUT /data/discord/config（src/models/app_setting.py 的 DiscordBotSetting）。
   - token：只顯示末 4 碼與來源（後台／.env）；留空＝不改，「清除」＝改回用 .env
   - 伺服器 ID：空白＝用 .env 的（.env 也沒有就是全域指令，最久約一小時才出現）
+  - AI 問答討論串直接打字追問（message_content）：要 Message Content Intent，沒開的話機器人連線失敗
   - 機器人狀態：機器人每 30 秒回報一次（bot/main.py），存檔後它 30 秒內會用新設定重新連線；
     3 分鐘沒回報顯示「離線」（容器沒開）。這張卡每 15 秒更新一次狀態。
 -->
@@ -48,6 +49,11 @@
               autocomplete="off" :placeholder="cfg.guild_source === 'env' ? `${cfg.guild_id}（.env）` : '空白＝全域指令（最久約一小時才出現）'">
           </div>
         </div>
+        <div class="form-check form-switch mt-3 mb-0">
+          <input id="dbc-mc" v-model="form.messageContent" class="form-check-input" type="checkbox" role="switch">
+          <label class="form-check-label" for="dbc-mc">AI 問答討論串直接打字追問</label>
+        </div>
+        <div class="small text-muted">要先在 Developer Portal → Bot 打開 Message Content Intent；沒打開的話機器人會連線失敗。關掉時在討論串用 /ask 追問。</div>
         <SettingsSaveBar class="mt-3" :dirty="dirty" :saving="saving" @save="save" @cancel="applyCfg(cfg)"
           :saved-text="cfg.updated_at ? `上次更新：${fmtTime(cfg.updated_at)}（${cfg.updated_by || '—'}）` : ''" />
       </template>
@@ -72,7 +78,7 @@ const STATE = {
 const SOURCE = { admin: '後台設定', env: '.env' }
 
 const cfg = ref(null)
-const form = ref({ token: '', clearToken: false, guild: '' })
+const form = ref({ token: '', clearToken: false, guild: '', messageContent: false })
 const loading = ref(true)
 const saving = ref(false)
 const message = ref('')
@@ -82,10 +88,10 @@ const savedGuild = ref('')
 function applyCfg(data) {
   cfg.value = data
   savedGuild.value = data.guild_source === 'admin' ? data.guild_id : ''
-  form.value = { token: '', clearToken: false, guild: savedGuild.value }
+  form.value = { token: '', clearToken: false, guild: savedGuild.value, messageContent: !!data.message_content }
 }
 const dirty = computed(() => !!cfg.value && (!!form.value.token.trim() || form.value.clearToken
-  || form.value.guild.trim() !== savedGuild.value))
+  || form.value.guild.trim() !== savedGuild.value || form.value.messageContent !== !!cfg.value.message_content))
 const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
 
@@ -123,6 +129,7 @@ async function save() {
   if (form.value.clearToken) body.token = ''
   else if (form.value.token.trim()) body.token = form.value.token.trim()
   if (form.value.guild.trim() !== savedGuild.value) body.guild_id = form.value.guild.trim()
+  if (form.value.messageContent !== !!cfg.value.message_content) body.message_content = form.value.messageContent
   const res = await apiFetch('/data/discord/config', { method: 'PUT', body: JSON.stringify(body) })
   const data = res ? await res.json().catch(() => null) : null
   saving.value = false

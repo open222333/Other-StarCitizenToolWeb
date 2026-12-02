@@ -1,5 +1,9 @@
 """一次 AI 問答：送出問題 → AI 決定呼叫哪些工具 → 執行 → 交回 AI，最多 MAX_ROUNDS 輪 → 中文答案。
 
+像一般 AI 聊天：一般問題可以用 AI 自己的知識回答；資料庫有的資料（公會持有、價格、規格、配方、任務、礦物、
+地點、維克洛）一定要用工具查。history＝同一段對話前幾輪的問答（Discord 討論串，見 src/ai/conversation.py），
+只帶問題和最後的答案，不帶工具結果，省 token。
+
 紀錄寫 ai_logs（問題、提問者、用了哪幾家、呼叫了哪些工具、耗時、成功與否；30 天 TTL）。
 每人限流（Discord）：照後台設定的每分鐘／每天次數，計數放 Redis。
 """
@@ -11,17 +15,25 @@ import src.redis_client as redis_client
 from src.ai import config, router, tools
 from src.mongo import get_db
 
-MAX_ROUNDS = 4
+MAX_ROUNDS = 6
+#: 帶進去的對話歷史最多幾則（問＋答算兩則）、每則最多幾個字
+HISTORY_MAX = 12
+HISTORY_CHARS = 1500
 QUESTION_MAX = 500
 LOGS = 'ai_logs'
 
 SYSTEM_PROMPT = (
-    '你是星際公民（Star Citizen）公會工具網站的助理，用繁體中文回答。\n'
-    '公會資料（誰有什麼物品、藍圖、船艦，物品或商品在哪裡買）一定要用工具查，只根據工具查到的資料回答；'
-    '查不到就說查不到，不要猜，也不要編數字。\n'
-    '數量、地點、玩家名稱照工具結果原樣寫；物品名稱有中文就用中文，必要時附英文。\n'
-    '回答簡短，用條列；超過 10 筆只列前 10 筆並說還有多少。\n'
-    '跟遊戲或公會資料無關的問題，簡短說明你只能回答公會資料相關的問題。'
+    '你是星際公民（Star Citizen）公會工具網站的 AI 助理，用繁體中文回答，可以像一般聊天一樣回答各種問題。\n'
+    '下面這些一定要先用工具查，只根據工具結果回答，查不到就說查不到，不要猜、不要編數字：\n'
+    '- 公會資料：誰有什麼物品、藍圖、船艦，某位玩家有什麼\n'
+    '- 價格與哪裡買：物品、商品（貨物、礦物）、船艦價格（遊戲幣購買、租船、官網美金價）\n'
+    '- 遊戲資料：船艦與物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易\n'
+    '船艦價格分兩種，分開列，不要混在一起：遊戲內價格寫 aUEC，官網現金價寫美金（USD）。\n'
+    '工具查不到、或是一般問題（遊戲玩法、機制、劇情、閒聊）可以用你自己的知識回答，'
+    '但要在那段開頭標「（一般知識，可能已過時）」，因為遊戲常改版。\n'
+    '數量、地點、玩家名稱照工具結果原樣寫；名稱有中文就用中文，必要時附英文。\n'
+    '回答簡短、用條列；超過 10 筆只列前 10 筆並說還有多少。\n'
+    '對話裡前面提過的東西（例如「那租的呢？」）照前文理解。'
 )
 
 
@@ -62,8 +74,17 @@ def _log(entry: dict) -> None:
         pass
 
 
-def ask(question: str, asker: str = '', source: str = 'discord') -> dict:
-    """回傳 {answer, providers: [...], tools: [...], ms}；失敗丟 AskError。"""
+def _history(history) -> list:
+    out = []
+    for m in (history or [])[-HISTORY_MAX:]:
+        if isinstance(m, dict) and m.get('role') in ('user', 'assistant') and (m.get('content') or '').strip():
+            out.append({'role': m['role'], 'content': str(m['content'])[:HISTORY_CHARS]})
+    return out
+
+
+def ask(question: str, asker: str = '', source: str = 'discord', history=None) -> dict:
+    """回傳 {answer, providers: [...], keys: [...], tools: [...], ms}；失敗丟 AskError。
+    history：同一段對話前面的 [{role: user|assistant, content}]（舊的在前）。"""
     question = (question or '').strip()
     if not question:
         raise AskError('請輸入問題。')
@@ -73,7 +94,7 @@ def ask(question: str, asker: str = '', source: str = 'discord') -> dict:
         raise AskError('AI 問答目前沒有開放。')
 
     start = time.time()
-    messages = [{'role': 'system', 'content': SYSTEM_PROMPT}, {'role': 'user', 'content': question}]
+    messages = [{'role': 'system', 'content': SYSTEM_PROMPT}, *_history(history), {'role': 'user', 'content': question}]
     used_providers, used_keys, used_tools = [], [], []
     answer = ''
     try:
@@ -100,7 +121,7 @@ def ask(question: str, asker: str = '', source: str = 'discord') -> dict:
         answer = '抱歉，這個問題我整理不出答案，換個問法試試。'
     ms = int((time.time() - start) * 1000)
     _log({'question': question, 'asker': asker, 'source': source, 'providers': used_providers,
-          'keys': used_keys, 'tools': used_tools, 'ok': True, 'answer': answer[:2000], 'ms': ms})
+          'keys': used_keys, 'tools': used_tools, 'ok': True, 'history': len(_history(history)), 'answer': answer[:2000], 'ms': ms})
     return {'answer': answer, 'providers': used_providers, 'keys': used_keys, 'tools': used_tools, 'ms': ms}
 
 

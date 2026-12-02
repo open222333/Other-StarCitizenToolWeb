@@ -87,11 +87,12 @@ class DiscordBotSetting:
 
     @classmethod
     def get(cls) -> tuple:
-        """(token, guild_id)；都沒有就是空字串。"""
+        """(token, guild_id, message_content)；token／伺服器 ID 都沒有就是空字串。
+        message_content＝AI 問答討論串可以直接打字追問（要在 Developer Portal 開 Message Content Intent）。"""
         doc = cls._doc()
         token = (doc.get('token') or '').strip() or DISCORD_TOKEN
         guild = (doc.get('guild_id') or '').strip() or DISCORD_GUILD_ID
-        return token, guild
+        return token, guild, bool(doc.get('message_content'))
 
     @classmethod
     def status(cls) -> dict:
@@ -104,13 +105,15 @@ class DiscordBotSetting:
                       'masked': _mask(token or DISCORD_TOKEN) if (token or DISCORD_TOKEN) else ''},
             'guild_id': guild or DISCORD_GUILD_ID,
             'guild_source': 'admin' if guild else ('env' if DISCORD_GUILD_ID else None),
+            'message_content': bool(doc.get('message_content')),
             'updated_at': doc.get('updated_at'), 'updated_by': doc.get('updated_by'),
             'bot': cls.bot_status(),
         }
 
     @classmethod
     def set(cls, data: dict, updated_by=None) -> dict:
-        """部分更新：token（沒帶＝不動、空字串＝清掉改回環境變數）、guild_id（空字串＝清掉）。格式不對丟 ValueError。"""
+        """部分更新：token（沒帶＝不動、空字串＝清掉改回環境變數）、guild_id（空字串＝清掉）、message_content（開關）。
+        格式不對丟 ValueError。"""
         if not isinstance(data, dict):
             raise ValueError('設定格式錯誤')
         sets, unsets = {}, {}
@@ -134,6 +137,8 @@ class DiscordBotSetting:
                 sets['guild_id'] = guild
             else:
                 unsets['guild_id'] = ''
+        if 'message_content' in data:
+            sets['message_content'] = bool(data['message_content'])
         if sets or unsets:
             op = {'$set': {**sets, 'updated_at': datetime.utcnow(), 'updated_by': updated_by}}
             if unsets:

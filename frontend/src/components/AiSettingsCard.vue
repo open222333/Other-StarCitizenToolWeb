@@ -35,12 +35,12 @@
             <ol class="mb-0">
               <li><a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → New Application</li>
               <li>Bot 頁 → Reset Token，複製 token</li>
-              <li>Installation 頁 → Guild Install；Scopes 勾 <code>applications.commands</code>、<code>bot</code>；Permissions 只要 <code>Send Messages</code>、<code>Embed Links</code></li>
+              <li>Installation 頁 → Guild Install；Scopes 勾 <code>applications.commands</code>、<code>bot</code>；Permissions 勾 <code>Send Messages</code>、<code>Embed Links</code>、<code>Create Public Threads</code>、<code>Send Messages in Threads</code>、<code>Read Message History</code>（後三個是 AI 問答開討論串追問用）</li>
               <li>用產生的連結把機器人邀進伺服器</li>
               <li>Discord 開發者模式 → 右鍵伺服器 → 複製伺服器 ID</li>
               <li>token 和伺服器 ID 填到「系統設定 › Discord 機器人」分頁（或專案的 <code>.env</code>：<code>DISCORD_TOKEN</code>、<code>DISCORD_GUILD_ID</code>）；伺服器 ID 留空的話指令最久約一小時才出現</li>
             </ol>
-            <div class="small text-muted">不需要開 Message Content Intent，全部都是斜線指令。</div>
+            <div class="small text-muted">要在討論串直接打字追問才需要開 Message Content Intent（Bot 頁），並在「Discord 機器人」分頁打開對應選項；不開就在串裡用 /ask 追問。</div>
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">二、啟動機器人（只要第一次；之後改 token、伺服器 ID 不用重啟）</div>
@@ -59,8 +59,9 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">四、在 Discord 使用</div>
-            <div>在伺服器頻道打 <code>/ask</code> 加上問題，例如「誰有大力神 C2？」。只能在伺服器裡用、不能私訊；
-              每人次數照下面的「每人每分鐘／每人每天」。</div>
+            <div>在伺服器頻道打 <code>/ask</code> 加上問題，例如「C2 遊戲幣多少？」「誰有大力神 C2？」。回答後會開一個討論串，
+              在串裡追問（「那租的呢？」）會接著前面的內容（最近 6 輪、閒置 1 小時重新開始）。一般問題也可以問，AI 用自己知識回答的會標「一般知識，可能已過時」。
+              只能在伺服器裡用、不能私訊；每人次數照下面的「每人每分鐘／每人每天」。</div>
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">疑難排解</div>

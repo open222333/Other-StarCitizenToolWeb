@@ -11,15 +11,17 @@ from src.mongo import get_db
 def test_get_prefers_admin_over_env(app, monkeypatch):
     monkeypatch.setattr(app_setting, 'DISCORD_TOKEN', 'env-token-0000')
     monkeypatch.setattr(app_setting, 'DISCORD_GUILD_ID', '111111111111111111')
-    assert DiscordBotSetting.get() == ('env-token-0000', '111111111111111111')
+    assert DiscordBotSetting.get() == ('env-token-0000', '111111111111111111', False)
     st = DiscordBotSetting.set({'token': 'admin-token-9999'})
-    assert DiscordBotSetting.get() == ('admin-token-9999', '111111111111111111')
+    assert DiscordBotSetting.get() == ('admin-token-9999', '111111111111111111', False)
     assert st['token'] == {'configured': True, 'source': 'admin', 'masked': '••••9999'}
     assert st['guild_source'] == 'env'
     DiscordBotSetting.set({'guild_id': '222222222222222222'})
     assert DiscordBotSetting.get()[1] == '222222222222222222'
     DiscordBotSetting.set({'token': '', 'guild_id': ''})
-    assert DiscordBotSetting.get() == ('env-token-0000', '111111111111111111'), '清掉改回 .env'
+    assert DiscordBotSetting.get() == ('env-token-0000', '111111111111111111', False), '清掉改回 .env'
+    DiscordBotSetting.set({'message_content': True})
+    assert DiscordBotSetting.get()[2] is True and DiscordBotSetting.status()['message_content'] is True
 
 
 def test_set_validation(app):

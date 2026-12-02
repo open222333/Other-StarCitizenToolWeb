@@ -1,5 +1,9 @@
 """AI 可以呼叫的查詢工具（唯讀）。
 
+公會資料：持有者（物品、藍圖、船艦）、玩家摘要。
+遊戲資料庫：物品／商品哪裡買、船艦價格與規格、物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易。
+遊戲資料只回玩家頁面有顯示的（visible_only）。
+
 只回玩家頁本來就看得到的資料：持有者的暱稱／遊戲ID、數量、地點、識別名稱；
 Discord 走 Player.display_names_by_scid 的公開設定；不公開的配件網址、密碼、token 一律不給。
 每個工具的結果都截短（MAX_ROWS），免得吃光 AI 的 token。
@@ -15,6 +19,7 @@ from src.models.item import ItemMaster, VehicleMaster
 from src.models.player import Player
 from src.models import nav
 from src.models.uex_commodity_price import UexCommodityPrice
+from src.models import uex_vehicle_price
 
 MAX_ROWS = 30
 MAX_PLAYERS = 5
@@ -38,7 +43,23 @@ TOOLS = [
         {'name': _NAME, 'player': _PLAYER}, ['name']),
     _fn('player_summary', '查某位玩家有哪些物品、藍圖、船艦。',
         {'player': {'type': 'string', 'description': '玩家的遊戲ID或暱稱（可以是部分）'}}, ['player']),
-    _fn('where_to_buy', '查物品或商品（貨物、礦物）在哪裡買得到、價格（UEX 玩家回報的資料）。',
+    _fn('where_to_buy', '查物品或商品（貨物、礦物）在哪裡買得到、價格（UEX 玩家回報的資料）。船艦價格用 ship_price。',
+        {'name': _NAME}, ['name']),
+    _fn('ship_price', '查船艦／載具的價格：遊戲內購買價、租船價（aUEC，各地點由便宜到貴）與官網現金價（美金）。',
+        {'name': _NAME}, ['name']),
+    _fn('ship_info', '查船艦／載具的規格：廠商、角色、尺寸、載員、貨艙 SCU、官網價。',
+        {'name': _NAME}, ['name']),
+    _fn('item_info', '查物品（武器、護甲、飛船組件、消耗品…）的規格：類型、尺寸、等級、廠商、體積、能不能製作。',
+        {'name': _NAME}, ['name']),
+    _fn('blueprint_info', '查製造藍圖的配方：產物、需要的材料與數量、製作時間。',
+        {'name': _NAME}, ['name']),
+    _fn('mission_search', '查任務：名稱、任務發布者、勢力、星系、報酬、聲望、能不能分享、合法與否。',
+        {'query': {'type': 'string', 'description': '任務名稱、發布者或勢力的關鍵字（英文或中文）'}}, ['query']),
+    _fn('mineral_info', '查礦物在哪裡挖得到：含這種礦物的礦床（比例、機率）與出現的地點。',
+        {'name': {'type': 'string', 'description': '礦物名稱（英文或中文，例如 Quantainium、量子礦）'}}, ['name']),
+    _fn('location_info', '查地點（星球、衛星、太空站、城市、前哨站）：所在星系、上層位置、轄區、設施。',
+        {'name': _NAME}, ['name']),
+    _fn('wikelo_trades', '查維克洛（Wikelo）的交易：要交哪些東西、換得到什麼、聲望。可以用物品名稱或交易名稱查。',
         {'name': _NAME}, ['name']),
 ]
 
@@ -193,12 +214,206 @@ def where_to_buy(name: str) -> dict:
     return out
 
 
+# ── 遊戲資料庫 ──────────────────────────────────────────────
+
+def _vehicle(name: str):
+    """名稱（中英文、部分）→ 一艘載具主檔（完全相同的名稱優先）；找不到回 None。比對方式同 find_ship_holders。"""
+    uuids = VehicleMaster.ids_matching_filter(query=name) or []
+    if not uuids:
+        return None
+    rows = list(VehicleMaster.by_ids(uuids[:50]).values())
+    q = (name or '').strip().lower()
+    rows.sort(key=lambda v: (not ((v.get('name') or '').lower() == q or (v.get('name_zh') or '').lower() == q),
+                             not v.get('is_current', True), len(v.get('name') or '')))
+    return rows[0] if rows else None
+
+
+def _vehicle_names(v: dict) -> dict:
+    return {'ship': v.get('name_zh') or v.get('name'), 'ship_en': v.get('name')}
+
+
+def _terminal(t: dict) -> dict:
+    """uex_commodity_price.terminal_summary 的結果 → 站點名稱與地點路徑。"""
+    t = t or {}
+    loc = t.get('location')
+    return {'terminal': t.get('name') or None,
+            'location': ' › '.join(x for x in loc if x) if isinstance(loc, list) else (loc or t.get('star_system'))}
+
+
+def ship_price(name: str) -> dict:
+    v = _vehicle(name)
+    if not v:
+        return {'found': False, 'message': f'船艦資料庫找不到「{name}」'}
+    prices = uex_vehicle_price.prices_for(v['_id'])
+    buy = [{'price_auec': r['price'], **_terminal(r.get('terminal'))} for r in prices.get('purchase') or []][:10]
+    rent = [{'price_auec': r['price'], **_terminal(r.get('terminal'))} for r in prices.get('rental') or []][:10]
+    out = {**_vehicle_names(v),
+           # 兩種價格分開：遊戲內（aUEC）跟官網現金價（美金）不能混在一起
+           'ingame_buy_auec': buy, 'ingame_rent_auec': rent,
+           'pledge_usd': v.get('msrp') or None}
+    if not buy and not rent:
+        out['found'] = bool(out['pledge_usd'])
+        out['message'] = '這艘船沒有遊戲內購買／租船價格資料（UEX）' + ('' if out['pledge_usd'] else '，也沒有官網價')
+        return out
+    out['found'] = True
+    return out
+
+
+def ship_info(name: str) -> dict:
+    v = _vehicle(name)
+    if not v:
+        return {'found': False, 'message': f'船艦資料庫找不到「{name}」'}
+    return {'found': True, **_vehicle_names(v),
+            'manufacturer': v.get('manufacturer_name'), 'role': v.get('role_zh') or v.get('role'),
+            'career': v.get('career'), 'size_class': v.get('size_class'), 'type': v.get('vehicle_type'),
+            'crew_min': v.get('crew_min'), 'crew_max': v.get('crew_max'),
+            'cargo_scu': v.get('cargo_capacity_scu'), 'pledge_usd': v.get('msrp') or None,
+            'in_game': bool(v.get('is_current', True))}
+
+
+def _pick_item(name: str):
+    item = ItemMaster.resolve(name)
+    if not item:
+        hits = ItemMaster.search(name, limit=5, visible_only=True)
+        q = (name or '').strip().lower()
+        hits.sort(key=lambda r: not ((r.get('name') or '').lower() == q or (r.get('name_zh') or '') == name.strip()))
+        item = ItemMaster.get(hits[0]['_id']) if hits else None
+    return item
+
+
+def item_info(name: str) -> dict:
+    item = _pick_item(name)
+    if not item:
+        return {'found': False, 'message': f'物品資料庫找不到「{name}」'}
+    vol = item.get('volume_uscu')
+    return {'found': True, 'item': item.get('name_zh') or item.get('name'), 'item_en': item.get('name'),
+            'type': item.get('type'), 'sub_type': item.get('sub_type'), 'class': item.get('item_class'),
+            'size': item.get('size'), 'grade': item.get('grade'), 'manufacturer': item.get('manufacturer_name'),
+            'mass': item.get('mass'), 'volume_scu': vol / 1e6 if isinstance(vol, (int, float)) else None,
+            'craftable': item.get('is_craftable'), 'lootable': item.get('is_lootable'),
+            'description': (item.get('description_zh') or item.get('description') or '')[:400] or None}
+
+
+def blueprint_info(name: str) -> dict:
+    from src.models.item import BlueprintMaster
+    hits = BlueprintMaster.search(name, limit=5, visible_only=True)
+    if not hits:
+        return {'found': False, 'message': f'藍圖資料庫找不到「{name}」'}
+    q = (name or '').strip().lower()
+    hits.sort(key=lambda r: not ((r.get('name') or '').lower() == q or (r.get('name_zh') or '') == name.strip()))
+    bp = BlueprintMaster.get(hits[0]['_id']) or hits[0]
+    ingredients = [{'name': i.get('name_zh') or i.get('name'), 'name_en': i.get('name'),
+                    'quantity': i.get('quantity'), 'scu': i.get('quantity_scu')}
+                   for i in (bp.get('ingredients') or [])][:MAX_ROWS]
+    return {'found': True, 'blueprint': bp.get('name_zh') or bp.get('name'), 'blueprint_en': bp.get('name'),
+            'output_type': bp.get('output_type_label') or bp.get('output_type'), 'grade': bp.get('output_grade'),
+            'craft_time': bp.get('craft_time_label'), 'default_unlocked': bp.get('is_available_by_default'),
+            'ingredients': ingredients, 'other_matches': [h.get('name_zh') or h.get('name') for h in hits[1:]]}
+
+
+def mission_search(query: str) -> dict:
+    from src.models.mission import Mission
+    rows, total = Mission.list_all(limit=10, query=query, visible_only=True)
+    if not rows:
+        return {'found': False, 'message': f'找不到跟「{query}」有關的任務'}
+    out = []
+    for m in rows:
+        out.append({'title': m.get('title_zh') or m.get('title'), 'title_en': m.get('title'),
+                    'giver': m.get('mission_giver_zh') or m.get('mission_giver'),
+                    'faction': m.get('faction_name_zh') or m.get('faction_name'),
+                    'systems': m.get('star_systems'), 'reward_min': m.get('reward_min'), 'reward_max': m.get('reward_max'),
+                    'reward_currency': m.get('reward_currency'), 'reputation': m.get('reputation_amount'),
+                    'illegal': m.get('illegal'), 'shareable': m.get('shareable'), 'once_only': m.get('once_only'),
+                    'cooldown': m.get('cooldown_label'), 'has_blueprints': m.get('has_blueprints')})
+    return {'found': True, 'total': total, 'missions': out}
+
+
+def mineral_info(name: str) -> dict:
+    from src.models.mining import MiningDeposit, MiningLocation
+    q = (name or '').strip().lower()
+    if not q:
+        return {'found': False, 'message': '沒有給礦物名稱'}
+    deposits = []
+    mineral = None
+    for d in MiningDeposit.list_all(visible_only=True):
+        for p in d.get('parts') or []:
+            names = [(p.get('resource_name') or '').lower(), (p.get('resource_name_zh') or '').lower(),
+                     (p.get('resource_key') or '').lower()]
+            if any(q == n for n in names if n) or any(q in n for n in names if n):
+                mineral = mineral or {'name': p.get('resource_name_zh') or p.get('resource_name'), 'name_en': p.get('resource_name')}
+                deposits.append({'id': d['_id'], 'deposit': d.get('deposit_name_zh') or d.get('deposit_name'),
+                                  'tier': d.get('tier'), 'min_pct': p.get('min_percentage'),
+                                  'max_pct': p.get('max_percentage'), 'probability': p.get('probability')})
+                break
+    if not deposits:
+        return {'found': False, 'message': f'礦物資料找不到「{name}」'}
+    ids = {d['id'] for d in deposits}
+    places = []
+    for loc in MiningLocation.list_all(visible_only=True):
+        best = 0
+        for g in loc.get('groups') or []:
+            for dep in g.get('deposits') or []:
+                if dep.get('resource_uuid') in ids:
+                    best = max(best, (g.get('group_probability') or 0) * (dep.get('relative_probability') or 0))
+        if best:
+            places.append({'location': loc.get('location_name_zh') or loc.get('location_name'),
+                           'system': loc.get('system'), 'type': loc.get('location_type'), 'score': round(best, 4)})
+    places.sort(key=lambda x: -x['score'])
+    deposits.sort(key=lambda x: -(x['max_pct'] or 0))
+    for d in deposits:
+        d.pop('id', None)
+    return {'found': True, 'mineral': mineral, 'deposits': deposits[:10],
+            'locations': places[:10], 'note': 'score 是相對機率，數字越大越常見'}
+
+
+def location_info(name: str) -> dict:
+    from src.models.starmap import Starmap
+    rows, total = Starmap.list_all(limit=5, query=name)
+    if not rows:
+        return {'found': False, 'message': f'地點資料找不到「{name}」'}
+    q = (name or '').strip().lower()
+    rows.sort(key=lambda r: not ((r.get('name') or '').lower() == q or (r.get('name_zh') or '') == name.strip()))
+    out = [{'name': r.get('name_zh') or r.get('name'), 'name_en': r.get('name'), 'type': r.get('type_zh') or r.get('type'),
+            'system': r.get('system_name_zh') or r.get('system_name'),
+            'path': ' › '.join(r.get('path_zh') or r.get('path') or []) or None,
+            'jurisdiction': r.get('jurisdiction_zh') or r.get('jurisdiction'),
+            'amenities': (r.get('amenities') or [])[:20],
+            'description': (r.get('description_zh') or r.get('description') or '')[:300] or None} for r in rows]
+    return {'found': True, 'total': total, 'locations': out}
+
+
+def wikelo_trades(name: str) -> dict:
+    from src.models import wikelo
+    rows = wikelo.list_all(query=name, visible_only=True)
+    if not rows:
+        return {'found': False, 'message': f'維克洛交易裡找不到「{name}」'}
+
+    def ent(e):
+        amount = e.get('amount')
+        return {'name': e.get('name_zh') or e.get('name'), 'name_en': e.get('name'),
+                'amount': amount if amount is not None else None,
+                'scu': e.get('min_scu') if amount is None else None}
+    out = [{'trade': r.get('title_zh') or r.get('title'), 'trade_en': r.get('title'),
+            'requirements': [ent(e) for e in r.get('requirements') or []],
+            'rewards': [ent(e) for e in r.get('rewards') or []],
+            'reputation': r.get('reputation_amount')} for r in rows[:10]]
+    return {'found': True, 'total': len(rows), 'trades': out}
+
+
 _IMPL = {
     'find_item_holders': find_item_holders,
     'find_blueprint_holders': find_blueprint_holders,
     'find_ship_holders': find_ship_holders,
     'player_summary': player_summary,
     'where_to_buy': where_to_buy,
+    'ship_price': ship_price,
+    'ship_info': ship_info,
+    'item_info': item_info,
+    'blueprint_info': blueprint_info,
+    'mission_search': mission_search,
+    'mineral_info': mineral_info,
+    'location_info': location_info,
+    'wikelo_trades': wikelo_trades,
 }
 
 
