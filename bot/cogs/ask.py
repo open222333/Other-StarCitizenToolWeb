@@ -7,11 +7,16 @@ AI 呼叫是同步的 httpx，丟到 thread 跑，不卡住機器人。
 同一個人在同一個頻道、後台設定的時間內（預設 1 小時）再 /ask，就接上他自己的上一題；
 /ask 選「重新開始」會清掉前文。後台打開「直接打字追問」（要 Message Content Intent）時，
 回覆機器人的回答或 @機器人 也算追問（on_message）。
+
+排隊（AskQueue）：免費額度每分鐘的 token 很少，兩個人同時問很容易一起被限流。所以機器人一次只同時回答
+後台設定的題數（AI 問答設定 concurrency，預設 1），其他人排隊，先看到「排隊中，前面還有 N 位」，輪到時再換成回答；
+排太久（QUEUE_MAX_WAIT）才回錯誤。被限流時同一把 key 等幾秒重試的部分在 src/ai/router.py。
 """
 
 import asyncio
 import logging
 import re
+import time
 
 import discord
 from discord import app_commands
@@ -19,6 +24,7 @@ from discord.ext import commands
 
 from bot.ui import COLOR_INFO, DISCLAIMER, base_embed, error_embed
 from src.ai import ask as ai_ask
+from src.ai import config as ai_config
 from src.ai import conversation
 
 #: Discord embed 描述上限 4096 字，留一點空間
@@ -27,6 +33,80 @@ ANSWER_MAX = 3900
 TITLE_MARK = '🤖 '
 
 log = logging.getLogger('sc-bot.ask')
+
+#: 排隊最多等幾秒（Discord 的回覆最多可以等 15 分鐘，留點餘裕）
+QUEUE_MAX_WAIT = 600
+
+
+class QueueTimeout(Exception):
+    pass
+
+
+class AskQueue:
+    """先到先得的排隊：同時最多 limit 題在跑，其他人照順序等。on_wait(前面幾位) 在要等、或位置變了時呼叫。"""
+
+    def __init__(self) -> None:
+        self.cond = asyncio.Condition()
+        self.waiting: list = []
+        self.running = 0
+        self.limit = 1
+
+    async def run(self, fn, on_wait=None, limit: int = None, max_wait: float = QUEUE_MAX_WAIT):
+        if limit:
+            self.limit = max(1, int(limit))
+        me = object()
+        deadline = time.monotonic() + max_wait
+        last = None
+        async with self.cond:
+            self.waiting.append(me)
+            try:
+                while not (self.waiting[0] is me and self.running < self.limit):
+                    ahead = self.waiting.index(me) + self.running
+                    if on_wait and ahead != last:
+                        last = ahead
+                        try:
+                            await on_wait(ahead)
+                        except Exception:
+                            pass
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        raise QueueTimeout()
+                    try:
+                        await asyncio.wait_for(self.cond.wait(), timeout=left)
+                    except asyncio.TimeoutError:
+                        raise QueueTimeout()
+            except BaseException:
+                self.waiting.remove(me)
+                self.cond.notify_all()
+                raise
+            self.waiting.pop(0)
+            self.running += 1
+            self.cond.notify_all()
+        try:
+            return await fn()
+        finally:
+            async with self.cond:
+                self.running -= 1
+                self.cond.notify_all()
+
+
+QUEUE = AskQueue()
+
+
+async def _concurrency() -> int:
+    try:
+        return int((await asyncio.to_thread(ai_config.load)).get('concurrency') or 1)
+    except Exception:
+        return 1
+
+
+async def queued_answer(question: str, user, channel, restart: bool = False, on_wait=None) -> tuple:
+    """排隊後再問 AI（見 AskQueue）。排太久丟 AskError。"""
+    try:
+        return await QUEUE.run(lambda: answer(question, user, channel, restart), on_wait=on_wait,
+                               limit=await _concurrency())
+    except QueueTimeout:
+        raise ai_ask.AskError('排隊太久了，請稍後再問一次。')
 
 
 def conv_key(channel, user) -> str:
@@ -74,12 +154,15 @@ class Ask(commands.Cog):
             await interaction.response.send_message(embed=error_embed(str(exc)), ephemeral=True)
             return
         await interaction.response.defer(thinking=True)
+
+        async def on_wait(ahead):
+            await interaction.edit_original_response(content=f'⏳ 排隊中，前面還有 {ahead} 位，輪到時會在這裡回答…')
         try:
-            result, turns = await answer(question, interaction.user, interaction.channel, restart)
+            result, turns = await queued_answer(question, interaction.user, interaction.channel, restart, on_wait)
         except ai_ask.AskError as exc:
-            await interaction.followup.send(embed=error_embed(str(exc)))
+            await interaction.edit_original_response(content=None, embed=error_embed(str(exc)))
             return
-        await interaction.followup.send(embed=_answer_embed(question, result, turns))
+        await interaction.edit_original_response(content=None, embed=_answer_embed(question, result, turns))
 
     def _is_followup(self, message: discord.Message) -> bool:
         """回覆機器人的 AI 回答，或 @機器人。"""
@@ -103,14 +186,30 @@ class Ask(commands.Cog):
         question = re.sub(r'<@!?\d+>', '', message.content or '').strip()
         if not question:
             return
+        notice = None
+
+        async def on_wait(ahead):
+            nonlocal notice
+            text = f'⏳ 排隊中，前面還有 {ahead} 位…'
+            if notice is None:
+                notice = await message.reply(text, mention_author=False)
+            else:
+                await notice.edit(content=text)
         try:
             await asyncio.to_thread(ai_ask.check_rate, f'discord:{message.author.id}')
-            async with message.channel.typing():
-                result, turns = await answer(question, message.author, message.channel)
+            result, turns = await queued_answer(question, message.author, message.channel, on_wait=on_wait)
         except ai_ask.AskError as exc:
-            await message.reply(embed=error_embed(str(exc)), mention_author=False)
+            embed = error_embed(str(exc))
+            if notice is not None:
+                await notice.edit(content=None, embed=embed)
+            else:
+                await message.reply(embed=embed, mention_author=False)
             return
-        await message.reply(embed=_answer_embed(question, result, turns), mention_author=False)
+        embed = _answer_embed(question, result, turns)
+        if notice is not None:
+            await notice.edit(content=None, embed=embed)
+        else:
+            await message.reply(embed=embed, mention_author=False)
 
 
 async def setup(bot: commands.Bot) -> None:

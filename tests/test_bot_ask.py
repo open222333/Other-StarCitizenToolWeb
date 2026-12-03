@@ -61,3 +61,55 @@ def test_conversation_minutes_setting(app):
         with pytest.raises(ValueError):
             config.update({'conversation_minutes': bad})
     assert get_db()['ai_conversations'].find_one({'_id': k})
+
+
+def test_queue_runs_one_at_a_time_in_order():
+    q = ask_cog.AskQueue()
+    order, positions = [], {}
+
+    async def job(name, delay):
+        order.append(f'{name}:start')
+        await asyncio.sleep(delay)
+        order.append(f'{name}:end')
+        return name
+
+    async def main():
+        async def waiter(name):
+            async def on_wait(ahead):
+                positions.setdefault(name, []).append(ahead)
+            return await q.run(lambda: job(name, 0.02), on_wait=on_wait, limit=1)
+        return await asyncio.gather(waiter('a'), waiter('b'), waiter('c'))
+    assert asyncio.run(main()) == ['a', 'b', 'c']
+    assert order == ['a:start', 'a:end', 'b:start', 'b:end', 'c:start', 'c:end']
+    assert positions['b'][0] == 1 and positions['c'][0] == 2 and positions['c'][-1] == 1, '位置會往前移'
+    assert 'a' not in positions, '不用等就不通知'
+
+
+def test_queue_limit_two_and_timeout():
+    q = ask_cog.AskQueue()
+    running = {'now': 0, 'max': 0}
+
+    async def job():
+        running['now'] += 1
+        running['max'] = max(running['max'], running['now'])
+        await asyncio.sleep(0.02)
+        running['now'] -= 1
+
+    async def main():
+        await asyncio.gather(*[q.run(job, limit=2) for _ in range(5)])
+    asyncio.run(main())
+    assert running['max'] == 2
+
+    async def slow():
+        await asyncio.sleep(0.2)
+
+    q = ask_cog.AskQueue()   # Condition 綁定事件迴圈，換新的迴圈要用新的排隊
+
+    async def main2():
+        t = asyncio.create_task(q.run(slow, limit=1))
+        await asyncio.sleep(0.01)
+        with pytest.raises(ask_cog.QueueTimeout):
+            await q.run(slow, limit=1, max_wait=0.05)
+        await t
+        assert q.waiting == [] and q.running == 0
+    asyncio.run(main2())

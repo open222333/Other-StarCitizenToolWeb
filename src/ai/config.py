@@ -54,6 +54,11 @@ RETIRED_DEFAULTS = {
 DEFAULT_LIMITS = {'user_per_minute': 3, 'user_per_day': 50}
 #: 對話記憶：同一個人在同一個頻道閒置幾分鐘內再 /ask 會接上前文（src/ai/conversation.py），範圍 5 分鐘～7 天
 DEFAULT_CONVERSATION_MINUTES = 60
+#: Discord 同時回答幾題（其他人排隊，bot/cogs/ask.py 的 AskQueue）；免費額度小，預設一次一題
+DEFAULT_CONCURRENCY = 1
+#: 分配方式：order＝照順序（第一家能用就一直用，不能用才換下一家）、round_robin＝輪流（每一題換下一把 key）
+STRATEGIES = ('order', 'round_robin')
+CONCURRENCY_RANGE = (1, 5)
 CONVERSATION_MINUTES_RANGE = (5, 7 * 24 * 60)
 
 
@@ -99,6 +104,8 @@ def load() -> dict:
         keys = _keys_of(p)
         providers[key] = {
             'enabled': p.get('enabled', True) is not False,
+            # 輪流時不參與輪流、只在其他家都不能用時才用（例如付費的 OpenAI）
+            'backup_only': bool(p.get('backup_only')),
             'keys': keys,
             # 第一把能用的 key（模型清單排程、相容舊程式用）
             'api_key': next((k['api_key'] for k in keys if k['enabled']), ''),
@@ -113,6 +120,8 @@ def load() -> dict:
         'user_per_minute': int(doc.get('user_per_minute') or DEFAULT_LIMITS['user_per_minute']),
         'user_per_day': int(doc.get('user_per_day') or DEFAULT_LIMITS['user_per_day']),
         'conversation_minutes': int(doc.get('conversation_minutes') or DEFAULT_CONVERSATION_MINUTES),
+        'concurrency': int(doc.get('concurrency') or DEFAULT_CONCURRENCY),
+        'strategy': doc.get('strategy') if doc.get('strategy') in STRATEGIES else 'order',
         # 每人限流可以分別關掉（關掉＝不限次數），預設開
         'user_per_minute_on': doc.get('user_per_minute_on', True) is not False,
         'user_per_day_on': doc.get('user_per_day_on', True) is not False,
@@ -149,7 +158,8 @@ def active_providers() -> list:
             out.append({'key': key, 'key_id': k['id'], 'key_label': key_label(key, k, i),
                         'label': PROVIDERS[key]['label'], 'base_url': PROVIDERS[key]['base_url'],
                         'model': model, 'api_key': k['api_key'], 'daily_limit': k['daily_limit'],
-                        'no_temperature': bool(PROVIDERS[key].get('no_temperature'))})
+                        'no_temperature': bool(PROVIDERS[key].get('no_temperature')),
+                        'backup_only': p['backup_only']})
     return out
 
 
@@ -166,7 +176,8 @@ def status() -> dict:
         return {
             'key': key, 'label': PROVIDERS[key]['label'], 'key_url': PROVIDERS[key]['key_url'],
             'default_model': PROVIDERS[key]['default_model'],
-            'enabled': p['enabled'], 'model': p['model'], 'model_disabled': p['model'] in gone[key],
+            'enabled': p['enabled'], 'backup_only': p['backup_only'],
+            'model': p['model'], 'model_disabled': p['model'] in gone[key],
             'has_key': any(k['enabled'] for k in keys),
             'masked_key': next((k['masked_key'] for k in keys if k['enabled']), ''),
             'keys': keys,
@@ -177,6 +188,8 @@ def status() -> dict:
         'user_per_minute': cfg['user_per_minute'],
         'user_per_day': cfg['user_per_day'],
         'conversation_minutes': cfg['conversation_minutes'],
+        'concurrency': cfg['concurrency'],
+        'strategy': cfg['strategy'],
         'user_per_minute_on': cfg['user_per_minute_on'],
         'user_per_day_on': cfg['user_per_day_on'],
         'updated_at': cfg['updated_at'],
@@ -242,7 +255,7 @@ def _merge_keys(key: str, old: list, items) -> list:
 
 
 def update(data: dict, updated_by: str = '') -> dict:
-    """部分更新：enabled、order、user_per_minute、user_per_day、user_per_minute_on、user_per_day_on（關掉＝不限）、conversation_minutes、providers.{key}.{enabled, model, keys}。
+    """部分更新：enabled、order、user_per_minute、user_per_day、user_per_minute_on、user_per_day_on（關掉＝不限）、conversation_minutes、concurrency、strategy（order／round_robin）、providers.{key}.{enabled, backup_only, model, keys}。
 
     keys：整份清單，見 _merge_keys。舊格式 providers.{key}.api_key 也收：空字串＝全部清掉、
     有值＝改第一把（沒有就新增一把）。格式不對丟 ValueError（訊息直接給管理員看）。
@@ -258,6 +271,19 @@ def update(data: dict, updated_by: str = '') -> dict:
         if not isinstance(order, list) or any(k not in PROVIDERS for k in order) or len(set(order)) != len(order):
             raise ValueError('供應商順序格式錯誤')
         sets['order'] = order + [k for k in DEFAULT_ORDER if k not in order]
+    if 'strategy' in data:
+        if data['strategy'] not in STRATEGIES:
+            raise ValueError('分配方式只能是照順序或輪流')
+        sets['strategy'] = data['strategy']
+    if 'concurrency' in data:
+        lo, hi = CONCURRENCY_RANGE
+        try:
+            value = int(data['concurrency'])
+        except (TypeError, ValueError):
+            raise ValueError('同時回答題數要是數字')
+        if not lo <= value <= hi:
+            raise ValueError(f'同時回答題數要在 {lo}–{hi} 之間')
+        sets['concurrency'] = value
     if 'conversation_minutes' in data:
         lo, hi = CONVERSATION_MINUTES_RANGE
         try:
@@ -289,6 +315,8 @@ def update(data: dict, updated_by: str = '') -> dict:
                 raise ValueError('供應商設定格式錯誤')
             if 'enabled' in p:
                 sets[f'providers.{key}.enabled'] = bool(p['enabled'])
+            if 'backup_only' in p:
+                sets[f'providers.{key}.backup_only'] = bool(p['backup_only'])
             if 'model' in p:
                 model = (p['model'] or '').strip() if isinstance(p['model'], str) else None
                 if model is None or len(model) > MODEL_MAX or any(c.isspace() for c in model):

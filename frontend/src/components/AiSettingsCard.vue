@@ -1,13 +1,15 @@
 <!--
   後台「系統設定」：AI 問答（Discord /ask，只有 admin 看得到）。見 src/ai/、GET／PUT /data/ai/config。
   - 啟用開關（關掉時 Discord /ask 不能用；下面的「測試」照樣可以用）＋「使用說明」（/ask 的用法；機器人與 Webhook 的設定說明在「系統設定 › Discord」的 DiscordHelp.vue）
-  - 供應商：照順序輪換（上下按鈕調整），各自的啟用、模型、目前狀態（冷卻中、今天次數）
+  - 分配方式：照順序（第一家能用就一直用，不能用才換下一家）／輪流（每一題換下一把 key，「只當備援」的家只在其他都不能用時才用）
+  - 供應商：順序用上下按鈕調整，各自的啟用、模型、目前狀態（冷卻中、今天次數）
   - 每家可以有好幾把 API key（例如朋友各自提供的免費 key）：提供者、key（只顯示末 4 碼；留空＝不改）、每日上限（空＝不限）、
     啟用、順序、刪除（儲存後才刪）；每把各自的冷卻、今天／近 7 天次數、最後錯誤、剩餘額度
     （最後一次回應帶的 x-ratelimit-* 標頭，Groq／OpenAI 有、Gemini 不提供；不會為了查額度另外發請求）。同一家的 key 照順序用，都不能用才換下一家
   - 模型：有模型清單（排程「AI 模型清單」從各家 /models 抓，見 src/ai/models.py）就用下拉選；還沒抓過就用文字框。
     設定的模型被停用時標「已停用」，實際會改用預設模型
   - 模型清單：新增日期、停用日期、最後編輯日期，可以立即更新（POST /data/ai/models/sync）
+  - 同時回答：Discord 一次回答幾題（1～5，預設 1），其他人排隊（bot/cogs/ask.py 的 AskQueue）
   - 對話記憶：同一個人在同一個頻道閒置多久內再 /ask 會接上前文（30 分鐘～7 天，預設 1 小時；src/ai/conversation.py）
   - 每人限流（Discord）：每分鐘／每天幾次，各自可以關掉（關掉＝不限）
   - 測試問答、最近紀錄
@@ -16,7 +18,7 @@
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body p-4">
       <h6 class="fw-semibold mb-1"><i class="bi bi-robot me-1"></i>AI 問答（Discord /ask）</h6>
-      <p class="text-body-secondary small mb-3">Discord 的 /ask 用 AI 回答公會資料的問題。供應商照順序輪換，額度用完或出錯就換下一家；API key 只顯示末 4 碼。</p>
+      <p class="text-body-secondary small mb-3">Discord 的 /ask 用 AI 回答問題。供應商照「分配方式」照順序或輪流使用，額度用完或出錯就換下一家；API key 只顯示末 4 碼。</p>
       <div v-if="message && messageType === 'danger'" class="alert alert-danger py-2">{{ message }}</div>
       <div v-if="loading" class="text-muted small">載入中…</div>
       <template v-else-if="cfg">
@@ -50,6 +52,7 @@
               （例如「那租的呢？」）會接上自己的上一題（最近 6 題，閒置超過下面「對話記憶」的時間就重新開始）；想換話題就選 <code>重新開始</code>。
               「系統設定 › Discord」打開「直接打字追問」時，回覆機器人的回答或 @機器人 也算追問。
               一般問題也可以問，AI 用自己知識回答的會標「一般知識，可能已過時」。
+              同時有人在問時會排隊（顯示「排隊中，前面還有 N 位」，輪到時換成回答），一次回答幾題照下面的「同時回答」；免費額度小建議 1 題。
               只能在伺服器裡用、不能私訊；每人次數照下面的「每人每分鐘／每人每天」（可以分別關掉）。</div>
           </div>
           <div class="ai-help__step">
@@ -62,7 +65,12 @@
           </div>
         </div>
 
-        <div class="fw-semibold mb-2">供應商</div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <span class="fw-semibold">供應商</span>
+          <!-- 分配方式：照順序（第一家能用就一直用）／輪流（每一題換下一把 key，「只當備援」的不參與） -->
+          <SfChoice v-model="form.strategy" required label="分配方式" class="ms-2"
+            :options="[{ value: 'order', label: '照順序' }, { value: 'round_robin', label: '輪流' }]" />
+        </div>
         <div v-for="(p, i) in form.providers" :key="p.key" class="ai-provider mb-2">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="badge text-bg-secondary">{{ i + 1 }}</span>
@@ -70,6 +78,10 @@
             <div class="form-check form-switch mb-0 ms-2">
               <input :id="`ai-p-${p.key}`" v-model="p.enabled" class="form-check-input" type="checkbox" role="switch">
               <label class="form-check-label" :for="`ai-p-${p.key}`">啟用</label>
+            </div>
+            <div v-if="form.strategy === 'round_robin'" class="form-check form-switch mb-0">
+              <input :id="`ai-bk-${p.key}`" v-model="p.backup_only" class="form-check-input" type="checkbox" role="switch">
+              <label class="form-check-label" :for="`ai-bk-${p.key}`">只當備援</label>
             </div>
             <span v-if="runtime(p.key).cooldown" class="badge text-bg-warning">冷卻中 {{ runtime(p.key).cooldown }} 秒</span>
             <span class="badge text-bg-light border">今天 {{ runtime(p.key).today }} 次</span>
@@ -109,7 +121,7 @@
                 <template v-for="(k, ki) in p.keys" :key="k.uid">
                   <tr :class="{ 'ai-key--removed': k.remove, 'text-body-tertiary': !k.enabled && !k.remove }">
                     <td class="text-nowrap">{{ ki + 1 }}</td>
-                    <td><input v-model="k.owner" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" class="form-control form-control-sm" maxlength="40"
+                    <td><input v-model="k.owner" readonly @focus="unlockInput" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm" maxlength="40"
                       :aria-label="`${p.label} #${ki + 1} 提供者`" placeholder="例如：小明" :disabled="k.remove"></td>
                     <td>
                       <input v-model="k.newKey" readonly @focus="unlockInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
@@ -183,7 +195,13 @@
         </div>
 
         <div class="row g-2 mt-1 mb-3">
-          <div class="col-12 col-md-3">
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold mb-1" for="ai-conc">同時回答</label>
+            <select id="ai-conc" v-model.number="form.concurrency" class="form-select form-select-sm">
+              <option v-for="n in 5" :key="n" :value="n">{{ n }} 題</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-2">
             <label class="form-label small fw-semibold mb-1" for="ai-conv">對話記憶</label>
             <select id="ai-conv" v-model.number="form.conversation_minutes" class="form-select form-select-sm">
               <option v-for="o in convOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -359,6 +377,8 @@ function applyCfg(data) {
     user_per_minute: data.user_per_minute,
     user_per_day: data.user_per_day,
     conversation_minutes: data.conversation_minutes || 60,
+    concurrency: data.concurrency || 1,
+    strategy: data.strategy || 'order',
     user_per_minute_on: data.user_per_minute_on !== false,
     user_per_day_on: data.user_per_day_on !== false,
     providers: data.providers.map(p => ({ ...p, keys: (p.keys || []).map(k => ({ ...k, uid: k.id, newKey: '', remove: false,
@@ -369,8 +389,9 @@ function applyCfg(data) {
 // 有沒有改過（跟上次載入／儲存時比）：只比會送出的欄位
 const savedForm = ref('')
 const formKey = f => JSON.stringify(f && {
-  enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on, conv: f.conversation_minutes,
-  p: f.providers.map(p => [p.key, p.enabled, (p.model || '').trim(),
+  enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on, conv: f.conversation_minutes, conc: f.concurrency,
+  strategy: f.strategy,
+  p: f.providers.map(p => [p.key, p.enabled, !!p.backup_only, (p.model || '').trim(),
     p.keys.map(k => [k.id, k.owner.trim(), k.newKey.trim(), String(k.daily_limit ?? ''), k.enabled, k.remove])]),
 })
 const dirty = computed(() => !!form.value && formKey(form.value) !== savedForm.value)
@@ -475,7 +496,7 @@ async function save() {
   const providers = {}
   for (const p of f.providers) {
     providers[p.key] = {
-      enabled: p.enabled, model: (p.model || '').trim(),
+      enabled: p.enabled, backup_only: !!p.backup_only, model: (p.model || '').trim(),
       // 整份清單：有 id＝改原本那把（沒填 key＝不動）、沒 id＝新增、標了刪除的不送＝刪掉
       keys: p.keys.filter(k => !k.remove && (k.id || k.newKey.trim())).map(k => ({
         ...(k.id ? { id: k.id } : {}), owner: k.owner.trim(), enabled: k.enabled,
@@ -488,7 +509,7 @@ async function save() {
     method: 'PUT',
     body: JSON.stringify({ enabled: f.enabled, order: f.providers.map(p => p.key), user_per_minute: f.user_per_minute,
       user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on,
-      conversation_minutes: f.conversation_minutes, providers }),
+      conversation_minutes: f.conversation_minutes, concurrency: f.concurrency, strategy: f.strategy, providers }),
   })
   const data = res ? await res.json().catch(() => null) : null
   saving.value = false

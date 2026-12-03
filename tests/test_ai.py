@@ -332,3 +332,82 @@ def test_user_rate_limit_can_be_turned_off(app):
     ask.check_rate('discord:off2')
     with pytest.raises(ask.AskError, match='每天'):
         ask.check_rate('discord:off2')
+
+
+def test_rate_limited_short_wait_retries_same_key(app, monkeypatch):
+    config.update({'enabled': True, 'order': ['groq', 'gemini'],
+                   'providers': {'groq': {'api_key': 'gsk-1111'}, 'gemini': {'api_key': 'gem-2222'}}})
+    calls, slept = [], []
+    monkeypatch.setattr(router.time, 'sleep', lambda s: slept.append(s))
+
+    def fake_post(provider, payload):
+        calls.append(provider['key'])
+        if len(calls) == 1:
+            raise router.ProviderError('429', 60, retry=2)
+        return _answer('好')
+    monkeypatch.setattr(router, '_post', fake_post)
+    assert ask.ask('你好')['providers'] == ['groq']
+    assert calls == ['groq', 'groq'] and slept == [2.5], '等一下同一把重試，不換家、不冷卻'
+    assert router.runtime_status()['groq']['cooldown'] == 0
+
+
+def test_rate_limited_long_wait_moves_on(app, monkeypatch):
+    config.update({'enabled': True, 'order': ['groq', 'gemini'],
+                   'providers': {'groq': {'api_key': 'gsk-1111'}, 'gemini': {'api_key': 'gem-2222'}}})
+    calls = []
+    monkeypatch.setattr(router.time, 'sleep', lambda s: None)
+
+    def fake_post(provider, payload):
+        calls.append(provider['key'])
+        if provider['key'] == 'groq':
+            raise router.ProviderError('429', 3600, retry=3600)
+        return _answer('好')
+    monkeypatch.setattr(router, '_post', fake_post)
+    assert ask.ask('你好')['providers'] == ['gemini'] and calls == ['groq', 'gemini']
+    assert router.runtime_status()['groq']['cooldown'] > 0
+
+
+def test_retry_after_parsing():
+    class R:
+        def __init__(self, headers, text=''):
+            self.headers, self.text = headers, text
+    assert router._retry_after(R({'retry-after': '4'})) == 4
+    assert router._retry_after(R({'x-ratelimit-reset-tokens': '7.66s', 'x-ratelimit-reset-requests': '2m'})) == 7.66
+    assert router._retry_after(R({}, '{"error":{"details":[{"retryDelay":"12s"}]}}')) == 12
+    assert router._retry_after(R({}, 'Please try again in 850ms.')) == 0.85
+    assert router._retry_after(R({}, 'Please try again in 1.5s.')) == 1.5
+    assert router._retry_after(R({})) is None
+
+
+def test_round_robin_rotates_per_question_and_backup_last(app, monkeypatch):
+    config.update({'enabled': True, 'strategy': 'round_robin', 'order': ['gemini', 'groq', 'openai'], 'providers': {
+        'gemini': {'api_key': 'gem-1111'}, 'groq': {'api_key': 'gsk-2222'},
+        'openai': {'api_key': 'sk-3333', 'backup_only': True}}})
+    assert config.status()['strategy'] == 'round_robin'
+    used = []
+    monkeypatch.setattr(router, '_post', lambda p, payload: used.append(p['key']) or _answer('好'))
+    for _ in range(4):
+        ask.ask('你好')
+    assert sorted(set(used)) == ['gemini', 'groq'] and used[0] != used[1] and used[1] != used[2], '輪流、OpenAI 只當備援'
+    # 備援：輪流的兩家都不能用才用 OpenAI
+    used.clear()
+
+    def fake(p, payload):
+        used.append(p['key'])
+        if p['key'] != 'openai':
+            raise router.ProviderError('500', 30)
+        return _answer('好')
+    monkeypatch.setattr(router, '_post', fake)
+    assert ask.ask('再問')['providers'] == ['openai'] and used[-1] == 'openai'
+    with pytest.raises(ValueError):
+        config.update({'strategy': 'random'})
+
+
+def test_same_question_rounds_stick_to_one_key(app, monkeypatch):
+    config.update({'enabled': True, 'strategy': 'round_robin', 'order': ['gemini', 'groq'],
+                   'providers': {'gemini': {'api_key': 'gem-1111'}, 'groq': {'api_key': 'gsk-2222'}}})
+    replies = iter([_tool_call('find_ship_holders', {'name': 'Nothing'}), _answer('沒人有')])
+    used = []
+    monkeypatch.setattr(router, '_post', lambda p, payload: used.append(p['key']) or next(replies))
+    ask.ask('誰有 Nothing？')
+    assert len(used) == 2 and used[0] == used[1], '同一題查資料和回答用同一把'

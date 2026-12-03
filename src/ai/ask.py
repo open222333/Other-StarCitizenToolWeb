@@ -98,11 +98,12 @@ def ask(question: str, asker: str = '', source: str = 'discord', history=None) -
     start = time.time()
     messages = [{'role': 'system', 'content': SYSTEM_PROMPT}, *_history(history), {'role': 'user', 'content': question}]
     used_providers, used_keys, used_tools = [], [], []
+    plan: dict = {}     # 同一題的多輪共用 key 順序（見 router.chat）
     answer = ''
     try:
         for round_no in range(MAX_ROUNDS):
             # 最後一輪不給工具，逼 AI 用手上的資料作答
-            message, provider, key_name = router.chat(messages, tools.TOOLS if round_no < MAX_ROUNDS - 1 else [])
+            message, provider, key_name = router.chat(messages, tools.TOOLS if round_no < MAX_ROUNDS - 1 else [], plan)
             used_providers.append(provider)
             used_keys.append(key_name)
             calls = message.get('tool_calls') or []

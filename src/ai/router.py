@@ -15,6 +15,7 @@ import json
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import httpx
 
@@ -34,9 +35,42 @@ class AllBusy(Exception):
 
 
 class ProviderError(Exception):
-    def __init__(self, message, cooldown):
+    """cooldown＝這把 key 要冷卻幾秒；retry＝被限流時供應商說幾秒後可以再試（短的話同一把 key 等一下重試）。"""
+
+    def __init__(self, message, cooldown, retry=None):
         super().__init__(message)
         self.cooldown = cooldown
+        self.retry = retry
+
+
+#: 被限流（429）時，等待時間在這個秒數以內就同一把 key 等一下重試，不冷卻、不換下一家
+RETRY_WAIT_MAX = 20
+#: 同一把 key 最多重試幾次
+RETRY_TIMES = 2
+#: 一題（一次 chat 呼叫）最多總共等幾秒，超過就照舊冷卻、換下一把
+RETRY_BUDGET = 40
+#: 429 沒說要等多久時，先等這麼久試一次
+RETRY_DEFAULT = 3
+_RETRY_BODY_RE = re.compile(r'(?:retry(?:Delay)?|try again)["\s:]*(?:in\s*)?["\s]*([0-9.]+)\s*(ms|s)\b', re.IGNORECASE)
+
+
+def _retry_after(res) -> Optional[float]:
+    """429 回應 → 建議幾秒後再試：retry-after 標頭 → x-ratelimit-reset-* 標頭 → 內文的 retry in Xs／retryDelay。"""
+    h = res.headers
+    try:
+        if h.get('retry-after'):
+            return float(h.get('retry-after'))
+    except ValueError:
+        pass
+    waits = [w for w in (_seconds(h.get('x-ratelimit-reset-requests')), _seconds(h.get('x-ratelimit-reset-tokens')))
+             if w is not None]
+    if waits:
+        return min(waits) if all(w > 0 for w in waits) else max(waits)
+    m = _RETRY_BODY_RE.search(res.text or '')
+    if m:
+        n = float(m.group(1))
+        return n / 1000 if m.group(2).lower() == 'ms' else n
+    return None
 
 
 def _r():
@@ -212,11 +246,10 @@ def _post(provider: dict, payload: dict) -> dict:
     if provider.get('key'):
         _save_quota(_kid(provider), res.headers)
     if res.status_code == 429:
-        try:
-            wait = int(float(res.headers.get('retry-after') or COOLDOWN_RATE_LIMIT))
-        except ValueError:
-            wait = COOLDOWN_RATE_LIMIT
-        raise ProviderError('額度用完／被限流（429）', max(5, min(wait, 86400)))
+        hint = _retry_after(res)
+        wait = int(hint) if hint is not None else COOLDOWN_RATE_LIMIT
+        raise ProviderError('額度用完／被限流（429）', max(5, min(wait, 86400)),
+                            retry=hint if hint is not None else RETRY_DEFAULT)
     if res.status_code >= 500:
         raise ProviderError(f'伺服器錯誤（{res.status_code}）', COOLDOWN_SERVER)
     if res.status_code >= 400:
@@ -231,12 +264,65 @@ def _post(provider: dict, payload: dict) -> dict:
         raise ProviderError('回應不是 JSON', COOLDOWN_SERVER)
 
 
-def chat(messages: list, tools: list) -> tuple:
-    """回傳 (assistant message dict, 供應商 key, 用的那把 key 的名稱)。全部失敗丟 AllBusy。"""
+def _post_retrying(p: dict, payload: dict, budget: dict) -> dict:
+    """送出；被限流而且供應商說的等待時間短（≤ RETRY_WAIT_MAX）就同一把 key 等一下重試，
+    不要一被限流就冷卻 60 秒、換下一家（兩個人同時問時，常常只是那一分鐘的 token 用完，幾秒後就好）。"""
+    for attempt in range(RETRY_TIMES + 1):
+        try:
+            return _post(p, payload)
+        except ProviderError as exc:
+            wait = exc.retry
+            if wait is None or attempt == RETRY_TIMES or wait > RETRY_WAIT_MAX or wait > budget['left']:
+                raise
+            wait = max(0.0, wait) + 0.5
+            budget['left'] -= wait
+            time.sleep(wait)
+    raise ProviderError('重試後仍失敗', COOLDOWN_SERVER)
+
+
+def _next_turn() -> int:
+    """輪流用的計數（Redis 共用，多個 worker／機器人一起輪）。"""
+    r = _r()
+    if r is not None:
+        try:
+            return int(r.incr('ai:rr'))
+        except Exception:
+            pass
+    n = int(_memory.get('ai:rr', (0, 0))[1]) + 1
+    _memory['ai:rr'] = (time.time() + 86400 * 365, n)
+    return n
+
+
+def plan_providers() -> list:
+    """這一題要依序試的 key。照順序：後台的順序；輪流：參與輪流的 key 每題從下一把開始轉一格，
+    「只當備援」的接在最後（其他都不能用時才用）。"""
     providers = config.active_providers()
+    if config.load().get('strategy') != 'round_robin':
+        return providers
+    rotating = [p for p in providers if not p.get('backup_only')]
+    backup = [p for p in providers if p.get('backup_only')]
+    if rotating:
+        i = _next_turn() % len(rotating)
+        rotating = rotating[i:] + rotating[:i]
+    return rotating + backup
+
+
+def chat(messages: list, tools: list, plan: dict = None) -> tuple:
+    """回傳 (assistant message dict, 供應商 key, 用的那把 key 的名稱)。全部失敗丟 AllBusy。
+
+    plan：同一題的多輪（查資料 → 再問）共用的 dict。第一輪決定這題的 key 順序（輪流時轉一格），
+    之後幾輪從上一輪成功的那把開始——同一題盡量用同一家，不要查到一半換家（各家的工具呼叫格式不完全一樣）。
+    """
+    if plan is not None and plan.get('providers'):
+        providers = plan['providers']
+    else:
+        providers = plan_providers()
+        if plan is not None:
+            plan['providers'] = providers
     if not providers:
         raise AllBusy('還沒有設定任何 AI 供應商的 API key')
     errors = []
+    budget = {'left': RETRY_BUDGET}
     for p in providers:
         kid = _kid(p)
         name = p.get('key_label') or p['label']
@@ -253,7 +339,7 @@ def chat(messages: list, tools: list) -> tuple:
             payload['tools'] = tools
             payload['tool_choice'] = 'auto'
         try:
-            body = _post(p, payload)
+            body = _post_retrying(p, payload, budget)
             choice = (body.get('choices') or [{}])[0]
             message = choice.get('message')
             if not isinstance(message, dict):
@@ -263,5 +349,7 @@ def chat(messages: list, tools: list) -> tuple:
             errors.append(f'{name}：{exc}')
             continue
         _count_ok(kid)
+        if plan is not None:
+            plan['providers'] = [p] + [x for x in providers if x is not p]
         return message, p['key'], name
     raise AllBusy('；'.join(errors) or 'AI 暫時無法使用')
