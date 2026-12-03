@@ -1,6 +1,6 @@
 <!--
   後台「系統設定」：AI 問答（Discord /ask，只有 admin 看得到）。見 src/ai/、GET／PUT /data/ai/config。
-  - 啟用開關（關掉時 Discord /ask 不能用；下面的「測試」照樣可以用）＋「Discord 設定說明」（展開看怎麼接到 Discord）
+  - 啟用開關（關掉時 Discord /ask 不能用；下面的「測試」照樣可以用）＋「使用說明」（/ask 的用法；機器人與 Webhook 的設定說明在「系統設定 › Discord」的 DiscordHelp.vue）
   - 供應商：照順序輪換（上下按鈕調整），各自的啟用、模型、目前狀態（冷卻中、今天次數）
   - 每家可以有好幾把 API key（例如朋友各自提供的免費 key）：提供者、key（只顯示末 4 碼；留空＝不改）、每日上限（空＝不限）、
     啟用、順序、刪除（儲存後才刪）；每把各自的冷卻、今天／近 7 天次數、最後錯誤、剩餘額度
@@ -27,31 +27,17 @@
           </div>
           <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" :aria-expanded="helpOpen ? 'true' : 'false'"
             @click="helpOpen = !helpOpen">
-            <i class="bi me-1" :class="helpOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>Discord 設定說明</button>
+            <i class="bi me-1" :class="helpOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>使用說明</button>
         </div>
-        <!-- 怎麼接到 Discord（使用者要求放在後台） -->
+        <!-- AI 問答（/ask）自己的用法；機器人與 Webhook 的設定說明在「系統設定 › Discord」（DiscordHelp.vue） -->
         <div v-if="helpOpen" class="ai-help mb-3">
           <div class="ai-help__step">
-            <div class="fw-semibold">一、建立 Discord 機器人（已經在用 /stock 等指令就跳過）</div>
-            <ol class="mb-0">
-              <li><a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → New Application</li>
-              <li>Bot 頁 → Reset Token，複製 token</li>
-              <li>Installation 頁 → Guild Install；Scopes 勾 <code>applications.commands</code>、<code>bot</code>；Permissions 勾 <code>Send Messages</code>、<code>Embed Links</code>、<code>Read Message History</code>（最後一個是直接打字追問時回覆用）</li>
-              <li>用產生的連結把機器人邀進伺服器</li>
-              <li>Discord 開發者模式 → 右鍵伺服器 → 複製伺服器 ID</li>
-              <li>token 和伺服器 ID 填到「系統設定 › Discord」分頁（或專案的 <code>.env</code>：<code>DISCORD_TOKEN</code>、<code>DISCORD_GUILD_ID</code>）；伺服器 ID 留空的話指令最久約一小時才出現</li>
-            </ol>
-            <div class="small text-muted">要直接打字追問（回覆機器人的回答或 @機器人）才需要開 Message Content Intent（Bot 頁），並在「系統設定 › Discord」分頁打開對應選項；不開就再用 /ask 追問。</div>
+            <div class="fw-semibold">一、先設定好機器人</div>
+            <div>機器人的建立、token、伺服器 ID、權限與啟動，在
+              <router-link :to="{ query: { tab: 'discord' } }">「系統設定 › Discord」</router-link>（那裡有「Discord 設定說明」）。狀態是「已連線」再往下。</div>
           </div>
           <div class="ai-help__step">
-            <div class="fw-semibold">二、啟動機器人（只要第一次；之後改 token、伺服器 ID 不用重啟）</div>
-            <pre class="ai-help__code mb-1">docker compose --profile background up -d bot
-docker compose --profile background restart bot   # 部署新程式後
-docker compose logs -f bot                         # 看到「已同步 N 個指令到 guild」就成功</pre>
-            <div class="small text-muted">連線狀態看「系統設定 › Discord」。</div>
-          </div>
-          <div class="ai-help__step">
-            <div class="fw-semibold">三、在這裡開啟</div>
+            <div class="fw-semibold">二、在這裡開啟</div>
             <ol class="mb-0">
               <li>下面至少一家供應商「新增 key」並貼上 API key</li>
               <li>打開上面的「開放 Discord /ask」，按「儲存」</li>
@@ -59,16 +45,17 @@ docker compose logs -f bot                         # 看到「已同步 N 個指
             </ol>
           </div>
           <div class="ai-help__step">
-            <div class="fw-semibold">四、在 Discord 使用</div>
+            <div class="fw-semibold">三、在 Discord 使用</div>
             <div>在伺服器頻道打 <code>/ask</code> 加上問題，例如「C2 遊戲幣多少？」「誰有大力神 C2？」。同一個人在同一個頻道再 <code>/ask</code>
               （例如「那租的呢？」）會接上自己的上一題（最近 6 題，閒置超過下面「對話記憶」的時間就重新開始）；想換話題就選 <code>重新開始</code>。
+              「系統設定 › Discord」打開「直接打字追問」時，回覆機器人的回答或 @機器人 也算追問。
               一般問題也可以問，AI 用自己知識回答的會標「一般知識，可能已過時」。
               只能在伺服器裡用、不能私訊；每人次數照下面的「每人每分鐘／每人每天」（可以分別關掉）。</div>
           </div>
           <div class="ai-help__step">
             <div class="fw-semibold">疑難排解</div>
             <ul class="mb-0">
-              <li>沒看到 /ask：機器人要重啟過、紀錄有同步指令；沒填伺服器 ID 要等最久約一小時；同步了還看不到就在 Discord 按 Ctrl+R（Mac 是 Cmd+R）重新載入</li>
+              <li>沒看到 /ask：看「系統設定 › Discord」的機器人狀態與「Discord 設定說明」的疑難排解</li>
               <li>回「AI 問答目前沒有開放」：「開放 Discord /ask」沒打開或沒儲存</li>
               <li>回「暫時忙碌」：沒有啟用中的 key，或全部在冷卻／到上限；看各把 key 的「最後錯誤」</li>
             </ul>

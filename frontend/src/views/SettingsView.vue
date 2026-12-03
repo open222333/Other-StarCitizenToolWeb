@@ -1,7 +1,7 @@
 <!--
   後台「系統設定」：分成幾個分頁（記在網址 ?tab=），全站設定跟「只存在這台瀏覽器」的外觀分開。
     玩家頁（components/PlayerTabOrderCard.vue）、物品分組（ItemTypeGroupsCard.vue）、船廠代表色（ManufacturerColorsCard.vue）、
-    Discord（DiscordBotCard.vue 機器人、DiscordNewsWebhookCard.vue 新聞通知，admin）、AI 問答（AiSettingsCard.vue，admin）、備份（BackupCard.vue，admin）、外觀（這個檔案，存在瀏覽器，見 stores/theme.js）。
+    Discord（DiscordHelp.vue 設定說明、DiscordBotCard.vue 機器人、DiscordNewsWebhookCard.vue Webhook，admin）、AI 問答（AiSettingsCard.vue，admin）、備份（BackupCard.vue，admin）、外觀（這個檔案，存在瀏覽器，見 stores/theme.js）。
   各卡片用 components/SettingsSaveBar.vue 的儲存列；有未儲存的變更時分頁標籤上有圓點，離開頁面前會先問。
   卡片用 v-show 切換（不是 v-if），切分頁時沒存的修改還在。
 -->
@@ -36,6 +36,7 @@
       <ManufacturerColorsCard @dirty="v => dirty.mfr = v" />
     </div>
     <div v-if="auth.isAdmin" v-show="tab === 'discord'" id="settings-panel-discord" role="tabpanel" aria-labelledby="settings-tab-discord">
+      <DiscordHelp />
       <DiscordBotCard @dirty="v => dirty.discord = v" />
       <DiscordNewsWebhookCard @dirty="v => dirty.discordNews = v" />
     </div>
@@ -185,7 +186,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import { useThemeStore } from '@/stores/theme'
@@ -195,6 +196,7 @@ import ManufacturerColorsCard from '@/components/ManufacturerColorsCard.vue'
 import BackupCard from '@/components/BackupCard.vue'
 import AiSettingsCard from '@/components/AiSettingsCard.vue'
 import DiscordBotCard from '@/components/DiscordBotCard.vue'
+import DiscordHelp from '@/components/DiscordHelp.vue'
 import DiscordNewsWebhookCard from '@/components/DiscordNewsWebhookCard.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -221,6 +223,10 @@ function setTab(key) {
   tab.value = key
   router.replace({ query: { ...route.query, tab: key } })
 }
+// 卡片裡的連結（例如 AI 問答說明連到 ?tab=discord）改網址時跟著切分頁
+watch(() => route.query.tab, t => {
+  if (t && t !== tab.value && tabs.value.some(x => x.key === t)) tab.value = String(t)
+})
 
 // ── 未儲存的變更：分頁標籤上的圓點，離開頁面前先問 ──
 const dirty = reactive({ player: false, items: false, mfr: false, discord: false, discordNews: false, ai: false })
