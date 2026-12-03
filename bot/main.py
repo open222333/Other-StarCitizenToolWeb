@@ -14,7 +14,7 @@
 
 庫存邏輯共用 src/models/inventory.py，與 Web API 同一份資料（WMS_SCOPE_ID 決定範圍）。
 
-token 與伺服器 ID：後台「系統設定 › Discord 機器人」填的優先，沒填用 .env 的 DISCORD_TOKEN／DISCORD_GUILD_ID
+token 與伺服器 ID：後台「系統設定 › Discord」填的優先，沒填用 .env 的 DISCORD_TOKEN／DISCORD_GUILD_ID
 （src/models/app_setting.py 的 DiscordBotSetting）。沒有 token 時不結束，每 30 秒再讀一次設定；
 連線中也每 30 秒檢查一次，設定變了就斷線、用新設定重新連（不用重啟容器）。
 連線狀態寫進 bot_status 給後台看（waiting／connecting／online／login_failed／error）。
@@ -170,7 +170,7 @@ async def main() -> int:
         token, guild_id, message_content = config
         if not token:
             if not warned:
-                log.warning('沒有設定 Discord token：到後台「系統設定 › Discord 機器人」填，'
+                log.warning('沒有設定 Discord token：到後台「系統設定 › Discord」填，'
                             '或填 .env 的 DISCORD_TOKEN（https://discord.com/developers/applications → Bot → Reset Token）')
                 warned = True
             await _report('waiting', error=None)

@@ -391,7 +391,20 @@ def create(data: dict, by: str) -> str:
     now = datetime.utcnow()
     doc.update({'published_at': doc['published_at'] or now, 'created_at': now, 'updated_at': now,
                 'created_by': by, 'updated_by': by, 'deleted_at': None})
-    return str(_col().insert_one(doc).inserted_id)
+    new_id = str(_col().insert_one(doc).inserted_id)
+    _notify([new_id])
+    return new_id
+
+
+def _notify(ids) -> None:
+    """新增的新聞發到 Discord（後台「系統設定 › Discord › 新聞通知」，見 src/models/discord_news.py）。"""
+    if not ids:
+        return
+    try:
+        from src.models import discord_news
+        discord_news.notify_async(ids)
+    except Exception:
+        pass
 
 
 def update(news_id, data: dict, by: str) -> bool:
@@ -445,4 +458,5 @@ def ingest(items, by: str) -> dict:
             doc.update({'published_at': doc['published_at'] or now, 'created_at': now, 'updated_at': now,
                         'created_by': by, 'updated_by': by, 'deleted_at': None})
             out['created'].append(str(_col().insert_one(doc).inserted_id))
+    _notify(out['created'])
     return out

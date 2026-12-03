@@ -9,6 +9,7 @@ from flask_jwt_extended import get_jwt_identity
 from src import backup
 from src.ai import ask as ai_ask, config as ai_config, models as ai_models, router as ai_router
 from src.models import data_browser
+from src.models import discord_news
 from src.models.app_setting import DiscordBotSetting
 from src.models.log import Log
 from src.permissions import READ_ROLES, admin_api
@@ -256,6 +257,76 @@ def discord_config_put():
     # 不記 token 內容
     Log.create(get_jwt_identity(), 'discord_config_update')
     return jsonify({'success': True, 'data': data})
+
+
+@app_data.route('/discord/news-webhook', methods=['GET'])
+@admin_api('admin')
+def discord_news_get():
+    """新聞發到 Discord 的設定（Webhook 網址只給遮蔽過的）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {configured, masked_url, enabled, tags, site_url, last_sent_at, last_error, updated_at, updated_by}"
+    """
+    return jsonify({'success': True, 'data': discord_news.status()})
+
+
+@app_data.route('/discord/news-webhook', methods=['PUT'])
+@admin_api('admin')
+def discord_news_put():
+    """更新新聞發到 Discord 的設定（url 沒帶＝不動、空字串＝清掉）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        schema:
+          type: object
+          properties:
+            url: {type: string, description: "Discord Webhook 網址"}
+            enabled: {type: boolean}
+            tags: {type: array, items: {type: string}, description: "只發有這些標籤的新聞，空＝全部"}
+            site_url: {type: string, description: "網站網址，卡片標題連到網站上的那則新聞"}
+    responses:
+      200:
+        description: 更新後的設定
+      400:
+        description: 格式錯誤
+    """
+    try:
+        data = discord_news.update(request.get_json(silent=True) or {}, updated_by=get_jwt_identity())
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    # 不記網址內容
+    Log.create(get_jwt_identity(), 'discord_news_update')
+    return jsonify({'success': True, 'data': data})
+
+
+@app_data.route('/discord/news-webhook/test', methods=['POST'])
+@admin_api('admin')
+@limiter.limit('6 per minute')
+def discord_news_test():
+    """發一則測試訊息到 Webhook（用最新一則新聞的卡片）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 已送出
+      400:
+        description: 沒設網址或 Discord 拒絕（訊息說明原因）
+    """
+    try:
+        discord_news.send_test()
+    except (ValueError, RuntimeError) as exc:
+        return jsonify({'success': False, 'message': str(exc), 'data': discord_news.status()}), 400
+    return jsonify({'success': True, 'data': discord_news.status()})
 
 
 # ═══════════════════════════════════════════

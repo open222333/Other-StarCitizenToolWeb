@@ -7,7 +7,7 @@
 UEX Corp API token：後台「資料同步排程」頁可以直接填，不用再改 `.env`
 重啟容器。後台填的優先；沒填就退回環境變數 `UEX_API_TOKEN`（舊的設定方式照樣能用）。
 
-Discord 機器人的 token 與伺服器 ID（DiscordBotSetting）：後台「系統設定 › Discord 機器人」填，
+Discord 機器人的 token 與伺服器 ID（DiscordBotSetting）：後台「系統設定 › Discord」填，
 一樣是後台填的優先、沒填退回環境變數 DISCORD_TOKEN／DISCORD_GUILD_ID。機器人每 30 秒讀一次，
 變了就自己重新連線（bot/main.py），不用重啟容器；連線狀態寫在 `bot_status` collection 給後台看。
 

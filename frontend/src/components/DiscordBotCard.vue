@@ -1,5 +1,5 @@
 <!--
-  後台「系統設定 › Discord 機器人」（只有 admin）：token 與伺服器 ID，不用改 .env、不用重啟容器。
+  後台「系統設定 › Discord › 機器人」（只有 admin）：token 與伺服器 ID，不用改 .env、不用重啟容器。
   GET／PUT /data/discord/config（src/models/app_setting.py 的 DiscordBotSetting）。
   - token：只顯示末 4 碼與來源（後台／.env）；留空＝不改，「清除」＝改回用 .env
   - 伺服器 ID：空白＝用 .env 的（.env 也沒有就是全域指令，最久約一小時才出現）
