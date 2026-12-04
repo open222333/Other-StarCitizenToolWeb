@@ -178,6 +178,24 @@ def test_models_gemini_prefix_and_sync_skips_missing_keys(app, monkeypatch):
     assert [r['model'] for r in ai_models.list_models('gemini')] == ['gemini-3.5-flash-lite']
 
 
+def test_openrouter_only_free_models_with_tools(app, monkeypatch):
+    config.update({'providers': {'openrouter': {'api_key': 'sk-or-1234'}, 'cerebras': {'api_key': 'csk-1234'}}})
+    rows = {'openrouter': [
+        {'id': 'openai/gpt-oss-120b:free', 'context_length': 131072, 'supported_parameters': ['tools', 'temperature']},
+        {'id': 'some/free-no-tools:free', 'supported_parameters': ['temperature']},
+        {'id': 'zero/price', 'pricing': {'prompt': '0', 'completion': '0'}},
+        {'id': 'openai/gpt-5', 'pricing': {'prompt': '0.00001', 'completion': '0.00003'}, 'supported_parameters': ['tools']},
+    ], 'cerebras': [{'id': 'gpt-oss-120b'}]}
+    monkeypatch.setattr(ai_models, '_fetch', lambda base, key: rows['openrouter' if 'openrouter' in base else 'cerebras'])
+    ai_models.sync()
+    assert [r['model'] for r in ai_models.list_models('openrouter')] == ['openai/gpt-oss-120b:free', 'zero/price']
+    assert ai_models.list_models('openrouter')[0]['context_window'] == 131072
+    assert [r['model'] for r in ai_models.list_models('cerebras')] == ['gpt-oss-120b']
+    order = [p['key'] for p in config.status()['providers']]
+    assert order == ['gemini', 'groq', 'cerebras', 'openrouter', 'openai']
+    assert {p['key'] for p in config.active_providers()} >= {'cerebras', 'openrouter'}
+
+
 def test_models_sync_all_fail(app, monkeypatch):
     _setup(keys=('groq',))
 

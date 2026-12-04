@@ -42,8 +42,22 @@ PROVIDERS = {
         # GPT-5 系列只接受預設的 temperature，帶了會 400
         'no_temperature': True,
     },
+    'cerebras': {
+        'label': 'Cerebras',
+        'base_url': 'https://api.cerebras.ai/v1',
+        'default_model': 'gpt-oss-120b',
+        'key_url': 'https://cloud.cerebras.ai/',
+    },
+    'openrouter': {
+        'label': 'OpenRouter（免費模型）',
+        'base_url': 'https://openrouter.ai/api/v1',
+        'default_model': 'openai/gpt-oss-120b:free',
+        'key_url': 'https://openrouter.ai/settings/keys',
+        # 模型清單幾百個、大多付費：只收免費（:free 或價格 0）而且支援工具呼叫的
+        'free_only': True,
+    },
 }
-DEFAULT_ORDER = ['gemini', 'groq', 'openai']
+DEFAULT_ORDER = ['gemini', 'groq', 'cerebras', 'openrouter', 'openai']
 
 RULES_MAX = 4000
 #: 預設回答規範（後台「AI 問答 › 回答規範」可以改；清空或「恢復預設」就用這份）

@@ -62,7 +62,7 @@ def _norm(row: dict) -> dict:
         mid = mid[len('models/'):]
     created = row.get('created')
     released = datetime.utcfromtimestamp(created) if isinstance(created, (int, float)) and created > 0 else None
-    ctx = row.get('context_window')
+    ctx = row.get('context_window') or row.get('context_length')     # OpenRouter 用 context_length
     return {
         'model': mid,
         'owned_by': row.get('owned_by') or '',
@@ -70,6 +70,15 @@ def _norm(row: dict) -> dict:
         'released_at': released,
         'active': row.get('active') is not False,    # Groq 會給 active
     }
+
+
+def _free_with_tools(row: dict) -> bool:
+    """OpenRouter：免費（id 結尾 :free，或輸入、輸出價格都是 0）而且支援工具呼叫（有給 supported_parameters 時）。"""
+    mid = str(row.get('id') or '')
+    pricing = row.get('pricing') or {}
+    free = mid.endswith(':free') or (str(pricing.get('prompt')) in ('0', '0.0') and str(pricing.get('completion')) in ('0', '0.0'))
+    params = row.get('supported_parameters')
+    return free and (not isinstance(params, list) or 'tools' in params)
 
 
 def save(provider: str, rows: list, now: datetime = None) -> dict:
@@ -124,7 +133,10 @@ def sync() -> dict:
         last = None
         for api_key in keys:
             try:
-                out[key] = save(key, _fetch(meta['base_url'], api_key))
+                rows = _fetch(meta['base_url'], api_key)
+                if meta.get('free_only'):
+                    rows = [r for r in rows if isinstance(r, dict) and _free_with_tools(r)]
+                out[key] = save(key, rows)
                 break
             except ModelSyncError as exc:
                 last = exc

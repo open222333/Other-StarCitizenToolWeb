@@ -414,7 +414,7 @@ def ai_config_put():
             order: {type: array, items: {type: string}}
             user_per_minute: {type: integer}
             user_per_day: {type: integer}
-            providers: {type: object, description: "{gemini: {enabled, model, api_key}, groq: {...}, openai: {...}}"}
+            providers: {type: object, description: "{gemini: {enabled, model, api_key}, groq: {...}, cerebras: {...}, openrouter: {...}, openai: {...}}"}
             rules: {type: string, description: 回答規範（空字串＝恢復預設）}
             search: {type: object, description: "{provider: ''／tavily／brave, api_key}"}
     responses:
@@ -441,7 +441,7 @@ def ai_models_list():
     security:
       - Bearer: []
     parameters:
-      - {in: query, name: provider, type: string, description: "gemini／groq／openai，不帶＝全部"}
+      - {in: query, name: provider, type: string, description: "gemini／groq／cerebras／openrouter／openai，不帶＝全部"}
       - {in: query, name: all, type: string, description: "1＝連非對話模型（嵌入、語音…）也列"}
     responses:
       200:
