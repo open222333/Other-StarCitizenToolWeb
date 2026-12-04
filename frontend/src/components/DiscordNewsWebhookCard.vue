@@ -5,6 +5,8 @@
   - 只發這些標籤：空＝全部（選項是新聞用過的標籤）
   - 網站網址：卡片標題連到網站上的那則新聞（沒填＝儲存時用目前網站的網址）
   - 發送測試訊息、最後一次發送結果
+  - 未送出的新聞：列出最近沒送到 Discord 的新聞（GET …/pending），勾選後補發（POST …/resend）；
+    預設勾「最後一次成功發新聞之後才新增的」
 -->
 <template>
   <div class="card border-0 shadow-sm mb-3">
@@ -53,6 +55,40 @@
           <span class="small text-muted">最後發送：{{ fmtTime(cfg.last_sent_at) }}</span>
           <span v-if="cfg.last_error" class="small text-danger w-100">最後錯誤：{{ cfg.last_error }}</span>
         </div>
+        <div class="mt-3">
+          <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!cfg.configured" @click="togglePending">
+            <i class="bi me-1" :class="pendingOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>未送出的新聞</button>
+          <template v-if="pendingOpen">
+            <div v-if="pendingLoading" class="text-muted small mt-2">載入中…</div>
+            <div v-else-if="!pending.length" class="text-muted small mt-2">沒有未送出的新聞</div>
+            <template v-else>
+              <div class="table-responsive mt-2 dnw-pending">
+                <table class="table table-sm align-middle mb-0">
+                  <thead><tr>
+                    <th class="dnw-pending__check">
+                      <input class="form-check-input" type="checkbox" :checked="allPicked" aria-label="全選"
+                        @change="pickAll($event.target.checked)">
+                    </th>
+                    <th>標題</th><th class="text-nowrap">新增時間</th>
+                  </tr></thead>
+                  <tbody>
+                    <tr v-for="r in pending" :key="r.id">
+                      <td class="dnw-pending__check">
+                        <input :id="`dnw-p-${r.id}`" v-model="picked" class="form-check-input" type="checkbox" :value="r.id">
+                      </td>
+                      <td><label :for="`dnw-p-${r.id}`" class="mb-0">{{ r.title }}</label>
+                        <span v-if="!r.matches_tags" class="badge text-bg-secondary ms-1">標籤不符</span></td>
+                      <td class="small text-nowrap">{{ fmtTime(r.created_at) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary mt-2" :disabled="resending || !picked.length" @click="resend">
+                <span v-if="resending" class="spinner-border spinner-border-sm me-1"></span>
+                <i v-else class="bi bi-send-fill me-1"></i>補發 {{ picked.length }} 則</button>
+            </template>
+          </template>
+        </div>
       </template>
     </div>
   </div>
@@ -74,6 +110,12 @@ const saving = ref(false)
 const testing = ref(false)
 const message = ref('')
 const tagOptions = ref([])
+const pendingOpen = ref(false)
+const pendingLoading = ref(false)
+const pending = ref([])
+const picked = ref([])
+const resending = ref(false)
+const allPicked = computed(() => pending.value.length > 0 && picked.value.length === pending.value.length)
 
 function applyCfg(data) {
   cfg.value = data
@@ -133,6 +175,37 @@ async function test() {
   toast('已發送測試訊息，到 Discord 頻道看看。')
 }
 
+async function loadPending() {
+  pendingLoading.value = true
+  const data = await json(await apiFetch('/data/discord/news-webhook/pending?limit=30'))
+  pendingLoading.value = false
+  pending.value = data?.success ? data.data : []
+  picked.value = pending.value.filter(r => r.suggested).map(r => r.id)
+}
+function togglePending() {
+  pendingOpen.value = !pendingOpen.value
+  if (pendingOpen.value) loadPending()
+}
+function pickAll(on) {
+  picked.value = on ? pending.value.map(r => r.id) : []
+}
+
+async function resend() {
+  if (!picked.value.length || resending.value) return
+  resending.value = true
+  const data = await json(await apiFetch('/data/discord/news-webhook/resend', { method: 'POST',
+    body: JSON.stringify({ ids: picked.value }) }))
+  resending.value = false
+  if (!data?.success) {
+    toast(data?.message || '補發失敗。', 'danger')
+    return
+  }
+  cfg.value = { ...cfg.value, ...data.data.status }
+  const failed = data.data.failed.length
+  toast(failed ? `已補發 ${data.data.sent} 則，${failed} 則沒送出。` : `已補發 ${data.data.sent} 則。`, failed ? 'warning' : 'success')
+  loadPending()
+}
+
 function fmtTime(v) {
   if (!v) return '—'
   const iso = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(v)
@@ -142,3 +215,9 @@ function fmtTime(v) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.dnw-pending { max-height: 20rem; overflow-y: auto; }
+.dnw-pending__check { width: 2.75rem; }
+.dnw-pending__check .form-check-input { width: 1.25rem; height: 1.25rem; }
+</style>

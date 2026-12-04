@@ -6,7 +6,10 @@
   last_sent_at／last_error（最後一次發送結果，給後台看）
 
 新聞「新增」時發（news.create、news.ingest 的 created）；更新、未變的不發。每則新聞一張卡片（embed），
-一則訊息最多 10 張；Discord 回 429 照 retry_after 等一次再送。發送在背景執行緒跑，不拖慢新聞寫入；
+一則訊息最多 10 張、而且卡片文字加總不超過 EMBED_BYTES_MAX 位元組（Discord 的 6000 上限實際用 UTF-8 位元組算，
+中文一個字 3 bytes，10 張中文卡片會被 413 退回）；Discord 回 429 照 retry_after 等一次再送。
+某一則訊息失敗就把那批拆成一張一張重送，只有真的送不出去的才算失敗。
+送出的新聞在 news 文件記 discord_sent_at；後台可以列出最近沒送出的新聞、勾選補發（pending／resend）。發送在背景執行緒跑，不拖慢新聞寫入；
 排程發布（published_at 在未來）的新聞不發——那種要等發布時間到，目前不處理。
 """
 
@@ -28,6 +31,9 @@ URL_RE = re.compile(r'^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/web
 SITE_RE = re.compile(r'^https?://[^\s/]+(?::\d+)?/?$')
 TAGS_MAX = 20
 EMBEDS_PER_MESSAGE = 10
+#: 一則訊息所有卡片文字（標題、描述、頁尾、欄位）的 UTF-8 位元組上限（Discord 上限 6000，留緩衝）
+EMBED_BYTES_MAX = 5000
+PENDING_MAX = 30
 TIMEOUT = 15
 #: embed 欄位上限（Discord：標題 256、描述 4096；描述只放摘要）
 TITLE_MAX = 250
@@ -58,6 +64,7 @@ def load() -> dict:
         'tags': [t for t in (doc.get('tags') or []) if isinstance(t, str)],
         'site_url': (doc.get('site_url') or '').strip().rstrip('/'),
         'last_sent_at': doc.get('last_sent_at'), 'last_error': doc.get('last_error'),
+        'last_news_sent_at': doc.get('last_news_sent_at'),
         'updated_at': doc.get('updated_at'), 'updated_by': doc.get('updated_by'),
     }
 
@@ -102,10 +109,12 @@ def update(data: dict, updated_by: str = '') -> dict:
     return status()
 
 
-def _record(error: Optional[str]) -> None:
+def _record(error: Optional[str], news_sent: bool = False) -> None:
     sets = {'last_error': error}
-    if not error:
+    if not error or news_sent:
         sets['last_sent_at'] = datetime.utcnow()
+    if news_sent:
+        sets['last_news_sent_at'] = datetime.utcnow()
     _col().update_one({'_id': SETTING_ID}, {'$set': sets}, upsert=True)
 
 
@@ -190,15 +199,85 @@ def _post(url: str, payload: dict) -> None:
     raise RuntimeError('Discord 限流，重試後仍失敗')
 
 
-def send_embeds(url: str, embeds: list) -> int:
-    """每 10 張卡片一則訊息，回傳送出幾則訊息。"""
-    sent = 0
-    for i in range(0, len(embeds), EMBEDS_PER_MESSAGE):
-        _post(url, {'embeds': embeds[i:i + EMBEDS_PER_MESSAGE], 'allowed_mentions': {'parse': []}})
-        sent += 1
-        if i + EMBEDS_PER_MESSAGE < len(embeds):
+def embed_bytes(embed: dict) -> int:
+    """Discord 算進 6000 上限的文字（UTF-8 位元組）。"""
+    parts = [embed.get('title'), embed.get('description'), (embed.get('footer') or {}).get('text'),
+             (embed.get('author') or {}).get('name')]
+    for f in embed.get('fields') or []:
+        parts += [f.get('name'), f.get('value')]
+    return sum(len((p or '').encode('utf-8')) for p in parts)
+
+
+def batches(embeds: list) -> list:
+    """分批：每批最多 EMBEDS_PER_MESSAGE 張、文字加總不超過 EMBED_BYTES_MAX 位元組。回傳 [[index, ...], ...]。"""
+    out, cur, size = [], [], 0
+    for i, e in enumerate(embeds):
+        n = embed_bytes(e)
+        if cur and (len(cur) >= EMBEDS_PER_MESSAGE or size + n > EMBED_BYTES_MAX):
+            out.append(cur)
+            cur, size = [], 0
+        cur.append(i)
+        size += n
+    if cur:
+        out.append(cur)
+    return out
+
+
+def send_embeds(url: str, embeds: list) -> dict:
+    """分批送出（見 batches）。某批失敗就拆成一張一張重送。
+    回傳 {messages: 送出幾則訊息, sent: [送成功的 index], failed: [(index, 錯誤)]}。
+    Webhook 不存在（404）直接丟 RuntimeError，不用一張張試。"""
+    result = {'messages': 0, 'sent': [], 'failed': []}
+
+    def post(idx):
+        _post(url, {'embeds': [embeds[i] for i in idx], 'allowed_mentions': {'parse': []}})
+        result['messages'] += 1
+        result['sent'] += idx
+
+    groups = batches(embeds)
+    for n, idx in enumerate(groups):
+        if n:
             time.sleep(0.5)
-    return sent
+        try:
+            post(idx)
+            continue
+        except RuntimeError as exc:
+            if 'Webhook 不存在' in str(exc):
+                raise
+            if len(idx) == 1:
+                result['failed'].append((idx[0], str(exc)))
+                continue
+        for i in idx:
+            time.sleep(0.5)
+            try:
+                post([i])
+            except RuntimeError as exc:
+                if 'Webhook 不存在' in str(exc):
+                    raise
+                result['failed'].append((i, str(exc)))
+    return result
+
+
+def _send_docs(cfg: dict, docs: list) -> dict:
+    """送出這些新聞、在送成功的新聞記 discord_sent_at、更新最後結果。回傳 {sent, failed: [{id, title, error}]}。"""
+    try:
+        res = send_embeds(cfg['url'], [embed_of(d, cfg['site_url']) for d in docs])
+    except RuntimeError as exc:
+        log.warning('新聞發到 Discord 失敗：%s', exc)
+        _record(str(exc))
+        return {'sent': 0, 'failed': [{'id': str(d['_id']), 'title': d.get('title'), 'error': str(exc)} for d in docs]}
+    ok = [docs[i]['_id'] for i in res['sent']]
+    if ok:
+        get_db()['news'].update_many({'_id': {'$in': ok}}, {'$set': {'discord_sent_at': datetime.utcnow()}})
+    failed = [{'id': str(docs[i]['_id']), 'title': docs[i].get('title'), 'error': err} for i, err in res['failed']]
+    if failed:
+        titles = '、'.join(f'「{(f["title"] or "")[:30]}」' for f in failed[:5])
+        error = f'{len(failed)} 則沒送出（{titles}{"…" if len(failed) > 5 else ""}）：{failed[0]["error"]}'
+        log.warning('新聞發到 Discord 部分失敗：%s', error)
+        _record(error[:500], news_sent=bool(ok))
+    else:
+        _record(None, news_sent=True)
+    return {'sent': len(ok), 'failed': failed}
 
 
 def notify(news_ids) -> int:
@@ -213,14 +292,43 @@ def notify(news_ids) -> int:
         return 0
     order = {str(i): n for n, i in enumerate(news_ids)}
     docs.sort(key=lambda d: order.get(str(d['_id']), 0))
-    try:
-        send_embeds(cfg['url'], [embed_of(d, cfg['site_url']) for d in docs])
-    except RuntimeError as exc:
-        log.warning('新聞發到 Discord 失敗：%s', exc)
-        _record(str(exc))
-        return 0
-    _record(None)
-    return len(docs)
+    return _send_docs(cfg, docs)['sent']
+
+
+def pending(limit: int = 20) -> list:
+    """最近已發布、還沒記到 discord_sent_at 的新聞（新的在前），給後台勾選補發。
+    suggested＝建議補發：在最後一次成功發新聞之後才新增的（修好 413 之前送過的新聞沒有 discord_sent_at，所以不能只看那個欄位）。"""
+    cfg = load()
+    limit = max(1, min(int(limit or 20), PENDING_MAX))
+    cutoff = cfg['last_news_sent_at'] or cfg['last_sent_at']
+    rows = get_db()['news'].find({'deleted_at': None, 'discord_sent_at': None,
+                                  'published_at': {'$lte': datetime.utcnow()}},
+                                 {'title': 1, 'tags': 1, 'published_at': 1, 'created_at': 1}
+                                 ).sort('created_at', -1).limit(limit)
+    out = []
+    for d in rows:
+        created = d.get('created_at')
+        out.append({'id': str(d['_id']), 'title': d.get('title'), 'tags': d.get('tags') or [],
+                    'created_at': created, 'published_at': d.get('published_at'),
+                    'matches_tags': not cfg['tags'] or bool(set(cfg['tags']) & set(d.get('tags') or [])),
+                    'suggested': bool(cutoff and isinstance(created, datetime) and created > cutoff)})
+    return out
+
+
+def resend(news_ids) -> dict:
+    """後台勾選補發（不看「啟用」和標籤，管理員自己選的就發）。舊的先發。回傳 {sent, failed}。"""
+    cfg = load()
+    if not cfg['url']:
+        raise ValueError('還沒設定 Webhook 網址')
+    from bson import ObjectId
+    if not isinstance(news_ids, list) or not news_ids or len(news_ids) > PENDING_MAX:
+        raise ValueError(f'請選擇要補發的新聞（最多 {PENDING_MAX} 則）')
+    oids = [ObjectId(i) for i in news_ids if isinstance(i, str) and ObjectId.is_valid(i)]
+    docs = list(get_db()['news'].find({'_id': {'$in': oids}, 'deleted_at': None}))
+    if not docs:
+        raise ValueError('找不到這些新聞')
+    docs.sort(key=lambda d: d.get('published_at') or d.get('created_at') or datetime.min)
+    return _send_docs(cfg, docs)
 
 
 def notify_async(news_ids) -> None:

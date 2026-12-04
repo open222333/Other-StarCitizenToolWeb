@@ -79,3 +79,70 @@ def test_admin_api(client, auth_headers, sent):
     res = client.post('/data/discord/news-webhook/test', headers=auth_headers)
     assert res.status_code == 200 and sent[-1][1]['content'] == '🔔 新聞通知測試'
     assert client.get('/data/discord/news-webhook').status_code in (401, 422)
+
+
+def _zh_item(i):
+    return _item(i, title='中' * 200, body='文' * 400)
+
+
+def test_batches_respect_utf8_size(sent):
+    """10 則中文新聞一次塞一則訊息會超過 Discord 的 6000（UTF-8 位元組）→ 要拆成多則。"""
+    discord_news.update({'url': URL, 'enabled': True, 'site_url': 'https://sctw.example.com'})
+    out = news.ingest([_zh_item(i) for i in range(10)], by='api:test')
+    assert len(out['created']) == 10
+    assert len(sent) > 1 and sum(len(p['embeds']) for _, p in sent) == 10
+    for _, p in sent:
+        assert sum(discord_news.embed_bytes(e) for e in p['embeds']) <= discord_news.EMBED_BYTES_MAX
+        assert len(p['embeds']) <= discord_news.EMBEDS_PER_MESSAGE
+    from src.mongo import get_db
+    assert get_db()['news'].count_documents({'discord_sent_at': {'$ne': None}}) == 10
+    assert discord_news.pending() == []
+
+
+def test_failed_batch_split_and_resend(app, monkeypatch):
+    monkeypatch.setattr(discord_news, 'SYNC', True)
+    monkeypatch.setattr(discord_news.time, 'sleep', lambda s: None)
+    calls = []
+
+    def post(url, payload):
+        calls.append(len(payload['embeds']))
+        if len(payload['embeds']) > 1 or payload['embeds'][0]['title'] == '新聞 2':
+            raise RuntimeError('Discord 拒絕（413）：too big')
+    monkeypatch.setattr(discord_news, '_post', post)
+    discord_news.update({'url': URL, 'enabled': True})
+    news.ingest([_item(i) for i in range(4)], by='api:test')
+    assert calls == [4, 1, 1, 1, 1], '整批失敗就拆成一張一張重送'
+    st = discord_news.status()
+    assert '1 則沒送出' in st['last_error'] and '新聞 2' in st['last_error']
+    rows = discord_news.pending()
+    assert [r['title'] for r in rows] == ['新聞 2'] and rows[0]['suggested'] is False
+
+    monkeypatch.setattr(discord_news, '_post', lambda url, payload: calls.append(payload))
+    res = discord_news.resend([rows[0]['id']])
+    assert res == {'sent': 1, 'failed': []} and discord_news.pending() == []
+    assert discord_news.status()['last_error'] is None
+    with pytest.raises(ValueError):
+        discord_news.resend([])
+
+
+def test_pending_suggests_news_after_last_success(app, monkeypatch):
+    from src.mongo import get_db
+    discord_news.update({'url': URL, 'enabled': False})
+    t = datetime.utcnow() - timedelta(days=1)
+    get_db()['app_settings'].update_one({'_id': discord_news.SETTING_ID}, {'$set': {'last_sent_at': t}})
+    get_db()['news'].insert_many([
+        {'title': 'old', 'created_at': t - timedelta(hours=1), 'published_at': t - timedelta(hours=1), 'deleted_at': None},
+        {'title': 'new', 'created_at': t + timedelta(hours=1), 'published_at': t + timedelta(hours=1), 'deleted_at': None},
+    ])
+    rows = discord_news.pending()
+    assert [(r['title'], r['suggested']) for r in rows] == [('new', True), ('old', False)]
+
+
+def test_resend_api(client, auth_headers, sent):
+    client.put('/data/discord/news-webhook', headers=auth_headers, json={'url': URL, 'enabled': False})
+    nid = news.create(_item(9), by='admin')
+    res = client.get('/data/discord/news-webhook/pending', headers=auth_headers)
+    assert [r['id'] for r in res.get_json()['data']] == [nid]
+    res = client.post('/data/discord/news-webhook/resend', headers=auth_headers, json={'ids': [nid]})
+    assert res.status_code == 200 and res.get_json()['data']['sent'] == 1 and sent[-1][1]['embeds'][0]['title'] == '新聞 9'
+    assert client.post('/data/discord/news-webhook/resend', headers=auth_headers, json={'ids': []}).status_code == 400

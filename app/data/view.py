@@ -329,6 +329,54 @@ def discord_news_test():
     return jsonify({'success': True, 'data': discord_news.status()})
 
 
+@app_data.route('/discord/news-webhook/pending', methods=['GET'])
+@admin_api('admin')
+def discord_news_pending():
+    """最近沒送到 Discord 的新聞（給後台勾選補發）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: query, name: limit, type: integer, description: "最多幾則（1–30，預設 20）"}
+    responses:
+      200:
+        description: "data: [{id, title, tags, created_at, published_at, matches_tags, suggested}]"
+    """
+    try:
+        limit = int(request.args.get('limit') or 20)
+    except ValueError:
+        limit = 20
+    return jsonify({'success': True, 'data': discord_news.pending(limit)})
+
+
+@app_data.route('/discord/news-webhook/resend', methods=['POST'])
+@admin_api('admin')
+@limiter.limit('6 per minute')
+def discord_news_resend():
+    """補發勾選的新聞到 Discord（不看「啟用」與標籤）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        schema: {type: object, properties: {ids: {type: array, items: {type: string}}}}
+    responses:
+      200:
+        description: "data: {sent, failed: [{id, title, error}], status}"
+      400:
+        description: 沒選、沒設網址，或 Webhook 不存在
+    """
+    try:
+        result = discord_news.resend((request.get_json(silent=True) or {}).get('ids'))
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    Log.create(get_jwt_identity(), 'discord_news_resend', detail=f"sent={result['sent']} failed={len(result['failed'])}")
+    return jsonify({'success': True, 'data': {**result, 'status': discord_news.status()}})
+
+
 # ═══════════════════════════════════════════
 #  AI 問答設定（Discord /ask，見 src/ai/），只有 admin 可以用
 # ═══════════════════════════════════════════
