@@ -27,8 +27,13 @@ def system_prompt(cfg: dict = None) -> str:
     from src.ai import websearch
     cfg = cfg or config.load()
     today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
-    web = '網路搜尋（web_search）：已開啟。' if websearch.configured(cfg.get('search')) else \
-        '網路搜尋：沒有開，資料庫查不到就直接說查不到，不要假裝搜尋過。'
+    search = cfg.get('search') or {}
+    if not websearch.configured(search):
+        web = '網路搜尋：沒有開，資料庫查不到就直接說查不到，不要假裝搜尋過。'
+    elif websearch.exhausted(search):
+        web = '網路搜尋：本月次數已用完，資料庫查不到就直接說查不到，不要假裝搜尋過。'
+    else:
+        web = '網路搜尋（web_search）：已開啟。'
     return f"{cfg['rules']}\n\n今天日期：{today}（UTC）。{web}"
 
 

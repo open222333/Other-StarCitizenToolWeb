@@ -66,6 +66,9 @@ DEFAULT_RULES = '''你是星際公民（Star Citizen）公會工具網站的 AI 
 - 回答簡短、用條列；超過 10 筆只列前 10 筆並說還有多少。
 - 對話裡前面提過的東西（例如「那租的呢？」）照前文理解。'''
 SEARCH_PROVIDERS = ('tavily', 'brave')
+#: 網路搜尋每月上限（預設留一點緩衝，免得超過免費額度被收費）
+DEFAULT_SEARCH_MONTHLY_LIMIT = 950
+SEARCH_MONTHLY_LIMIT_MAX = 100000
 
 #: 以前的預設模型，已被供應商下架（2026：gemini-2.5-flash 不開放新使用者、Groq 8/16 關掉 llama-3.3-70b）。
 #: 資料庫裡存的是這些就當成沒設定，改用現在的預設值，管理員不用手動改。
@@ -150,7 +153,8 @@ def load() -> dict:
         'rules': (doc.get('rules') or '').strip() or DEFAULT_RULES,
         'rules_custom': bool((doc.get('rules') or '').strip()),
         'search': {'provider': (doc.get('search') or {}).get('provider') or '',
-                   'api_key': (doc.get('search') or {}).get('api_key') or ''},
+                   'api_key': (doc.get('search') or {}).get('api_key') or '',
+                   'monthly_limit': int((doc.get('search') or {}).get('monthly_limit') or DEFAULT_SEARCH_MONTHLY_LIMIT)},
         'updated_at': doc.get('updated_at'),
         'updated_by': doc.get('updated_by'),
     }
@@ -223,7 +227,8 @@ def status() -> dict:
         'default_rules': DEFAULT_RULES,
         'rules_max': RULES_MAX,
         'search': {'provider': cfg['search']['provider'], 'masked_key': _mask(cfg['search']['api_key']),
-                   'has_key': bool(cfg['search']['api_key']), 'month_usage': _search_usage()},
+                   'has_key': bool(cfg['search']['api_key']), 'month_usage': _search_usage(),
+                   'monthly_limit': cfg['search']['monthly_limit'], 'monthly_limit_max': SEARCH_MONTHLY_LIMIT_MAX},
         'updated_at': cfg['updated_at'],
         'updated_by': cfg['updated_by'],
         'models_synced_at': models.last_synced_at(),
@@ -295,7 +300,7 @@ def _merge_keys(key: str, old: list, items) -> list:
 
 
 def update(data: dict, updated_by: str = '') -> dict:
-    """部分更新：enabled、order、user_per_minute、user_per_day、user_per_minute_on、user_per_day_on（關掉＝不限）、conversation_minutes、concurrency、strategy（order／round_robin）、rules（回答規範，空字串＝恢復預設）、search.{provider, api_key}、providers.{key}.{enabled, backup_only, model, keys}。
+    """部分更新：enabled、order、user_per_minute、user_per_day、user_per_minute_on、user_per_day_on（關掉＝不限）、conversation_minutes、concurrency、strategy（order／round_robin）、rules（回答規範，空字串＝恢復預設）、search.{provider, api_key, monthly_limit}、providers.{key}.{enabled, backup_only, model, keys}。
 
     keys：整份清單，見 _merge_keys。舊格式 providers.{key}.api_key 也收：空字串＝全部清掉、
     有值＝改第一把（沒有就新增一把）。格式不對丟 ValueError（訊息直接給管理員看）。
@@ -364,6 +369,14 @@ def update(data: dict, updated_by: str = '') -> dict:
             if search['provider'] not in ('', None) + SEARCH_PROVIDERS:
                 raise ValueError('不支援這個搜尋服務')
             sets['search.provider'] = search['provider'] or ''
+        if 'monthly_limit' in search:
+            try:
+                value = int(search['monthly_limit'])
+            except (TypeError, ValueError):
+                raise ValueError('每月搜尋上限要是數字')
+            if not 1 <= value <= SEARCH_MONTHLY_LIMIT_MAX:
+                raise ValueError(f'每月搜尋上限要在 1–{SEARCH_MONTHLY_LIMIT_MAX} 之間')
+            sets['search.monthly_limit'] = value
         if 'api_key' in search:
             raw = search['api_key']
             if isinstance(raw, str) and not raw.strip():

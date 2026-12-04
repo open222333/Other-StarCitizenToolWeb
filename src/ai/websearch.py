@@ -4,6 +4,8 @@
   - tavily：https://tavily.com ，免費方案每月約 1,000 次、不用信用卡（include_domains 限定網站）
   - brave：https://brave.com/search/api/ ，每月約 $5 免費額度、要綁卡（用 site: 限定網站）
 沒設就不提供 web_search 工具（AI 只能用資料庫）。
+每月上限（search.monthly_limit，預設 950）：本月次數用到上限就不再打搜尋服務（快取的結果照給），
+AI 也拿不到 web_search 工具，避免超過免費額度被收費。
 
 只回標題、網址、摘要（不抓整頁），結果放 Redis 快取 1 小時、同樣的查詢不重打；每月用量記在 ai:search:<年月>。
 """
@@ -94,6 +96,21 @@ def configured(cfg: dict = None) -> bool:
     return cfg.get('provider') in PROVIDERS and bool(cfg.get('api_key'))
 
 
+def exhausted(cfg: dict = None) -> bool:
+    """本月次數已經用到上限。"""
+    from src.ai import config
+    cfg = cfg if cfg is not None else (config.load().get('search') or {})
+    limit = cfg.get('monthly_limit') or config.DEFAULT_SEARCH_MONTHLY_LIMIT
+    return month_usage() >= limit
+
+
+def usable(cfg: dict = None) -> bool:
+    """有設定、而且本月還沒用完。"""
+    from src.ai import config
+    cfg = cfg if cfg is not None else (config.load().get('search') or {})
+    return configured(cfg) and not exhausted(cfg)
+
+
 def _tavily(api_key: str, query: str, domains: list) -> list:
     res = httpx.post('https://api.tavily.com/search', timeout=TIMEOUT,
                      headers={'Authorization': f'Bearer {api_key}'},
@@ -144,6 +161,8 @@ def search(query: str, scope: str = 'all', cfg: dict = None) -> dict:
     cached = _cache_get(key)
     if cached is not None:
         return cached
+    if exhausted(cfg):
+        raise SearchError(f"本月網路搜尋已達上限（{cfg.get('monthly_limit')} 次），下個月 1 號（UTC）恢復")
     rows = _call(provider, api_key, f'Star Citizen {query}' if 'star citizen' not in query.lower() else query,
                  SCOPES[scope])
     _count()

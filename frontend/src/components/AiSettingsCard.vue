@@ -253,16 +253,26 @@
                 <option value="brave">Brave Search</option>
               </select>
             </div>
-            <div class="col-12 col-md-5">
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1" for="ai-search-limit">每月上限</label>
+              <input id="ai-search-limit" v-model.number="form.search.monthly_limit" type="number" min="1"
+                :max="cfg.search.monthly_limit_max" class="form-control form-control-sm" :disabled="!form.search.provider">
+            </div>
+            <div class="col-12 col-md-4">
               <label class="form-label small mb-1" for="ai-search-key">API key</label>
               <input id="ai-search-key" v-model="form.search.newKey" readonly @focus="unlockInput" type="text" autocomplete="off"
                 autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore
                 class="form-control form-control-sm secret-input" :disabled="!form.search.provider"
                 :placeholder="cfg.search.has_key ? `${cfg.search.masked_key}（留空＝不改）` : '貼上 API key'">
             </div>
-            <div class="col-12 col-md-4 small text-muted">
-              本月已搜尋 {{ cfg.search.month_usage }} 次
-              <a v-if="form.search.provider" :href="searchKeyUrl" target="_blank" rel="noopener" class="ms-1">取得 key</a>
+            <div class="col-6 col-md-3 small">
+              <div :class="searchFull ? 'text-danger' : 'text-muted'">本月 {{ cfg.search.month_usage }} / {{ cfg.search.monthly_limit }} 次</div>
+              <div class="progress ai-quota__bar" role="progressbar" :aria-valuenow="cfg.search.month_usage" aria-valuemin="0"
+                :aria-valuemax="cfg.search.monthly_limit" aria-label="本月網路搜尋用量">
+                <div class="progress-bar" :class="searchFull ? 'bg-danger' : searchPct >= 80 ? 'bg-warning' : 'bg-success'"
+                  :style="{ width: `${searchPct}%` }"></div>
+              </div>
+              <a v-if="form.search.provider" :href="searchKeyUrl" target="_blank" rel="noopener noreferrer" class="d-inline-block mt-1">取得 key</a>
             </div>
           </div>
           <div v-if="cfg.search.provider && cfg.search.has_key" class="d-flex flex-wrap gap-2 mt-2">
@@ -439,7 +449,7 @@ function applyCfg(data) {
     user_per_day_on: data.user_per_day_on !== false,
     rules: data.rules || '',
     rulesIsDefault: !data.rules_custom,
-    search: { provider: data.search?.provider || '', newKey: '' },
+    search: { provider: data.search?.provider || '', newKey: '', monthly_limit: data.search?.monthly_limit || 950 },
     providers: data.providers.map(p => ({ ...p, keys: (p.keys || []).map(k => ({ ...k, uid: k.id, newKey: '', remove: false,
       daily_limit: k.daily_limit ?? '' })) })),
   }
@@ -449,7 +459,7 @@ function applyCfg(data) {
 const savedForm = ref('')
 const formKey = f => JSON.stringify(f && {
   enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on, conv: f.conversation_minutes, conc: f.concurrency,
-  strategy: f.strategy, rules: f.rules.trim(), sp: f.search.provider, sk: f.search.newKey.trim(),
+  strategy: f.strategy, rules: f.rules.trim(), sp: f.search.provider, sk: f.search.newKey.trim(), sl: f.search.monthly_limit,
   p: f.providers.map(p => [p.key, p.enabled, !!p.backup_only, (p.model || '').trim(),
     p.keys.map(k => [k.id, k.owner.trim(), k.newKey.trim(), String(k.daily_limit ?? ''), k.enabled, k.remove])]),
 })
@@ -570,7 +580,7 @@ async function save() {
       user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on,
       conversation_minutes: f.conversation_minutes, concurrency: f.concurrency, strategy: f.strategy, providers,
       rules: f.rules.trim() === cfg.value.default_rules.trim() ? '' : f.rules,
-      search: { provider: f.search.provider, ...(f.search.newKey.trim() ? { api_key: f.search.newKey.trim() } : {}) } }),
+      search: { provider: f.search.provider, monthly_limit: f.search.monthly_limit, ...(f.search.newKey.trim() ? { api_key: f.search.newKey.trim() } : {}) } }),
   })
   const data = res ? await res.json().catch(() => null) : null
   saving.value = false
@@ -597,6 +607,11 @@ const searchQuery = ref('')
 const searchScope = ref('official')
 const searching = ref(false)
 const searchResult = ref(null)
+const searchPct = computed(() => {
+  const s = cfg.value?.search
+  return s?.monthly_limit ? Math.min(100, Math.round((s.month_usage / s.monthly_limit) * 100)) : 0
+})
+const searchFull = computed(() => !!cfg.value?.search && cfg.value.search.month_usage >= cfg.value.search.monthly_limit)
 const searchKeyUrl = computed(() => form.value?.search.provider === 'brave'
   ? 'https://brave.com/search/api/' : 'https://app.tavily.com/')
 

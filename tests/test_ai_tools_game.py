@@ -166,6 +166,28 @@ def test_web_search_tool_only_when_configured(app, monkeypatch):
     assert websearch.month_usage() >= 1
 
 
+def test_web_search_monthly_limit(app, monkeypatch):
+    from src.ai import websearch
+    websearch._memory.clear()
+    with pytest.raises(ValueError):
+        config.update({'search': {'monthly_limit': 0}})
+    config.update({'search': {'provider': 'tavily', 'api_key': 'tvly-abcd1234', 'monthly_limit': 2}})
+    assert config.status()['search']['monthly_limit'] == 2
+    calls = []
+    monkeypatch.setattr(websearch, '_call', lambda *a: calls.append(a) or [{'title': 't', 'url': 'https://x.com', 'snippet': 's'}])
+    websearch.search('a')
+    websearch.search('b')
+    assert len(calls) == 2 and websearch.exhausted()
+    assert websearch.search('a')['found'], '快取的結果照給'
+    with pytest.raises(websearch.SearchError, match='上限'):
+        websearch.search('c')
+    assert len(calls) == 2
+    assert 'web_search' not in {t['function']['name'] for t in tools.available()}
+    assert '本月次數已用完' in ask.system_prompt()
+    config.update({'search': {'monthly_limit': 5}})
+    assert 'web_search' in {t['function']['name'] for t in tools.available()}
+
+
 def test_search_test_endpoint(client, auth_headers, monkeypatch):
     from src.ai import websearch
     websearch._memory.clear()

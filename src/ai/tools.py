@@ -472,9 +472,9 @@ WEB_SEARCH_TOOL = _fn(
 
 
 def available() -> list:
-    """這次問答可以用的工具：資料庫工具＋（後台設定了網路搜尋才有）web_search。"""
+    """這次問答可以用的工具：資料庫工具＋（後台設定了網路搜尋、而且本月還沒用到上限才有）web_search。"""
     from src.ai import websearch
-    return TOOLS + ([WEB_SEARCH_TOOL] if websearch.configured() else [])
+    return TOOLS + ([WEB_SEARCH_TOOL] if websearch.usable() else [])
 
 
 _IMPL = {
