@@ -230,6 +230,62 @@
               :disabled="!form.user_per_day_on">
           </div>
         </div>
+        <div class="mb-3">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <label class="form-label small fw-semibold mb-0" for="ai-rules">回答規範</label>
+            <span v-if="!form.rulesIsDefault" class="badge text-bg-info">已自訂</span>
+            <span class="small text-muted ms-auto">{{ form.rules.length }} / {{ cfg.rules_max }}</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="form.rules === cfg.default_rules"
+              @click="form.rules = cfg.default_rules">恢復預設</button>
+          </div>
+          <textarea id="ai-rules" v-model="form.rules" class="form-control form-control-sm ai-rules" rows="12"
+            :maxlength="cfg.rules_max" spellcheck="false"></textarea>
+        </div>
+
+        <div class="mb-3">
+          <div class="small fw-semibold mb-1">網路搜尋</div>
+          <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+              <label class="form-label small mb-1" for="ai-search-provider">搜尋服務</label>
+              <select id="ai-search-provider" v-model="form.search.provider" class="form-select form-select-sm">
+                <option value="">不使用</option>
+                <option value="tavily">Tavily（每月 1,000 次免費）</option>
+                <option value="brave">Brave Search</option>
+              </select>
+            </div>
+            <div class="col-12 col-md-5">
+              <label class="form-label small mb-1" for="ai-search-key">API key</label>
+              <input id="ai-search-key" v-model="form.search.newKey" readonly @focus="unlockInput" type="text" autocomplete="off"
+                autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore
+                class="form-control form-control-sm secret-input" :disabled="!form.search.provider"
+                :placeholder="cfg.search.has_key ? `${cfg.search.masked_key}（留空＝不改）` : '貼上 API key'">
+            </div>
+            <div class="col-12 col-md-4 small text-muted">
+              本月已搜尋 {{ cfg.search.month_usage }} 次
+              <a v-if="form.search.provider" :href="searchKeyUrl" target="_blank" rel="noopener" class="ms-1">取得 key</a>
+            </div>
+          </div>
+          <div v-if="cfg.search.provider && cfg.search.has_key" class="d-flex flex-wrap gap-2 mt-2">
+            <input v-model="searchQuery" type="text" class="form-control form-control-sm ai-search-q" maxlength="200"
+              placeholder="例如：Arrowhead sniper" aria-label="測試搜尋關鍵字" @keydown.enter="testSearch">
+            <select v-model="searchScope" class="form-select form-select-sm ai-search-scope" aria-label="搜尋範圍">
+              <option value="official">官方</option>
+              <option value="forum">論壇／Wiki</option>
+              <option value="video">影片</option>
+              <option value="all">全部</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" :disabled="searching || !searchQuery.trim()"
+              @click="testSearch"><span v-if="searching" class="spinner-border spinner-border-sm me-1"></span>測試搜尋</button>
+          </div>
+          <ul v-if="searchResult" class="list-unstyled small mt-2 mb-0 ai-search-results">
+            <li v-if="!searchResult.results.length" class="text-muted">沒有結果</li>
+            <li v-for="r in searchResult.results" :key="r.url">
+              <a :href="r.url" target="_blank" rel="noopener">{{ r.title || r.url }}</a>
+              <div class="text-muted">{{ r.snippet }}</div>
+            </li>
+          </ul>
+        </div>
+
         <SettingsSaveBar :dirty="dirty" :saving="saving" @save="save" @cancel="applyCfg(cfg)"
           :saved-text="cfg.updated_at ? `上次更新：${fmtTime(cfg.updated_at)}（${cfg.updated_by || '—'}）` : ''" />
 
@@ -381,6 +437,9 @@ function applyCfg(data) {
     strategy: data.strategy || 'order',
     user_per_minute_on: data.user_per_minute_on !== false,
     user_per_day_on: data.user_per_day_on !== false,
+    rules: data.rules || '',
+    rulesIsDefault: !data.rules_custom,
+    search: { provider: data.search?.provider || '', newKey: '' },
     providers: data.providers.map(p => ({ ...p, keys: (p.keys || []).map(k => ({ ...k, uid: k.id, newKey: '', remove: false,
       daily_limit: k.daily_limit ?? '' })) })),
   }
@@ -390,7 +449,7 @@ function applyCfg(data) {
 const savedForm = ref('')
 const formKey = f => JSON.stringify(f && {
   enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on, conv: f.conversation_minutes, conc: f.concurrency,
-  strategy: f.strategy,
+  strategy: f.strategy, rules: f.rules.trim(), sp: f.search.provider, sk: f.search.newKey.trim(),
   p: f.providers.map(p => [p.key, p.enabled, !!p.backup_only, (p.model || '').trim(),
     p.keys.map(k => [k.id, k.owner.trim(), k.newKey.trim(), String(k.daily_limit ?? ''), k.enabled, k.remove])]),
 })
@@ -509,7 +568,9 @@ async function save() {
     method: 'PUT',
     body: JSON.stringify({ enabled: f.enabled, order: f.providers.map(p => p.key), user_per_minute: f.user_per_minute,
       user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on,
-      conversation_minutes: f.conversation_minutes, concurrency: f.concurrency, strategy: f.strategy, providers }),
+      conversation_minutes: f.conversation_minutes, concurrency: f.concurrency, strategy: f.strategy, providers,
+      rules: f.rules.trim() === cfg.value.default_rules.trim() ? '' : f.rules,
+      search: { provider: f.search.provider, ...(f.search.newKey.trim() ? { api_key: f.search.newKey.trim() } : {}) } }),
   })
   const data = res ? await res.json().catch(() => null) : null
   saving.value = false
@@ -530,6 +591,29 @@ async function test() {
   testResult.value = data.data
   refreshRuntime()
   if (logsOpen.value) loadLogs()
+}
+
+const searchQuery = ref('')
+const searchScope = ref('official')
+const searching = ref(false)
+const searchResult = ref(null)
+const searchKeyUrl = computed(() => form.value?.search.provider === 'brave'
+  ? 'https://brave.com/search/api/' : 'https://app.tavily.com/')
+
+async function testSearch() {
+  if (!searchQuery.value.trim() || searching.value) return
+  searching.value = true
+  searchResult.value = null
+  const res = await apiFetch('/data/ai/search-test', { method: 'POST',
+    body: JSON.stringify({ query: searchQuery.value, scope: searchScope.value }) })
+  const data = res ? await res.json().catch(() => null) : null
+  searching.value = false
+  if (!data?.success) return toast(data?.message || '搜尋失敗。', 'danger')
+  searchResult.value = data.data
+  // 只更新本月用量，不動還沒儲存的表單
+  const r2 = await apiFetch('/data/ai/config')
+  const d2 = r2 ? await r2.json().catch(() => null) : null
+  if (d2?.success && cfg.value) cfg.value.search = d2.data.search
 }
 
 async function loadLogs() {
@@ -571,6 +655,10 @@ onMounted(() => { load(); loadModels() })
 .ai-help ol, .ai-help ul { padding-left: 1.25rem; }
 .ai-help__code { background: var(--bs-tertiary-bg); border-radius: .375rem; padding: .5rem .75rem; font-size: var(--sf-fs-xs);
   white-space: pre-wrap; word-break: break-all; }
+.ai-rules { font-size: var(--sf-fs-sm); line-height: 1.5; }
+.ai-search-q { flex: 1 1 14rem; }
+.ai-search-scope { width: auto; }
+.ai-search-results li + li { margin-top: .5rem; }
 .ai-quota__line + .ai-quota__line { margin-top: .3rem; }
 .ai-quota__bar { height: .35rem; margin-top: .15rem; }
 .ai-key--removed td { text-decoration: line-through; opacity: .55; }

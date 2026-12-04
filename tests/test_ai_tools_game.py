@@ -73,7 +73,7 @@ def test_mineral_info(app):
 
 
 def test_tools_all_registered_and_run_returns_json(app):
-    names = {t['function']['name'] for t in tools.TOOLS}
+    names = {t['function']['name'] for t in tools.TOOLS + [tools.WEB_SEARCH_TOOL]}
     assert names == set(tools._IMPL) and {'ship_price', 'mineral_info', 'wikelo_trades'} <= names
     for name in ('item_info', 'blueprint_info', 'mission_search', 'location_info', 'wikelo_trades'):
         arg = 'query' if name == 'mission_search' else 'name'
@@ -107,4 +107,71 @@ def test_ask_sends_history(app, monkeypatch):
                                    {'role': 'assistant', 'content': '1500 萬'}, {'role': 'tool', 'content': 'x'}])
     msgs = seen[0]
     assert [m['role'] for m in msgs] == ['system', 'user', 'assistant', 'user'] and msgs[-1]['content'] == '那租的呢？'
-    assert '一般知識' in msgs[0]['content'] and 'aUEC' in msgs[0]['content']
+    assert '一般知識' in msgs[0]['content'] and 'aUEC' in msgs[0]['content'] and '今天日期' in msgs[0]['content']
+
+
+def test_item_search_lists_only_db_items(app):
+    get_db()['item_master'].insert_many([
+        {'_id': 'w1', 'name': 'P4-AR Rifle', 'name_lower': 'p4-ar rifle', 'type': 'WeaponPersonal', 'sub_type': 'Rifle',
+         'size': 3, 'is_current': True},
+        {'_id': 'w2', 'name': 'Arrowhead Sniper Rifle', 'name_lower': 'arrowhead sniper rifle', 'type': 'WeaponPersonal',
+         'sub_type': 'Sniper', 'size': 3, 'is_current': True},
+        {'_id': 's1', 'name': 'FR-66', 'name_lower': 'fr-66', 'type': 'Shield', 'size': 2, 'is_current': True},
+    ])
+    r = tools.item_search('personal_weapon')
+    assert r['found'] and {i['name_en'] for i in r['items']} == {'P4-AR Rifle', 'Arrowhead Sniper Rifle'}
+    r = tools.item_search('personal_weapon', keyword='Sniper')
+    assert [i['name_en'] for i in r['items']] == ['Arrowhead Sniper Rifle']
+    assert tools.item_search('ship_component')['items'][0]['name_en'] == 'FR-66'
+    assert tools.item_search('armor')['found'] is False
+    assert tools.item_search('nope')['found'] is False
+
+
+def test_rules_editable_and_used_as_system_prompt(app, monkeypatch):
+    cfg = config.status()
+    assert cfg['rules'] == config.DEFAULT_RULES and not cfg['rules_custom']
+    config.update({'rules': '只准回答船價。'})
+    assert config.status()['rules_custom'] and ask.system_prompt().startswith('只准回答船價。')
+    assert '網路搜尋：沒有開' in ask.system_prompt()
+    config.update({'rules': ''})
+    assert config.status()['rules'] == config.DEFAULT_RULES
+    with pytest.raises(ValueError):
+        config.update({'rules': 'x' * (config.RULES_MAX + 1)})
+
+
+def test_web_search_tool_only_when_configured(app, monkeypatch):
+    from src.ai import websearch
+    websearch._memory.clear()
+    assert 'web_search' not in {t['function']['name'] for t in tools.available()}
+    assert json.loads(tools.run('web_search', {'query': 'x'}))['found'] is False
+    with pytest.raises(ValueError):
+        config.update({'search': {'provider': 'google'}})
+    config.update({'search': {'provider': 'tavily', 'api_key': 'tvly-abcd1234'}})
+    st = config.status()['search']
+    assert st['provider'] == 'tavily' and st['has_key'] and 'abcd1234' not in st['masked_key']
+    assert 'web_search' in {t['function']['name'] for t in tools.available()}
+    assert '已開啟' in ask.system_prompt()
+    calls = []
+
+    def fake_call(provider, key, query, domains):
+        calls.append((provider, query, domains))
+        return [{'title': 'Patch notes', 'url': 'https://robertsspaceindustries.com/x', 'snippet': 'a' * 900},
+                {'title': 'no url'}]
+    monkeypatch.setattr(websearch, '_call', fake_call)
+    out = json.loads(tools.run('web_search', {'query': 'FPS weapons', 'scope': 'official'}))
+    assert out['found'] and len(out['results']) == 1 and out['results'][0]['snippet'].endswith('…')
+    assert calls[0][1] == 'Star Citizen FPS weapons' and 'robertsspaceindustries.com' in calls[0][2]
+    tools.run('web_search', {'query': 'FPS weapons', 'scope': 'official'})
+    assert len(calls) == 1, '同樣的查詢走快取'
+    assert websearch.month_usage() >= 1
+
+
+def test_search_test_endpoint(client, auth_headers, monkeypatch):
+    from src.ai import websearch
+    websearch._memory.clear()
+    res = client.post('/data/ai/search-test', json={'query': 'x'}, headers=auth_headers)
+    assert res.status_code == 400
+    config.update({'search': {'provider': 'brave', 'api_key': 'BSA-abcd1234'}})
+    monkeypatch.setattr(websearch, '_call', lambda *a: [{'title': 't', 'url': 'https://youtube.com/v', 'snippet': 's'}])
+    res = client.post('/data/ai/search-test', json={'query': 'cutlass', 'scope': 'video'}, headers=auth_headers)
+    assert res.status_code == 200 and res.get_json()['data']['results'][0]['url'] == 'https://youtube.com/v'

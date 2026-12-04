@@ -367,6 +367,8 @@ def ai_config_put():
             user_per_minute: {type: integer}
             user_per_day: {type: integer}
             providers: {type: object, description: "{gemini: {enabled, model, api_key}, groq: {...}, openai: {...}}"}
+            rules: {type: string, description: 回答規範（空字串＝恢復預設）}
+            search: {type: object, description: "{provider: ''／tavily／brave, api_key}"}
     responses:
       200:
         description: 更新後的設定
@@ -449,6 +451,34 @@ def ai_test():
     try:
         result = ai_ask.ask(question, asker=f'admin:{get_jwt_identity()}', source='admin')
     except ai_ask.AskError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    return jsonify({'success': True, 'data': result})
+
+
+@app_data.route('/ai/search-test', methods=['POST'])
+@admin_api('admin')
+@limiter.limit('10 per minute')
+def ai_search_test():
+    """測試網路搜尋設定（用目前存的搜尋服務與 key；會算進每月用量）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        schema: {type: object, properties: {query: {type: string}, scope: {type: string, description: "official／forum／video／all"}}}
+    responses:
+      200:
+        description: "data: {found, scope, results: [{title, url, snippet, date}]}"
+      400:
+        description: 沒設定、關鍵字是空的，或搜尋服務回錯誤
+    """
+    from src.ai import websearch
+    body = request.get_json(silent=True) or {}
+    try:
+        result = websearch.search(str(body.get('query') or ''), str(body.get('scope') or 'all'))
+    except websearch.SearchError as exc:
         return jsonify({'success': False, 'message': str(exc)}), 400
     return jsonify({'success': True, 'data': result})
 

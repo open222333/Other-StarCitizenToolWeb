@@ -1,7 +1,7 @@
 """一次 AI 問答：送出問題 → AI 決定呼叫哪些工具 → 執行 → 交回 AI，最多 MAX_ROUNDS 輪 → 中文答案。
 
-像一般 AI 聊天：一般問題可以用 AI 自己的知識回答；資料庫有的資料（公會持有、價格、規格、配方、任務、礦物、
-地點、維克洛）一定要用工具查。history＝同一段對話前幾輪的問答（同一個人在同一個頻道，見 src/ai/conversation.py），
+系統提示＝後台可編輯的「回答規範」（config.DEFAULT_RULES 是預設）：先查資料庫，查不到再網路搜尋（官方 → 論壇 → 影片），
+不能編造名稱和數字。history＝同一段對話前幾輪的問答（同一個人在同一個頻道，見 src/ai/conversation.py），
 只帶問題和最後的答案，不帶工具結果，省 token。
 
 紀錄寫 ai_logs（問題、提問者、用了哪幾家、呼叫了哪些工具、耗時、成功與否；30 天 TTL）。
@@ -22,19 +22,14 @@ HISTORY_CHARS = 1500
 QUESTION_MAX = 500
 LOGS = 'ai_logs'
 
-SYSTEM_PROMPT = (
-    '你是星際公民（Star Citizen）公會工具網站的 AI 助理，用繁體中文回答，可以像一般聊天一樣回答各種問題。\n'
-    '下面這些一定要先用工具查，只根據工具結果回答，查不到就說查不到，不要猜、不要編數字：\n'
-    '- 公會資料：誰有什麼物品、藍圖、船艦，某位玩家有什麼\n'
-    '- 價格與哪裡買：物品、商品（貨物、礦物）、船艦價格（遊戲幣購買、租船、官網美金價）\n'
-    '- 遊戲資料：船艦與物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易\n'
-    '船艦價格分兩種，分開列，不要混在一起：遊戲內價格寫 aUEC，官網現金價寫美金（USD）。\n'
-    '工具查不到、或是一般問題（遊戲玩法、機制、劇情、閒聊）可以用你自己的知識回答，'
-    '但要在那段開頭標「（一般知識，可能已過時）」，因為遊戲常改版。\n'
-    '數量、地點、玩家名稱照工具結果原樣寫；名稱有中文就用中文，必要時附英文。\n'
-    '回答簡短、用條列；超過 10 筆只列前 10 筆並說還有多少。\n'
-    '對話裡前面提過的東西（例如「那租的呢？」）照前文理解。'
-)
+def system_prompt(cfg: dict = None) -> str:
+    """後台可編輯的回答規範（config.rules）＋今天日期＋網路搜尋有沒有開。"""
+    from src.ai import websearch
+    cfg = cfg or config.load()
+    today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    web = '網路搜尋（web_search）：已開啟。' if websearch.configured(cfg.get('search')) else \
+        '網路搜尋：沒有開，資料庫查不到就直接說查不到，不要假裝搜尋過。'
+    return f"{cfg['rules']}\n\n今天日期：{today}（UTC）。{web}"
 
 
 class AskError(Exception):
@@ -92,18 +87,20 @@ def ask(question: str, asker: str = '', source: str = 'discord', history=None) -
         raise AskError('請輸入問題。')
     if len(question) > QUESTION_MAX:
         raise AskError(f'問題太長了（最多 {QUESTION_MAX} 字）。')
-    if source != 'admin' and not config.load()['enabled']:
+    cfg = config.load()
+    if source != 'admin' and not cfg['enabled']:
         raise AskError('AI 問答目前沒有開放。')
 
     start = time.time()
-    messages = [{'role': 'system', 'content': SYSTEM_PROMPT}, *_history(history), {'role': 'user', 'content': question}]
+    available = tools.available()
+    messages = [{'role': 'system', 'content': system_prompt(cfg)}, *_history(history), {'role': 'user', 'content': question}]
     used_providers, used_keys, used_tools = [], [], []
     plan: dict = {}     # 同一題的多輪共用 key 順序（見 router.chat）
     answer = ''
     try:
         for round_no in range(MAX_ROUNDS):
             # 最後一輪不給工具，逼 AI 用手上的資料作答
-            message, provider, key_name = router.chat(messages, tools.TOOLS if round_no < MAX_ROUNDS - 1 else [], plan)
+            message, provider, key_name = router.chat(messages, available if round_no < MAX_ROUNDS - 1 else [], plan)
             used_providers.append(provider)
             used_keys.append(key_name)
             calls = message.get('tool_calls') or []

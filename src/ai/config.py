@@ -45,6 +45,28 @@ PROVIDERS = {
 }
 DEFAULT_ORDER = ['gemini', 'groq', 'openai']
 
+RULES_MAX = 4000
+#: 預設回答規範（後台「AI 問答 › 回答規範」可以改；清空或「恢復預設」就用這份）
+DEFAULT_RULES = '''你是星際公民（Star Citizen）公會工具網站的 AI 助理，用繁體中文回答，可以像一般聊天一樣回答各種問題。
+
+【查資料的順序】
+1. 先查資料庫：公會資料（誰有什麼物品、藍圖、船艦）、價格與哪裡買、船艦與物品規格、物品分類清單、藍圖配方、任務、礦物、地點、維克洛交易，一定要先用工具查。
+2. 資料庫查不到，再用網路搜尋（web_search），依序：official（官方網站、官方支援）→ forum（Reddit、Spectrum、星際公民 Wiki）→ video（YouTube、bilibili）。
+3. 都查不到就直接說查不到，可以建議玩家去哪裡找。
+
+【不能編造】
+- 物品、船艦、任務、地點的名稱和數字，只能寫工具或搜尋結果裡有的；沒查到的不要猜、不要自己列清單。
+- 要「列出有哪些」（例如有哪些 FPS 武器）一定用 item_search，只列查到的。
+- 用到網路搜尋的內容，要附上來源網址，並註明是網路資料。
+- 遊戲玩法、機制、劇情、閒聊可以用你自己的知識回答，但那段開頭要標「（一般知識，可能已過時）」，因為遊戲常改版。
+
+【格式】
+- 船艦價格分兩種，分開列：遊戲內價格寫 aUEC，官網現金價寫美金（USD）。
+- 數量、地點、玩家名稱照工具結果原樣寫；名稱有中文就用中文，必要時附英文。
+- 回答簡短、用條列；超過 10 筆只列前 10 筆並說還有多少。
+- 對話裡前面提過的東西（例如「那租的呢？」）照前文理解。'''
+SEARCH_PROVIDERS = ('tavily', 'brave')
+
 #: 以前的預設模型，已被供應商下架（2026：gemini-2.5-flash 不開放新使用者、Groq 8/16 關掉 llama-3.3-70b）。
 #: 資料庫裡存的是這些就當成沒設定，改用現在的預設值，管理員不用手動改。
 RETIRED_DEFAULTS = {
@@ -125,6 +147,10 @@ def load() -> dict:
         # 每人限流可以分別關掉（關掉＝不限次數），預設開
         'user_per_minute_on': doc.get('user_per_minute_on', True) is not False,
         'user_per_day_on': doc.get('user_per_day_on', True) is not False,
+        'rules': (doc.get('rules') or '').strip() or DEFAULT_RULES,
+        'rules_custom': bool((doc.get('rules') or '').strip()),
+        'search': {'provider': (doc.get('search') or {}).get('provider') or '',
+                   'api_key': (doc.get('search') or {}).get('api_key') or ''},
         'updated_at': doc.get('updated_at'),
         'updated_by': doc.get('updated_by'),
     }
@@ -192,11 +218,25 @@ def status() -> dict:
         'strategy': cfg['strategy'],
         'user_per_minute_on': cfg['user_per_minute_on'],
         'user_per_day_on': cfg['user_per_day_on'],
+        'rules': cfg['rules'],
+        'rules_custom': cfg['rules_custom'],
+        'default_rules': DEFAULT_RULES,
+        'rules_max': RULES_MAX,
+        'search': {'provider': cfg['search']['provider'], 'masked_key': _mask(cfg['search']['api_key']),
+                   'has_key': bool(cfg['search']['api_key']), 'month_usage': _search_usage()},
         'updated_at': cfg['updated_at'],
         'updated_by': cfg['updated_by'],
         'models_synced_at': models.last_synced_at(),
         'providers': [one(key) for key in cfg['order']],
     }
+
+
+def _search_usage() -> int:
+    try:
+        from src.ai import websearch
+        return websearch.month_usage()
+    except Exception:
+        return 0
 
 
 def _clean_key(raw, label) -> str:
@@ -255,7 +295,7 @@ def _merge_keys(key: str, old: list, items) -> list:
 
 
 def update(data: dict, updated_by: str = '') -> dict:
-    """部分更新：enabled、order、user_per_minute、user_per_day、user_per_minute_on、user_per_day_on（關掉＝不限）、conversation_minutes、concurrency、strategy（order／round_robin）、providers.{key}.{enabled, backup_only, model, keys}。
+    """部分更新：enabled、order、user_per_minute、user_per_day、user_per_minute_on、user_per_day_on（關掉＝不限）、conversation_minutes、concurrency、strategy（order／round_robin）、rules（回答規範，空字串＝恢復預設）、search.{provider, api_key}、providers.{key}.{enabled, backup_only, model, keys}。
 
     keys：整份清單，見 _merge_keys。舊格式 providers.{key}.api_key 也收：空字串＝全部清掉、
     有值＝改第一把（沒有就新增一把）。格式不對丟 ValueError（訊息直接給管理員看）。
@@ -305,6 +345,31 @@ def update(data: dict, updated_by: str = '') -> dict:
             if not lo <= value <= hi:
                 raise ValueError(f'限流次數要在 {lo}–{hi} 之間')
             sets[field] = value
+    if 'rules' in data:
+        rules = data['rules']
+        if not isinstance(rules, str):
+            raise ValueError('回答規範格式錯誤')
+        rules = rules.replace('\r\n', '\n').strip()
+        if len(rules) > RULES_MAX:
+            raise ValueError(f'回答規範最多 {RULES_MAX} 字')
+        if not rules or rules == DEFAULT_RULES:
+            unsets['rules'] = ''
+        else:
+            sets['rules'] = rules
+    search = data.get('search')
+    if search is not None:
+        if not isinstance(search, dict):
+            raise ValueError('網路搜尋設定格式錯誤')
+        if 'provider' in search:
+            if search['provider'] not in ('', None) + SEARCH_PROVIDERS:
+                raise ValueError('不支援這個搜尋服務')
+            sets['search.provider'] = search['provider'] or ''
+        if 'api_key' in search:
+            raw = search['api_key']
+            if isinstance(raw, str) and not raw.strip():
+                sets['search.api_key'] = ''
+            else:
+                sets['search.api_key'] = _clean_key(raw, '網路搜尋')
     providers = data.get('providers')
     if providers is not None:
         if not isinstance(providers, dict) or any(k not in PROVIDERS for k in providers):
@@ -339,7 +404,7 @@ def update(data: dict, updated_by: str = '') -> dict:
             if keys is not None:
                 sets[f'providers.{key}.keys'] = keys
                 unsets[f'providers.{key}.api_key'] = ''
-    if sets:
+    if sets or unsets:
         sets['updated_at'] = datetime.utcnow()
         sets['updated_by'] = updated_by or None
         op = {'$set': sets}

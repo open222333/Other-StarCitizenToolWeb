@@ -1,12 +1,13 @@
 """AI 可以呼叫的查詢工具（唯讀）。
 
 公會資料：持有者（物品、藍圖、船艦）、玩家摘要。
-遊戲資料庫：物品／商品哪裡買、船艦價格與規格、物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易。
+遊戲資料庫：物品分類清單、物品／商品哪裡買、船艦價格與規格、物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易。
 遊戲資料只回玩家頁面有顯示的（visible_only）。
 
 只回玩家頁本來就看得到的資料：持有者的暱稱／遊戲ID、數量、地點、識別名稱；
 Discord 走 Player.display_names_by_scid 的公開設定；不公開的配件網址、密碼、token 一律不給。
 每個工具的結果都截短（MAX_ROWS），免得吃光 AI 的 token。
+網路搜尋（web_search）只在後台設定了搜尋服務時提供，見 src/ai/websearch.py。
 """
 
 import json
@@ -34,6 +35,22 @@ def _fn(name, description, props, required=()):
 _NAME = {'type': 'string', 'description': '名稱關鍵字（英文或中文，可以是部分名稱）'}
 _PLAYER = {'type': 'string', 'description': '只看這位玩家（遊戲ID或暱稱，可以是部分）；不限定就不要給'}
 
+#: item_search 的類別 → (中文, 類型代碼, 類型前綴)
+CATEGORIES = {
+    'personal_weapon': ('個人武器（FPS 槍械、近戰、投擲）', ['WeaponPersonal', 'Grenade'], []),
+    'weapon_attachment': ('武器配件（瞄具、槍口、彈匣…）', ['WeaponAttachment'], []),
+    'armor': ('個人護甲', ['Suit'], ['Char_Armor_']),
+    'clothing': ('服飾', [], ['Char_Clothing_', 'Char_Accessory_']),
+    'consumable': ('消耗品（食物、飲料、醫療）', ['Food', 'Drink', 'Bottle', 'FPS_Consumable'], []),
+    'ship_weapon': ('艦船武器（機炮、飛彈、砲塔）', ['WeaponGun', 'Missile', 'MissileLauncher', 'Bomb',
+                                          'BombLauncher', 'WeaponDefensive', 'Turret'], []),
+    'ship_component': ('艦船組件（護盾、發電機、冷卻器、量子引擎…）',
+                       ['QuantumDrive', 'Shield', 'Radar', 'Cooler', 'PowerPlant', 'JumpDrive',
+                        'QuantumInterdictionGenerator', 'LifeSupportGenerator', 'EMP', 'ExternalFuelTank'], []),
+    'mining_salvage': ('採礦／打撈／牽引', ['WeaponMining', 'MiningModifier', 'SalvageHead', 'SalvageModifier',
+                                     'TractorBeam', 'TowingBeam'], []),
+}
+
 TOOLS = [
     _fn('find_item_holders', '查公會裡誰有某個物品、放在哪裡、幾個（倉庫庫存，含公會共享庫）。',
         {'name': _NAME, 'player': _PLAYER}, ['name']),
@@ -59,6 +76,12 @@ TOOLS = [
         {'name': {'type': 'string', 'description': '礦物名稱（英文或中文，例如 Quantainium、量子礦）'}}, ['name']),
     _fn('location_info', '查地點（星球、衛星、太空站、城市、前哨站）：所在星系、上層位置、轄區、設施。',
         {'name': _NAME}, ['name']),
+    _fn('item_search', '列出某一類物品（例如所有 FPS 個人武器、某尺寸的護盾）：名稱、子類型、尺寸、等級、廠商。'
+        '要「列出有哪些」時一定用這個，不要自己列。',
+        {'category': {'type': 'string', 'enum': list(CATEGORIES), 'description': '類別：' + '、'.join(
+            f'{k}＝{v[0]}' for k, v in CATEGORIES.items())},
+         'keyword': {'type': 'string', 'description': '名稱或子類型關鍵字（可省略，例如 Sniper、狙擊、S3）'},
+         'size': {'type': 'string', 'description': '尺寸數字（可省略）'}}, ['category']),
     _fn('wikelo_trades', '查維克洛（Wikelo）的交易：要交哪些東西、換得到什麼、聲望。可以用物品名稱或交易名稱查。',
         {'name': _NAME}, ['name']),
 ]
@@ -400,6 +423,60 @@ def wikelo_trades(name: str) -> dict:
     return {'found': True, 'total': len(rows), 'trades': out}
 
 
+def item_search(category: str, keyword: str = '', size: str = '') -> dict:
+    from src.sc_zh import item_sub_type_zh, item_type_zh
+    if category not in CATEGORIES:
+        return {'found': False, 'message': '類別不對，可用：' + '、'.join(CATEGORIES)}
+    label, types, prefixes = CATEGORIES[category]
+    types = list(types)
+    if prefixes:
+        types += [t for t in ItemMaster.types(visible_only=True) if any(t.startswith(p) for p in prefixes)]
+    kw = (keyword or '').strip()
+    # 關鍵字先當子類型比（代碼或中文，例如 Sniper／狙擊），對不到才當名稱
+    sub_types = []
+    if kw:
+        low = kw.lower()
+        for t in ItemMaster.type_tree(visible_only=True):
+            if t['type'] not in types:
+                continue
+            for st in t['sub_types']:
+                if low == st.lower() or low in (item_sub_type_zh(st) or ''):
+                    sub_types.append(st)
+    sizes = [size.strip()] if (size or '').strip() else None
+    rows, total = ItemMaster.list_all(query='' if sub_types else kw, types=types, sub_types=sub_types or None,
+                                      sizes=sizes, visible_only=True, limit=MAX_ROWS)
+    if not total:
+        return {'found': False, 'message': f'物品資料庫的「{label}」裡找不到符合「{kw or size}」的物品'}
+    out = [{'name': r.get('name_zh') or r.get('name'), 'name_en': r.get('name'),
+            'type': item_type_zh(r.get('type')) or r.get('type'),
+            'sub_type': item_sub_type_zh(r.get('sub_type')) or (r.get('sub_type') if r.get('sub_type') != 'UNDEFINED' else None),
+            'size': r.get('size'), 'grade': r.get('grade'), 'manufacturer': r.get('manufacturer_name')} for r in rows]
+    return {'found': True, 'category': label, 'total': total, 'shown': len(out), 'items': out}
+
+
+def web_search(query: str, scope: str = 'all') -> dict:
+    from src.ai import websearch
+    try:
+        return websearch.search(query, scope)
+    except websearch.SearchError as exc:
+        return {'found': False, 'message': f'網路搜尋失敗：{exc}'}
+
+
+WEB_SEARCH_TOOL = _fn(
+    'web_search', '資料庫工具都查不到時才用：搜尋網路上的公開資訊（只回標題、網址、摘要）。'
+    '依序試 official（官方網站、官方支援）→ forum（Reddit、Spectrum、星際公民 Wiki）→ video（YouTube、bilibili）；'
+    '回答時附上來源網址。',
+    {'query': {'type': 'string', 'description': '搜尋關鍵字（英文通常比較準）'},
+     'scope': {'type': 'string', 'enum': ['official', 'forum', 'video', 'all'], 'description': '搜尋範圍'}},
+    ['query'])
+
+
+def available() -> list:
+    """這次問答可以用的工具：資料庫工具＋（後台設定了網路搜尋才有）web_search。"""
+    from src.ai import websearch
+    return TOOLS + ([WEB_SEARCH_TOOL] if websearch.configured() else [])
+
+
 _IMPL = {
     'find_item_holders': find_item_holders,
     'find_blueprint_holders': find_blueprint_holders,
@@ -414,6 +491,8 @@ _IMPL = {
     'mineral_info': mineral_info,
     'location_info': location_info,
     'wikelo_trades': wikelo_trades,
+    'item_search': item_search,
+    'web_search': web_search,
 }
 
 
