@@ -110,6 +110,32 @@ def ship(ship_id: str):
     return doc
 
 
+#: 船體數值（資料庫 › 艦船、艦長室 › 我的艦隊的詳細資料用）：不要掛點樹、電源、標籤這些大欄位
+_STATS_FIELDS = {'name': 1, 'class_name': 1, 'dimensions': 1, 'mass': 1, 'cargo': 1, 'crew': 1, 'size': 1,
+                 'hull': 1, 'shield_face': 1, 'shield_slots': 1, 'cross_section': 1, 'distortion_pool': 1,
+                 'flight': 1, 'fuel': 1, 'baseline': 1, 'is_spaceship': 1}
+
+
+def ship_stats(vehicle_uuid: str):
+    """載具主檔的 uuid → 解包資料的船體數值（船體／裝甲 HP、偏轉、減傷、穿透倍率、護盾、飛行、燃料、尺寸、預設火力）。
+    配裝資料的 _id 跟載具主檔同一套 uuid；對不到再用 class_name 找。沒有資料回 None。"""
+    db = get_db()
+    doc = db[SHIP_COLLECTION].find_one({'_id': vehicle_uuid}, _STATS_FIELDS)
+    if not doc:
+        v = db['vehicle_master'].find_one({'_id': vehicle_uuid}, {'class_name': 1})
+        cls = (v or {}).get('class_name')
+        if cls:
+            doc = db[SHIP_COLLECTION].find_one(
+                {'class_name': {'$regex': f'^{re.escape(cls)}$', '$options': 'i'}}, _STATS_FIELDS)
+    if not doc:
+        return None
+    doc['loadout_id'] = doc.pop('_id')
+    parts = ((doc.get('hull') or {}).get('parts') or [])
+    if parts:
+        doc['hull']['parts'] = sorted(parts, key=lambda p: -(p.get('hp') or 0))[:12]
+    return doc
+
+
 def item_types() -> list:
     """資料庫 › 飛船組件的種類選單：[{type, count}]（現役配件依主類分組，數量多的在前）。"""
     rows = get_db()[ITEM_COLLECTION].aggregate([

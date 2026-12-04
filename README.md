@@ -1116,7 +1116,7 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 | `scdata_json_rows` | ObjectId | — | 上表各檔案的內容，依序切段（每段最多 2000 筆或約 1 MB 的 JSON 陣列字串），保留最近兩版。下載串流寫到暫存檔、用 ijson 一筆一筆解析寫入，讀取也是游標逐段讀，大檔案不會整份放進記憶體 |
 | `sync_jobs` | 同步項目 key（`items`、`missions`…） | 13 | 各資料庫的同步排程與上次結果（cron / enabled / last_*） |
 | `ship_item_master` | 遊戲 uuid | ~1300 | 配裝模擬用的艦船配件（武器、飛彈、護盾、電源、冷卻、量子、雷達、砲塔、飛彈架…）：精簡數值 `stats`（DPS、穿透距離、護盾 HP…）、子槽 `ports`（含預設配件）、`tags`／`required_tags` |
-| `ship_loadout_master` | 遊戲 uuid | ~320 | 配裝模擬用的每艘船：掛點樹 `slots`（只留配裝相關的槽）、船體／裝甲（減傷、偏轉、穿透抗性）、穿透倍率、飛行、油箱、同時運作護盾數 `shield_slots`、船本身提供的標籤 `tags`、電源 `power`（發電格數、武器電源池、各類耗電者預設的耗電／EM／冷卻、裝甲訊號倍率、資料集算好的預設訊號） |
+| `ship_loadout_master` | 遊戲 uuid | ~320 | 配裝模擬用的每艘船：掛點樹 `slots`（只留配裝相關的槽）、船體／裝甲（減傷、偏轉、穿透抗性）、穿透倍率、飛行、油箱、同時運作護盾數 `shield_slots`、船本身提供的標籤 `tags`、電源 `power`（發電格數、武器電源池、各類耗電者預設的耗電／EM／冷卻、裝甲訊號倍率、資料集算好的預設訊號）。資料庫 › 艦船與艦長室 › 我的艦隊的「詳細」也用它顯示船體數值（`GET /item/vehicles/<uuid>/stats`，`loadout.ship_stats`：先用 uuid、對不到用 class_name；`components/VehicleStatsPanel.vue`） |
 | `wikelo_trades` | 任務 uuid | ~90 | 維克洛的交易（同步項目「維克洛」）：`requirements: [{item_uuid, name, amount, max_amount, min_scu, max_scu, kind}]`（要交的物品與數量）、`rewards: [{item_uuid, name, amount}]`、維克洛聲望 `reputation_amount`、前置任務 `prerequisite_groups`；物品中文名稱讀取時對主檔 |
 | `ai_models` | `<供應商>:<模型 id>` | ~150 | AI 供應商的模型清單（同步項目「AI 模型清單」）：`provider`、`model`、`chat`（是不是對話模型）、`owned_by`、`context_window`、`released_at`、新增日期 `created_at`、停用日期 `disabled_at`、最後編輯日期 `updated_at`、`last_seen_at` |
 | `cargo_grid_master` | sc-cargo.space 檔名（例如 `c2_herc`） | ~106 | 飛船貨物網格（每格位置、長寬高、貨櫃大小限制）、對到的載具 `vehicle_uuids` |

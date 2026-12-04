@@ -582,6 +582,26 @@ def list_vehicles():
                     'limit': limit, 'offset': offset, 'match': meta.get('match', '')})
 
 
+@app_item.route('/vehicles/<vehicle_id>/stats', methods=['GET'])
+@public_api
+@limiter.limit('120 per minute')
+def get_vehicle_stats(vehicle_id):
+    """載具的解包船體數值（同步項目「配裝」的 scunpacked-data）：尺寸、質量、船體／裝甲 HP、各部位 HP、
+    偏轉門檻、裝甲減傷、穿透倍率、護盾、飛行、燃料、預設火力。沒有解包資料時 data 是 null。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {loadout_id, dimensions, mass, cargo, crew, hull: {hp, armor_hp, parts, deflection, armor_damage, pen_multiplier}, shield_face, shield_slots, cross_section, flight, fuel, baseline} 或 null"
+    """
+    from src.models import loadout
+    res = make_response(jsonify({'success': True, 'data': loadout.ship_stats(vehicle_id)}))
+    res.headers['Cache-Control'] = 'public, max-age=300'
+    return res
+
+
 @app_item.route('/vehicles/<vehicle_id>/prices', methods=['GET'])
 @public_api
 def get_vehicle_prices(vehicle_id):

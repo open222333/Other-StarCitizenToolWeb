@@ -960,6 +960,8 @@
                   </div>
                 </div>
                 <div v-if="row.vehicle?.note" class="sf-tree-info vehicle-note">{{ row.vehicle.note }}</div>
+                <!-- 解包船體數值（跟資料庫 › 艦船的詳細同一個元件） -->
+                <VehicleStatsPanel v-if="row.vehicle_uuid" :vehicle-uuid="row.vehicle_uuid" :fetcher="playerAuth.playerFetch" />
             </td>
           </tr>
           </template>
@@ -1139,6 +1141,7 @@ import FactionReputation from '@/components/FactionReputation.vue'
 import BlueprintMasterBrowser from '@/components/BlueprintMasterBrowser.vue'
 import FleetImport from '@/components/FleetImport.vue'
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
+import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
 import AutocompleteField from '@/components/AutocompleteField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'

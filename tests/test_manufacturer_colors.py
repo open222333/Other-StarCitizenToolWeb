@@ -50,3 +50,18 @@ def test_vehicles_brief(client):
     r = rows[0]
     assert r['vehicle_type'] == 'ship' and r['cargo_capacity_scu'] == 696 and r['class_name'] == 'CRUS_Starlifter_C2'
     assert 'buy_min' in r and 'rent_min' in r
+
+
+def test_vehicle_stats(client):
+    from src.mongo import get_db
+    db = get_db()
+    db['vehicle_master'].insert_one({'_id': 'v-c2', 'name': 'C2 Hercules', 'class_name': 'CRUS_Starlifter_C2', 'is_current': True})
+    db['ship_loadout_master'].insert_one({
+        '_id': 'other-uuid', 'class_name': 'crus_starlifter_c2', 'name': 'C2 Hercules', 'mass': 1000,
+        'hull': {'hp': 50000, 'armor_hp': 20000, 'parts': [{'name': f'p{i}', 'hp': i} for i in range(20)],
+                 'deflection': {'physical': 30}}, 'slots': [{'x': 1}], 'power': {'big': 1}})
+    data = client.get('/item/vehicles/v-c2/stats').get_json()['data']
+    assert data['hull']['hp'] == 50000 and data['loadout_id'] == 'other-uuid', '對不到 uuid 用 class_name'
+    assert len(data['hull']['parts']) == 12 and data['hull']['parts'][0]['hp'] == 19
+    assert 'slots' not in data and 'power' not in data
+    assert client.get('/item/vehicles/nope/stats').get_json()['data'] is None

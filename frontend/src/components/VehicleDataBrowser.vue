@@ -7,7 +7,7 @@
   （遊戲內最低購買價／租船價與地點數）；官網現金價是 msrp（美金）。
 
   每一列：勾選框（批量登記）＋船名、類型、尺寸、廠商、角色、價格＋「登記」按鈕（登記 1 艘）。
-  點船名展開：載員、貨艙、質量、價格＋購買／租船地點（components/VehiclePriceDetail.vue）。
+  點船名展開：載員、貨艙、質量、價格＋解包船體數值（components/VehicleStatsPanel.vue）＋購買／租船地點（components/VehiclePriceDetail.vue）。
   已經在我的艦隊裡的標「已登記」且不能再勾／再登記——要多登記幾艘請到我的艦隊改數量；
   後端也會再擋一次（Fleet.bulk_create_for_player）。已登記清單由父層傳進來（registeredUuids，
   就是我的艦隊的 vehicle_uuid），登記完 emit('registered') 讓父層重抓艦隊。
@@ -114,6 +114,8 @@
                 </div>
               </div>
               <div v-if="v.note" class="sf-tree-info vdb-note">{{ v.note }}</div>
+              <!-- 解包船體數值：船體／裝甲 HP、偏轉、減傷、護盾、飛行、尺寸（components/VehicleStatsPanel.vue） -->
+              <VehicleStatsPanel :vehicle-uuid="v._id" :fetcher="fetcher" />
               <VehiclePriceDetail :vehicle-uuid="v._id" :fetcher="fetcher" player />
             </td>
           </tr>
@@ -173,6 +175,7 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import SfPager from '@/components/SfPager.vue'
 import SfState from '@/components/SfState.vue'
 import VehiclePriceDetail from '@/components/VehiclePriceDetail.vue'
+import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
 import DefaultLoadoutButton from '@/components/DefaultLoadoutButton.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
