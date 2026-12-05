@@ -64,11 +64,12 @@ def test_parse_matrix_skips_rows_without_images():
 def test_sync_downloads_only_when_needed(env):
     client = FakeClient([_ship(1, 'C2 Hercules'), _ship(2, 'M2 Hercules'), _ship(3, 'Unknown Concept')])
     st = S.sync(client)
-    assert (st['seen'], st['matched'], st['downloaded'], st['unmatched']) == (3, 2, 2, 1)
-    assert st['unmatched_names'] == ['Unknown Concept']
-    assert (env / 'v-c2' / 'thumb.jpg').read_bytes().startswith(JPG)
+    assert (st['seen'], st['matched'], st['downloaded'], st['unmatched']) == (3, 2, 2, 0)
+    assert len(client.calls) == 5, '只下載有載具用到的圖（Unknown Concept 沒有載具）'
+    assert (env / 'rsi' / '1' / 'thumb.jpg').read_bytes().startswith(JPG)
     doc = get_db()['ship_images'].find_one({'_id': 'v-c2'})
-    assert doc['sizes'] == ['thumb', 'medium'] and doc['source_url'].endswith('/pledge/ships/m1') and 'Cloud Imperium' in doc['credit']
+    assert doc['rsi_id'] == 1 and doc['sizes'] == ['thumb', 'medium'] and doc['matched_by'] == 'name'
+    assert doc['source_url'].endswith('/pledge/ships/m1') and 'Cloud Imperium' in doc['credit']
 
     # 第二次：都正常 → 不下載
     client.calls.clear()
@@ -76,8 +77,8 @@ def test_sync_downloads_only_when_needed(env):
     assert st['downloaded'] == 0 and st['skipped'] == 2 and client.calls == [S.MATRIX_URL]
 
     # 檔案不見、壞掉（checksum 不符）、網址變了 → 只補那幾張
-    (env / 'v-c2' / 'thumb.jpg').unlink()
-    (env / 'v-m2' / 'medium.jpg').write_bytes(b'broken')
+    (env / 'rsi' / '1' / 'thumb.jpg').unlink()
+    (env / 'rsi' / '2' / 'medium.jpg').write_bytes(b'broken')
     client.calls.clear()
     st = S.sync(client)
     assert st['downloaded'] == 2 and sorted(c.rsplit('/', 1)[-1] for c in client.calls[1:]) == ['store_large.jpg', 'store_small.jpg']
@@ -87,13 +88,51 @@ def test_sync_downloads_only_when_needed(env):
     assert all('/new/' in c for c in client.calls[1:]) and len(client.calls) == 3
 
 
+def test_duplicates_and_variants_share_one_file(env):
+    get_db()['vehicle_master'].insert_many([
+        {'_id': 'v-c2-dup', 'name': 'C2 Hercules', 'manufacturer_name': 'Crusader Industries', 'is_current': True},
+        {'_id': 'v-a2', 'name': 'A2 Hercules Starlifter', 'manufacturer_name': 'Crusader Industries', 'is_current': True},
+        {'_id': 'v-c2-wik', 'name': 'C2 Hercules Wikelo War Special', 'manufacturer_name': 'Crusader Industries',
+         'is_current': True},
+        {'_id': 'v-ballista', 'name': 'HM6 Ballista Snowblind', 'manufacturer_name': 'Anvil Aerospace', 'is_current': True},
+        {'_id': 'v-600i', 'name': '600i', 'manufacturer_name': 'Origin Jumpworks', 'is_current': True},
+        {'_id': 'v-hulld', 'name': 'Hull D', 'manufacturer_name': 'MISC', 'is_current': True},
+    ])
+    client = FakeClient([_ship(1, 'C2 Hercules'), _ship(2, 'M2 Hercules'), _ship(3, 'A2 Hercules'),
+                         _ship(4, 'Anvil Ballista Snowblind', maker='Anvil Aerospace'),
+                         _ship(5, '600i Touring', maker='Origin Jumpworks'), _ship(6, 'Hull A', maker='MISC')])
+    st = S.sync(client)
+    col = get_db()['ship_images']
+    assert col.find_one({'_id': 'v-c2-dup'})['rsi_id'] == 1, '同名重複的每筆都有圖'
+    assert col.find_one({'_id': 'v-a2'})['rsi_id'] == 3
+    wik = col.find_one({'_id': 'v-c2-wik'})
+    assert wik['rsi_id'] == 1 and wik['inherited'] is True
+    assert col.find_one({'_id': 'v-ballista'})['rsi_id'] == 4
+    assert col.find_one({'_id': 'v-600i'})['rsi_id'] == 5
+    assert col.find_one({'_id': 'v-hulld'}) is None and 'Hull D' in st['unmatched_names']
+    assert st['downloaded'] == 5, 'C2 的圖只下載一次'
+    info = S.infos_for(['v-c2', 'v-c2-dup', 'v-c2-wik'])
+    assert info['v-c2']['thumb'] == info['v-c2-wik']['thumb'] and info['v-c2-wik']['inherited']
+
+
 def test_sync_failure_keeps_old_file_and_records_error(env):
     S.sync(FakeClient([_ship(1, 'C2 Hercules')]))
-    old = (env / 'v-c2' / 'medium.jpg').read_bytes()
+    old = (env / 'rsi' / '1' / 'medium.jpg').read_bytes()
     st = S.sync(FakeClient([_ship(1, 'C2 Hercules', slug='changed')], broken=['store_large']))
     assert st['failed'] == 1 and 'C2 Hercules' in st['errors'][0]
-    assert (env / 'v-c2' / 'medium.jpg').read_bytes() == old, '下載失敗不刪舊圖'
+    assert (env / 'rsi' / '1' / 'medium.jpg').read_bytes() == old, '下載失敗不刪舊圖'
     assert get_db()['ship_images'].find_one({'_id': 'v-c2'})['last_error']
+
+
+def test_legacy_uuid_dirs_removed(env):
+    old = env / 'v-c2'
+    old.mkdir()
+    (old / 'thumb.jpg').write_bytes(JPG)
+    keep = env / 'notes'
+    keep.mkdir()
+    (keep / 'readme.txt').write_text('x')
+    st = S.sync(FakeClient([_ship(1, 'C2 Hercules')]))
+    assert st['legacy_removed'] == 1 and not old.exists() and keep.exists()
 
 
 def test_matrix_too_small_fails(env, monkeypatch):
@@ -107,15 +146,15 @@ def test_vehicle_rows_carry_image_and_endpoint_serves_file(env, client):
     rows = VehicleMaster.with_type([{'_id': 'v-c2', 'name': 'C2 Hercules'}, {'_id': 'v-m2', 'name': 'M2 Hercules'}])
     assert rows[1]['image'] is None
     img = rows[0]['image']
-    assert img['thumb'].startswith('/item/vehicles/v-c2/image/thumb?v=') and 'credit' in img
+    assert img['thumb'].startswith('/item/ship-images/1/thumb?v=') and 'credit' in img and img['inherited'] is False
     res = client.get(img['thumb'])
     assert res.status_code == 200 and res.mimetype == 'image/jpeg' and 'immutable' in res.headers['Cache-Control']
     assert res.data.startswith(JPG)
-    assert client.get('/item/vehicles/v-m2/image/thumb').status_code == 404
-    assert client.get('/item/vehicles/v-c2/image/source').status_code == 404
-    assert client.get('/item/vehicles/..%2F..%2Fetc/image/thumb').status_code == 404
+    assert client.get('/item/ship-images/2/thumb').status_code == 404
+    assert client.get('/item/ship-images/1/source').status_code == 404
+    assert client.get('/item/ship-images/..%2F..%2Fetc/thumb').status_code == 404
 
 
 def test_file_path_rejects_bad_input(env):
-    assert S.file_path('../x', 'thumb') is None and S.file_path('v-c2', 'big') is None
-    assert S.file_path('v-c2', 'thumb') == env / 'v-c2' / 'thumb.jpg'
+    assert S.file_path('../x', 'thumb') is None and S.file_path('1', 'big') is None
+    assert S.file_path(12, 'thumb') == env / 'rsi' / '12' / 'thumb.jpg'

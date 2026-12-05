@@ -616,14 +616,16 @@ def _sync_ship_images(client, stamp: datetime) -> dict:
             phase='檢查／下載艦船圖片', seen=done, total=total))
     except ship_images.ShipImageError as err:
         raise ScDataError(f'ship_images: {err}') from err
-    logger.info('scdata_sync: 艦船圖片 完成 %d 艘（對到 %d、下載 %d、略過 %d、失敗 %d、對不到 %d）',
-                stats['seen'], stats['matched'], stats['downloaded'], stats['skipped'], stats['failed'], stats['unmatched'])
+    logger.info('scdata_sync: 艦船圖片 Matrix %d 艘、載具 %d 筆（對到 %d、其中沿用原型船 %d、對不到 %d）；'
+                '圖檔下載 %d、略過 %d、失敗 %d',
+                stats['seen'], stats['vehicles'], stats['matched'], stats['inherited'], stats['unmatched'],
+                stats['downloaded'], stats['skipped'], stats['failed'])
     if stats['unmatched_names']:
         logger.info('scdata_sync: 艦船圖片對不到載具：%s', '、'.join(stats['unmatched_names']))
     return {'resource': 'ship_images', 'collection': ship_images.COLLECTION,
             'seen': stats['seen'], 'written': stats['downloaded'], 'retired': stats['retired'],
-            'matched': stats['matched'], 'skipped': stats['skipped'], 'failed': stats['failed'],
-            'unmatched': stats['unmatched']}
+            'matched': stats['matched'], 'inherited': stats['inherited'], 'skipped': stats['skipped'],
+            'failed': stats['failed'], 'unmatched': stats['unmatched']}
 
 
 def _sync_openhangar(client, run_id: str, stamp: datetime) -> dict:

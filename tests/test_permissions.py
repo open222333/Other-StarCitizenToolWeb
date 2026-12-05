@@ -306,7 +306,7 @@ UNGUARDED_ALLOWLIST = {
     'app_item.get_manufacturer_colors',  # 船廠代表色，公開的顯示設定
     'app_item.get_type_groups',       # 物品類型分組（篩選選單分段），跟翻譯一樣是公開的顯示設定
     'app_item.vehicles_brief',
-    'app_item.get_vehicle_image',     # 艦船圖片（公開的圖檔，<img> 不會帶 token）
+    'app_item.get_ship_image',        # 艦船圖片（公開的圖檔，<img> 不會帶 token）
     'app_item.get_vehicle_stats',     # 載具解包船體數值（公開，資料庫 › 艦船詳細）        # 小工具選船篩選用的全部載具精簡資料
     'app_item.vehicle_facets',        # 上面幾支合成一次回應＋類型，玩家頁艦隊／持有船艦要用
     'app_item.ship_prices',           # 船的商店價與上架狀況（RSI＋Open Hangar，公開資料）
