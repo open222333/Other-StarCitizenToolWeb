@@ -887,6 +887,14 @@ html:has(.scifi-page) { color-scheme: dark; }
  *                     .sf-stack__title＝卡片標題（整列寬）、.sf-stack__actions＝按鈕列；
  *                     平板以上照常是表格。tr.sf-stack__detail（列內展開）在手機變成底部面板。
  * .sf-sticky-bar      手機上固定在畫面底部的操作列（例如批量登記「已選 N 張 · 登記」） */
+/* 平板／桌機：按鈕列可以換行（不要 text-nowrap 撐開整張表）。按鈕多的列表（資料庫 › 艦船一列 7 顆）
+   在螢幕不夠寬時，表格會縮到容器寬、按鈕排成兩三行，不會超出畫面要捲到表格最下面才有橫向捲軸。 */
+@media (min-width: 768px) {
+  .scifi-page table.sf-stack td.sf-stack__actions,
+  .scifi-page table.sf-stack td.sf-stack__actions.text-nowrap { white-space: normal !important; }
+  .scifi-page table.sf-stack td.sf-stack__actions > .btn,
+  .scifi-page table.sf-stack td.sf-stack__actions > * > .btn { white-space: nowrap; margin-top: .15rem; margin-bottom: .15rem; }
+}
 .scifi-page .sf-sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); z-index: 1060; }
 .scifi-page .sf-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 1070;

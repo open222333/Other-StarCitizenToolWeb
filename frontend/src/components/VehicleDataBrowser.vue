@@ -19,6 +19,8 @@
   右上「資料列／卡片」切換（ViewModeToggle，全站共用一個設定，composables/useShipView.js），
   卡片模式是大一點的船圖＋船名、廠商、角色、尺寸、貨艙、價格，「詳細」開跳出視窗（VehicleDetailBody 共用）。
   排序、篩選、分頁、勾選登記兩種顯示共用。
+  加入比較：每艘的「比較」按鈕加入／移除（最多 4 艘，composables/useShipCompare.js，記在這台瀏覽器），
+  上方「比較（N）」打開 ShipCompareModal 並排看規格、價格與解包船體數值。
 -->
 <template>
   <!-- 換頁載入中保留舊的列（只變淡），不讓頁面瞬間變短；變短會讓瀏覽器把畫面捲到下面去 -->
@@ -33,7 +35,10 @@
           <input class="form-check-input" type="checkbox" :checked="allSelectableChecked"
             :indeterminate.prop="someSelectableChecked && !allSelectableChecked" @change="togglePage($event.target.checked)">
           全選本頁</label>
-        <ViewModeToggle v-model="viewMode" class="ms-auto" />
+        <button type="button" class="btn btn-sm btn-primary ms-auto vdb-compare-btn" :disabled="!compare.ships.value.length"
+          @click="compareOpen = true">
+          <i class="bi bi-distribute-horizontal me-1"></i>比較（{{ compare.ships.value.length }}）</button>
+        <ViewModeToggle v-model="viewMode" />
       </div>
       <p v-if="looseMatch" class="small text-muted mb-2 sf-loose-note"><i class="bi bi-info-circle me-1"></i>沒有以這些字開頭的名稱，以下是名稱中間含有這串字的結果。</p>
       <div v-if="viewMode === 'rows'" class="card scifi-card">
@@ -106,6 +111,10 @@
               <DefaultLoadoutButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" button-class="me-2" />
               <CargoGridButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" button-class="me-2" />
               <ShipPriceButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" button-class="me-2" />
+              <button type="button" class="btn btn-sm me-2" :class="compare.has(v._id) ? 'btn-primary' : 'btn-info'"
+                :aria-pressed="compare.has(v._id) ? 'true' : 'false'" @click="toggleCompare(v)">
+                <i class="bi me-1" :class="compare.has(v._id) ? 'bi-check-lg' : 'bi-distribute-horizontal'"></i>{{ compare.has(v._id) ? '已加入比較' : '加入比較' }}
+              </button>
               <button type="button" class="btn btn-sm btn-info me-2" :aria-expanded="openId === v._id ? 'true' : 'false'"
                 @click="openId = openId === v._id ? '' : v._id">
                 <i class="bi me-1" :class="openId === v._id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
@@ -174,6 +183,9 @@
               <DefaultLoadoutButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
               <CargoGridButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
               <ShipPriceButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+              <button type="button" class="btn btn-sm" :class="compare.has(v._id) ? 'btn-primary' : 'btn-info'"
+                :aria-pressed="compare.has(v._id) ? 'true' : 'false'" @click="toggleCompare(v)">
+                <i class="bi me-1" :class="compare.has(v._id) ? 'bi-check-lg' : 'bi-distribute-horizontal'"></i>{{ compare.has(v._id) ? '已加入比較' : '加入比較' }}</button>
               <button type="button" class="btn btn-sm btn-info" @click="cardDetail = v">
                 <i class="bi bi-info-circle me-1"></i>詳細</button>
               <button v-if="canRegister && !isRegistered(v)" type="button" class="btn btn-sm btn-success"
@@ -203,6 +215,8 @@
         <VehicleDetailBody v-if="cardDetail" :vehicle="cardDetail" :fields="infoFields(cardDetail)" :fetcher="fetcher" />
       </SfModal>
     </Teleport>
+
+    <ShipCompareModal v-model:open="compareOpen" :fetcher="fetcher" />
 
     <!-- ── 批量登記列（有勾選才出現；勾選跨頁保留）──────────────── -->
     <!-- sf-sticky-bar：手機上固定在畫面底部 -->
@@ -245,6 +259,8 @@ import SfModal from '@/components/SfModal.vue'
 import VehicleDetailBody from '@/components/VehicleDetailBody.vue'
 import ViewModeToggle from '@/components/ViewModeToggle.vue'
 import { useShipView } from '@/composables/useShipView'
+import ShipCompareModal from '@/components/ShipCompareModal.vue'
+import { COMPARE_MAX, useShipCompare } from '@/composables/useShipCompare'
 import CargoGridButton from '@/components/CargoGridButton.vue'
 import DefaultLoadoutButton from '@/components/DefaultLoadoutButton.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
@@ -284,6 +300,12 @@ const openId = ref('')
 // 資料列／卡片（全站共用，記在這台瀏覽器）；卡片模式的「詳細」視窗
 const viewMode = useShipView()
 const cardDetail = ref(null)
+// 加入比較（最多 COMPARE_MAX 艘，全站共用、記在這台瀏覽器）
+const compare = useShipCompare()
+const compareOpen = ref(false)
+function toggleCompare(v) {
+  if (!compare.toggle(v)) toast(`最多比較 ${COMPARE_MAX} 艘，請先移除一艘。`, 'warning')
+}
 
 const hasNext = computed(() => (total.value === null
   ? rows.value.length >= limit
@@ -450,7 +472,7 @@ async function goPage(newOffset) {
 .vdb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
 .vdb-pick-all { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; cursor: pointer; }
 .vdb-title { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.vdb-title__text { min-width: 0; }
+.vdb-title__text { min-width: 7.5rem; }
 @media (max-width: 767.98px) {
   .vdb-thumb { width: 5rem; }
 }
