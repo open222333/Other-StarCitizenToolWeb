@@ -192,7 +192,7 @@ def test_openrouter_only_free_models_with_tools(app, monkeypatch):
     assert ai_models.list_models('openrouter')[0]['context_window'] == 131072
     assert [r['model'] for r in ai_models.list_models('cerebras')] == ['gpt-oss-120b']
     order = [p['key'] for p in config.status()['providers']]
-    assert order == ['gemini', 'groq', 'cerebras', 'openrouter', 'openai']
+    assert order == ['gemini', 'groq', 'openrouter', 'cerebras', 'openai']
     assert {p['key'] for p in config.active_providers()} >= {'cerebras', 'openrouter'}
 
 

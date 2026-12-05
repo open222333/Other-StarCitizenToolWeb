@@ -42,8 +42,9 @@ PROVIDERS = {
         # GPT-5 系列只接受預設的 temperature，帶了會 400
         'no_temperature': True,
     },
+    # Cerebras 2026-07 起沒有免費額度（綁卡才有一次性 5 美元、30 天試用），要付費才能長期用
     'cerebras': {
-        'label': 'Cerebras',
+        'label': 'Cerebras（沒有免費額度）',
         'base_url': 'https://api.cerebras.ai/v1',
         'default_model': 'gpt-oss-120b',
         'key_url': 'https://cloud.cerebras.ai/',
@@ -57,7 +58,7 @@ PROVIDERS = {
         'free_only': True,
     },
 }
-DEFAULT_ORDER = ['gemini', 'groq', 'cerebras', 'openrouter', 'openai']
+DEFAULT_ORDER = ['gemini', 'groq', 'openrouter', 'cerebras', 'openai']
 
 RULES_MAX = 4000
 #: 預設回答規範（後台「AI 問答 › 回答規範」可以改；清空或「恢復預設」就用這份）
