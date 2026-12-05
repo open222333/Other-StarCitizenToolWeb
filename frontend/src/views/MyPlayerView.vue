@@ -899,6 +899,9 @@
           <template v-for="row in myFleetSort.sorted.value" :key="row._id">
           <tr>
             <td class="ps-3 sf-stack__title">
+              <div class="myfleet-title">
+              <ShipImage :image="row.vehicle?.image" size="thumb" :alt="row.vehicle?.name_zh || row.name" class="myfleet-thumb" />
+              <div class="myfleet-title__text">
               <span class="fw-semibold">{{ row.vehicle?.name_zh || row.name }}</span>
               <span v-if="row.vehicle?.system_note" class="sf-tree-chip ms-1" title="系統說明：同名變體的區別">{{ row.vehicle.system_note }}</span>
               <span v-if="row.vehicle && row.vehicle.is_current === false"
@@ -907,6 +910,8 @@
               <!-- 配件網址直接列在船名下面（好幾艘時按鈕前面標是哪一艘） -->
               <VehicleLoadoutLinks v-for="u in fleetUnitLoadouts(row)" :key="u.n" :links="u.links" :prefix="u.prefix"
                 button-class="btn-loadout" hide-label />
+              </div>
+              </div>
             </td>
             <!-- 手機／平板藏次要欄位（「詳細」裡都看得到）；尺寸 ≥992、租用 ≥1200、aUEC／美金 ≥1400 才顯示，平板與一般筆電不用橫向捲 -->
             <td class="d-none d-md-table-cell" data-label="類型">{{ vehicleTypeLabel(row.vehicle?.vehicle_type) || '—' }}</td>
@@ -952,6 +957,9 @@
                   <h3 class="sf-sheet__title">{{ row.vehicle?.name_zh || row.name }}</h3>
                   <button type="button" class="btn btn-sm btn-secondary" aria-label="關閉" @click="toggleMyFleet(row._id)"><i class="bi bi-x-lg"></i></button>
                 </div>
+                <!-- 大圖（附版權與官方頁面，src/ship_images.py） -->
+                <ShipImage v-if="row.vehicle?.image" :image="row.vehicle.image" size="medium" :alt="row.vehicle?.name_zh || row.name"
+                  credit class="myfleet-img" />
                 <!-- 船艦資訊：欄位名稱＋值的格子，比一長串「·」好讀 -->
                 <div class="myfleet-info">
                   <div v-for="f in fleetInfoFields(row.vehicle)" :key="f.label" class="myfleet-info__item">
@@ -1113,6 +1121,7 @@ import StockWizard from '@/components/StockWizard.vue'
 import SfModal from '@/components/SfModal.vue'
 import { itemTypeOption, itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
 import VehicleDataBrowser from '@/components/VehicleDataBrowser.vue'
+import ShipImage from '@/components/ShipImage.vue'
 import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, SCU_RANGE, vehicleInRanges, vehicleRangeCount, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
@@ -2484,6 +2493,12 @@ watch(() => route.query.find, (f) => {
 .myfleet-info {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
   gap: .3rem 1rem; margin-bottom: .6rem;
+}
+.myfleet-title { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.myfleet-title__text { min-width: 0; }
+.myfleet-img { max-width: 26rem; margin-bottom: .6rem; }
+@media (max-width: 767.98px) {
+  .myfleet-thumb { width: 5rem; }
 }
 .myfleet-info__item { display: flex; gap: .5rem; font-size: 1rem; min-width: 0; }
 .myfleet-info__label { color: var(--sf-text-muted); white-space: nowrap; }

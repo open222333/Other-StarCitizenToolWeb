@@ -1680,6 +1680,10 @@ def job_upstreams() -> dict:
                      {'provider': 'wiki', 'url': f'{wiki}/missions/<uuid>', 'note': '每筆交易一次明細（需求、獎勵）'}]
     from src import rsi_loaners
     out['loaners'] = [{'provider': 'rsi_support', 'url': rsi_loaners.ARTICLE_API, 'note': '借用船清單文章（Loaner Ship Matrix）'}]
+    from src import ship_images
+    out['ship_images'] = [{'provider': 'rsi', 'url': ship_images.MATRIX_URL, 'note': 'Ship Matrix（船名、商店圖網址）'},
+                          {'provider': 'rsi', 'url': 'https://media.robertsspaceindustries.com/<id>/store_small.jpg',
+                           'note': '只下載新船、網址變了、檔案不見的圖（每艘縮圖＋大圖各一張）'}]
     from src.ai import config as ai_config
     out['ai_models'] = [{'provider': 'ai', 'url': f"{meta['base_url']}/models", 'note': f"{meta['label']}的模型清單"}
                         for meta in ai_config.PROVIDERS.values()]

@@ -144,3 +144,6 @@ app/static/admin/
 
 # Claude 傳到這台電腦的截圖／輸出（桌面 App 自動建立的資料夾，不納入版控）
 Claude outputs/
+
+# 艦船圖片（排程「艦船圖片」下載，src/ship_images.py；可以重新產生，不進版控）
+/data/ship_images/

@@ -623,13 +623,21 @@ class VehicleMaster(_MasterBase):
     def with_type(rows: list) -> list:
         """幫每筆載具補上 vehicle_type（ship／ground／gravlev）與中文名稱／角色。
 
+        image：艦船圖片網址（src/ship_images.py，排程「艦船圖片」下載到本機）。
         中文（name_zh／role_zh）是讀取時查表補上的（見 src/sc_zh.py），不存進
         vehicle_master——翻譯表更新不用重新同步就會生效，查不到就是 None。
         """
+        from src import ship_images
+        try:
+            images = ship_images.infos_for([r.get('_id') for r in rows])
+        except Exception:
+            images = {}
         for row in rows:
             row['vehicle_type'] = vehicle_type_of(row)
             row['name_zh'] = vehicle_name_zh(row.get('class_name'), row.get('name'), game_name=row.get('game_name'))
             row['role_zh'] = vehicle_role_zh(row.get('role'))
+            # 艦船圖片（src/ship_images.py）：{thumb, medium, credit, source_url}，沒有就 None
+            row['image'] = images.get(row.get('_id'))
         return rows
 
     @classmethod

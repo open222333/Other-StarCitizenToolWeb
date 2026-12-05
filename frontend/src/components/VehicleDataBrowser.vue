@@ -15,6 +15,10 @@
   概念船（is_concept，RSI 商店有、遊戲裡還沒有，後端接在列表最後，見 src/models/ccu.py 的 concept_ships）：
   標「概念船」／「製作中」，只有美金價與「船價」（上架紀錄），沒有遊戲內數值、不能勾選登記；
   名稱下面列 RSI 官方借用船清單對到的借用船（loaner，同步項目「借用船」）。
+  船圖（待辦 Y4、Y6）：每筆帶 image（排程「艦船圖片」，src/ship_images.py），資料列在船名左邊放縮圖；
+  右上「資料列／卡片」切換（ViewModeToggle，全站共用一個設定，composables/useShipView.js），
+  卡片模式是大一點的船圖＋船名、廠商、角色、尺寸、貨艙、價格，「詳細」開跳出視窗（VehicleDetailBody 共用）。
+  排序、篩選、分頁、勾選登記兩種顯示共用。
 -->
 <template>
   <!-- 換頁載入中保留舊的列（只變淡），不讓頁面瞬間變短；變短會讓瀏覽器把畫面捲到下面去 -->
@@ -23,9 +27,16 @@
     <SfState :loading="loading && !rows.length" :error="loadFailed ? '讀取船艦資料失敗。' : ''" :empty="!rows.length"
       empty-text="沒有符合條件的船艦。" @retry="reload(offset)">
       <!-- 列表外觀跟「我的艦隊」一致：卡片＋hover 表格＋表頭排序（後端排序）；第一欄勾選（批量登記），最後一欄「詳細」「登記」 -->
-      <SortSelect v-if="isPhone" class="mb-2" :sort="sort" :options="SORT_OPTIONS" />
+      <div class="vdb-bar">
+        <SortSelect v-if="isPhone || viewMode === 'cards'" :sort="sort" :options="SORT_OPTIONS" />
+        <label v-if="canRegister && viewMode === 'cards' && selectableRows.length" class="vdb-pick-all">
+          <input class="form-check-input" type="checkbox" :checked="allSelectableChecked"
+            :indeterminate.prop="someSelectableChecked && !allSelectableChecked" @change="togglePage($event.target.checked)">
+          全選本頁</label>
+        <ViewModeToggle v-model="viewMode" class="ms-auto" />
+      </div>
       <p v-if="looseMatch" class="small text-muted mb-2 sf-loose-note"><i class="bi bi-info-circle me-1"></i>沒有以這些字開頭的名稱，以下是名稱中間含有這串字的結果。</p>
-      <div class="card scifi-card">
+      <div v-if="viewMode === 'rows'" class="card scifi-card">
       <div class="card-body p-0">
       <div style="overflow-x: auto">
       <table class="table table-hover align-middle mb-0 sf-stack">
@@ -58,6 +69,9 @@
                 @change="toggleOne(v._id, $event.target.checked)">
             </td>
             <td class="sf-stack__title" :class="{ 'ps-3': !canRegister }">
+              <div class="vdb-title">
+              <ShipImage :image="v.image" size="thumb" :alt="v.name_zh || v.name" class="vdb-thumb" />
+              <div class="vdb-title__text">
               <span class="sf-name">
                 <span class="fw-semibold">{{ v.name_zh || v.name }}</span>
                 <span v-if="v.system_note" class="sf-tree-chip ms-1" title="系統說明：同名變體的區別">{{ v.system_note }}</span>
@@ -70,6 +84,8 @@
               <!-- 概念船：RSI 官方借用船清單（買了先借這些船飛，src/models/ship_loaner.py） -->
               <div v-if="v.loaner?.loaners?.length" class="vdb-loaner">
                 <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>借用船：{{ v.loaner.loaners.map(l => l.name_zh || l.name).join('、') }}
+              </div>
+              </div>
               </div>
             </td>
             <!-- 手機／平板藏次要欄位（「詳細」裡都看得到；手機卡片照樣顯示） -->
@@ -107,16 +123,8 @@
                 <h3 class="sf-sheet__title">{{ v.name_zh || v.name }}</h3>
                 <button type="button" class="btn btn-sm btn-secondary" aria-label="關閉" @click="openId = ''"><i class="bi bi-x-lg"></i></button>
               </div>
-              <div class="vdb-grid">
-                <div v-for="f in infoFields(v)" :key="f.label" class="vdb-field">
-                  <span class="vdb-field__label">{{ f.label }}</span>
-                  <span class="vdb-field__value">{{ f.value }}</span>
-                </div>
-              </div>
-              <div v-if="v.note" class="sf-tree-info vdb-note">{{ v.note }}</div>
-              <!-- 解包船體數值：船體／裝甲 HP、偏轉、減傷、護盾、飛行、尺寸（components/VehicleStatsPanel.vue） -->
-              <VehicleStatsPanel :vehicle-uuid="v._id" :fetcher="fetcher" />
-              <VehiclePriceDetail :vehicle-uuid="v._id" :fetcher="fetcher" player />
+              <!-- 大圖＋欄位＋解包船體數值（VehicleStatsPanel）＋購買／租船地點（VehiclePriceDetail），見 VehicleDetailBody -->
+              <VehicleDetailBody :vehicle="v" :fields="infoFields(v)" :fetcher="fetcher" />
             </td>
           </tr>
           </template>
@@ -124,6 +132,56 @@
       </table>
       </div>
       </div>
+      </div>
+
+      <!-- 卡片模式：一艘一張卡（船圖＋重點欄位＋按鈕），寬螢幕自動多欄、手機一列 1～2 張 -->
+      <div v-else class="vdb-cards">
+        <article v-for="v in rows" :key="v._id" class="vdb-card scifi-card" :class="{ 'is-registered': isRegistered(v) }">
+          <div class="vdb-card__img">
+            <ShipImage :image="v.image" size="thumb" :alt="v.name_zh || v.name" class="ship-img--card" />
+            <label v-if="canRegister && !v.is_concept" class="vdb-card__check">
+              <input class="form-check-input" type="checkbox" :checked="selected.has(v._id)" :disabled="isRegistered(v)"
+                :aria-label="`勾選 ${v.name_zh || v.name}`" @change="toggleOne(v._id, $event.target.checked)">
+            </label>
+          </div>
+          <div class="vdb-card__body">
+            <div class="sf-name">
+              <span class="fw-semibold">{{ v.name_zh || v.name }}</span>
+              <span v-if="v.system_note" class="sf-tree-chip ms-1" title="系統說明：同名變體的區別">{{ v.system_note }}</span>
+              <span v-if="isRegistered(v)" class="sf-chip sf-chip--ok ms-1">已登記</span>
+              <span v-if="v.is_concept" class="sf-chip sf-chip--accent ms-1">{{ v.concept_status === 'production' ? '製作中' : '概念船' }}</span>
+              <span v-if="v.name_zh" class="sf-name__en">{{ v.name }}</span>
+            </div>
+            <div class="vdb-card__meta">
+              <MfrTag v-if="v.manufacturer_name" :name="v.manufacturer_name" :code="v.manufacturer_code" />
+              <span v-if="vehicleRoleLabel(v.role, v.role_zh)">{{ vehicleRoleLabel(v.role, v.role_zh) }}</span>
+              <span v-if="vehicleSizeLabel(v.size_class)">{{ vehicleSizeLabel(v.size_class) }}</span>
+              <span v-if="v.cargo_capacity_scu">{{ fmtNum(v.cargo_capacity_scu) }} SCU</span>
+            </div>
+            <dl class="vdb-card__prices">
+              <div><dt>美金</dt><dd>{{ fmtUsd(v.msrp) }}</dd></div>
+              <div><dt>遊戲幣</dt><dd>{{ fmtAuec(v.uex_price?.buy_min) }}</dd></div>
+              <div><dt>租用</dt><dd>{{ fmtAuec(v.uex_price?.rent_min) }}</dd></div>
+            </dl>
+            <div v-if="v.loaner?.loaners?.length" class="vdb-loaner">
+              <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>借用船：{{ v.loaner.loaners.map(l => l.name_zh || l.name).join('、') }}
+            </div>
+          </div>
+          <div class="vdb-card__actions">
+            <ShipPriceButton v-if="v.is_concept" :fetcher="fetcher" :price-key="v.price_key" :name="v.name_zh || v.name" />
+            <template v-else>
+              <WikeloButton :uuids="[v._id]" :names="wikeloNames(v)" :name="v.name_zh || v.name" />
+              <DefaultLoadoutButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+              <CargoGridButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+              <ShipPriceButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+              <button type="button" class="btn btn-sm btn-info" @click="cardDetail = v">
+                <i class="bi bi-info-circle me-1"></i>詳細</button>
+              <button v-if="canRegister && !isRegistered(v)" type="button" class="btn btn-sm btn-success"
+                :disabled="submitting" :aria-label="`登記 ${v.name_zh || v.name} 到我的艦隊`" @click="register([v._id], 1)">
+                <i class="bi bi-plus-lg me-1"></i>登記</button>
+            </template>
+          </div>
+        </article>
       </div>
       <SfPager v-if="total !== null" class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading" @page="goPage" />
       <!-- 總數未知（只打關鍵字時）SfPager 算不出下一頁，用自己的 -->
@@ -137,6 +195,14 @@
         </div>
       </div>
     </SfState>
+
+    <!-- 卡片模式的「詳細」：跳出視窗（移到 body，避免被外層「登記船艦資料」視窗裁掉） -->
+    <Teleport to="body">
+      <SfModal :id="`${uid}-detail`" :open="!!cardDetail" :title="cardDetail ? (cardDetail.name_zh || cardDetail.name) : ''"
+        icon="bi bi-rocket-takeoff" width="1100px" @update:open="v => { if (!v) cardDetail = null }">
+        <VehicleDetailBody v-if="cardDetail" :vehicle="cardDetail" :fields="infoFields(cardDetail)" :fetcher="fetcher" />
+      </SfModal>
+    </Teleport>
 
     <!-- ── 批量登記列（有勾選才出現；勾選跨頁保留）──────────────── -->
     <!-- sf-sticky-bar：手機上固定在畫面底部 -->
@@ -174,8 +240,11 @@ import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import SfPager from '@/components/SfPager.vue'
 import SfState from '@/components/SfState.vue'
-import VehiclePriceDetail from '@/components/VehiclePriceDetail.vue'
-import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
+import ShipImage from '@/components/ShipImage.vue'
+import SfModal from '@/components/SfModal.vue'
+import VehicleDetailBody from '@/components/VehicleDetailBody.vue'
+import ViewModeToggle from '@/components/ViewModeToggle.vue'
+import { useShipView } from '@/composables/useShipView'
 import CargoGridButton from '@/components/CargoGridButton.vue'
 import DefaultLoadoutButton from '@/components/DefaultLoadoutButton.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
@@ -212,6 +281,9 @@ const offset = ref(0)
 const loading = ref(false)
 const loadFailed = ref(false)
 const openId = ref('')
+// 資料列／卡片（全站共用，記在這台瀏覽器）；卡片模式的「詳細」視窗
+const viewMode = useShipView()
+const cardDetail = ref(null)
 
 const hasNext = computed(() => (total.value === null
   ? rows.value.length >= limit
@@ -342,6 +414,7 @@ async function reload(nextOffset = 0) {
   total.value = data.total ?? null
   looseMatch.value = data.match === 'loose'
   openId.value = ''
+  cardDetail.value = null
 }
 
 let loaded = false
@@ -374,16 +447,32 @@ async function goPage(newOffset) {
 .vdb-check-col { width: 2.5rem; }
 .is-registered > td:not(.sf-stack__actions) { opacity: .7; }
 .vdb-detail { background: var(--sf-panel-2); }
-.vdb-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: .35rem .75rem;
-  margin-bottom: .6rem;
+.vdb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.vdb-pick-all { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; cursor: pointer; }
+.vdb-title { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.vdb-title__text { min-width: 0; }
+@media (max-width: 767.98px) {
+  .vdb-thumb { width: 5rem; }
 }
-.vdb-field { display: flex; gap: .5rem; font-size: 1rem; }
-.vdb-field__label { color: var(--sf-text-muted); white-space: nowrap; }
-.vdb-field__value { color: var(--sf-text-strong); font-weight: 600; }
-.vdb-note { white-space: pre-line; }
+/* 卡片模式：手機一列 1～2 張、寬螢幕自動多欄 */
+.vdb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .75rem; }
+@media (max-width: 575.98px) {
+  .vdb-cards { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; }
+}
+.vdb-card { display: flex; flex-direction: column; min-width: 0; padding: .6rem; border-radius: .5rem; }
+.vdb-card.is-registered .vdb-card__img, .vdb-card.is-registered .vdb-card__body { opacity: .7; }
+.vdb-card__img { position: relative; }
+.vdb-card__check {
+  position: absolute; top: .3rem; left: .3rem; display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: .4rem; background: var(--sf-panel); cursor: pointer;
+}
+.vdb-card__body { flex: 1 1 auto; margin-top: .5rem; min-width: 0; overflow-wrap: anywhere; }
+.vdb-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-top: .35rem;
+  font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
+.vdb-card__prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; margin: .5rem 0 0; }
+.vdb-card__prices dt { font-weight: 400; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); }
+.vdb-card__prices dd { margin: 0; font-weight: 600; color: var(--sf-text-strong); font-size: var(--sf-fs-sm); }
+.vdb-card__actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 /* 手機上 .sf-sticky-bar 由 scifi-theme.css 固定在底部，這裡只管桌機／平板 */
 @media (min-width: 768px) {
   .vdb-submit { position: sticky; bottom: .5rem; z-index: 10; }

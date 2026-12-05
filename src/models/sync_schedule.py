@@ -216,6 +216,8 @@ SYNC_JOBS = [
     ('wikelo', '維克洛', '23 5 * * *'),
     # AI 問答各供應商（Gemini、Groq、OpenAI）的模型清單：新增／停用日期，見 src/ai/models.py；每天一次
     ('ai_models', 'AI 模型清單', '37 5 * * *'),
+    # 艦船圖片：RSI Ship Matrix 的商店圖 → 本機資料夾（新船、網址變了、檔案不見才下載），見 src/ship_images.py；每週一次
+    ('ship_images', '艦船圖片', '29 6 * * 3'),
 ]
 JOB_KEYS = [k for k, _, _ in SYNC_JOBS]
 JOB_LABELS = {k: label for k, label, _ in SYNC_JOBS}
@@ -419,6 +421,7 @@ class SyncJobs:
         'loaners': ('ship_loaners', {'is_current': True}),
         'wikelo': ('wikelo_trades', {'is_current': True}),
         'ai_models': ('ai_models', {}),
+        'ship_images': ('ship_images', {}),
     }
 
     @classmethod

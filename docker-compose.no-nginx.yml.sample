@@ -42,6 +42,8 @@ services:
       - ./run.py:/app/run.py
       - ./conf:/app/conf
       - ./logs:/app/logs
+      # 艦船圖片（src/ship_images.py）
+      - ./data/ship_images:/app/data/ship_images
     depends_on:
       mongo:
         condition: service_healthy

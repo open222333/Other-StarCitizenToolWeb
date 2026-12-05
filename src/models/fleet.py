@@ -179,6 +179,7 @@ def _vehicle_summary(master: dict | None) -> dict | None:
         'is_current': master.get('is_current'),
         'note': master.get('note'),   # 後台手寫的說明
         'system_note': master.get('system_note'),   # 同名變體的區別（自動產生）
+        'image': master.get('image'),   # 艦船圖片（src/ship_images.py）
     }
 
 

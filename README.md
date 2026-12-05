@@ -963,7 +963,7 @@ cd frontend && npm run test:calc
 玩家端 `/player/me` 的藍圖 autocomplete 需要打這裡。
 
 **排程存在 DB 裡，每個資料庫各自一筆（`sync_jobs` collection，`src/models/sync_schedule.py`
-的 `SyncJobs`）**：翻譯、物品、載具、商品、藍圖、勢力、任務、礦物、地點、貨物網格、配裝、CCU、Open Hangar 歷史、借用船、維克洛、AI 模型清單、UEX 價格、UEX 精煉十八個同步項目，
+的 `SyncJobs`）**：翻譯、物品、載具、商品、藍圖、勢力、任務、礦物、地點、貨物網格、配裝、CCU、Open Hangar 歷史、借用船、維克洛、AI 模型清單、艦船圖片、UEX 價格、UEX 精煉十九個同步項目，
 各自有 cron、啟用狀態與上次執行結果。後台「資料同步排程」頁（`/admin/sync-schedule`）
 可以個別改時間、個別「立即同步」，也可以「全部立即同步」。不用改 `tasks/celeryconfig.py`、
 也不用重啟 worker/beat。
@@ -1064,6 +1064,7 @@ curl -s -X POST http://localhost:8090/item/sync \
 | 配裝 | GitHub raw | `scunpacked-data/master/ship-items.json`、`ships.json` | 艦船配件數值 → `ship_item_master`、每艘船的掛點樹 → `ship_loadout_master`（不存 raw） |
 | 維克洛 | Star Citizen Wiki API | `missions?filter[mission_giver]=Wikelo`（清單）、`missions/<uuid>`（每筆明細） | 維克洛的交易 → `wikelo_trades`（`src/models/wikelo.py`）：需求 `hauling_orders`、獎勵 `reward_items`、前置任務。某筆明細抓不到、或筆數少於原有 80%，整輪失敗不下架；API `GET /mission/wikelo`、`/mission/wikelo/<uuid>`（公開） |
 | AI 模型清單 | Gemini／Groq／OpenAI | 各家 OpenAI 相容 API 的 `/models` | 只抓後台「AI 問答」有設 API key 的那家 → `ai_models`（`src/ai/models.py`）：第一次看到記新增日期、清單裡不見了記停用日期（又出現會清掉）、有變動更新最後編輯日期；抓失敗的那家不動。後台 AI 問答的模型下拉選單用這份清單，設定的模型被停用時改用該家預設模型 |
+| 艦船圖片 | RSI | Ship Matrix `https://robertsspaceindustries.com/ship-matrix/index`＋`media.robertsspaceindustries.com` 的商店圖 | 每週三一次。船名用 CCU 同一套比對（`src/models/ccu.py` 的 `match_vehicle`）對到載具 → `ship_images`（`src/ship_images.py`）；圖檔存 `data/ship_images/<uuid>/{thumb,medium}.jpg`（docker compose 掛 `./data/ship_images`，不進版控、可重新產生）。只有新船、官方網址變了、檔案不見／大小 0／checksum 不符才下載，下載失敗不刪舊圖；對不到的船名記在同步紀錄。圖由 `GET /item/vehicles/<uuid>/image/<thumb|medium>` 提供（網址帶 `?v=` 時快取一年） |
 | UEX 價格 | UEX | `/categories/` → `/items/?id_category=<id>` | 每個物品分類一次 |
 | | UEX | `/terminals/`、`/items_prices_all/`、`/commodities/`、`/commodities_prices_all/`、`/commodities_raw_prices_all/`、`/vehicles/`、`/vehicles_purchases_prices_all/`、`/vehicles_rentals_prices_all/` | 價格表會刪掉這次沒出現的舊列（新筆數 ≥ 舊的 50% 才刪）；商品賣價也給玩家頁礦物卡片的「售價」（原礦／精煉品各自能賣的終端，`/mining/sell-prices`） |
 | UEX 精煉 | UEX | `/refineries_yields/`、`/refineries_methods/`、`/refineries_audits/`、`/refineries_capacities/` | 紀錄（audits）以外會刪掉這次沒出現的舊列（同上規則）；精煉產量加成（含近 7／30 天）、方式等級與紀錄彙整、精煉站估算容量 % 給礦物頁用（`/mining/refinery-yields`、`/mining/refinery-methods`、`/mining/refinery-capacities`） |
@@ -1119,6 +1120,7 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 | `ship_loadout_master` | 遊戲 uuid | ~320 | 配裝模擬用的每艘船：掛點樹 `slots`（只留配裝相關的槽）、船體／裝甲（減傷、偏轉、穿透抗性）、穿透倍率、飛行、油箱、同時運作護盾數 `shield_slots`、船本身提供的標籤 `tags`、電源 `power`（發電格數、武器電源池、各類耗電者預設的耗電／EM／冷卻、裝甲訊號倍率、資料集算好的預設訊號）。資料庫 › 艦船與艦長室 › 我的艦隊的「詳細」也用它顯示船體數值（`GET /item/vehicles/<uuid>/stats`，`loadout.ship_stats`：先用 uuid、對不到用 class_name；`components/VehicleStatsPanel.vue`） |
 | `wikelo_trades` | 任務 uuid | ~90 | 維克洛的交易（同步項目「維克洛」）：`requirements: [{item_uuid, name, amount, max_amount, min_scu, max_scu, kind}]`（要交的物品與數量）、`rewards: [{item_uuid, name, amount}]`、維克洛聲望 `reputation_amount`、前置任務 `prerequisite_groups`；物品中文名稱讀取時對主檔 |
 | `ai_models` | `<供應商>:<模型 id>` | ~150 | AI 供應商的模型清單（同步項目「AI 模型清單」）：`provider`、`model`、`chat`（是不是對話模型）、`owned_by`、`context_window`、`released_at`、新增日期 `created_at`、停用日期 `disabled_at`、最後編輯日期 `updated_at`、`last_seen_at` |
+| `ship_images` | 載具 uuid | ~250 | 艦船圖片（同步項目「艦船圖片」）：`rsi_id`、`rsi_name`、`urls`（RSI 官方圖片網址）、`image_url`、`source_url`（官方頁面）、`credit`、`sizes`（本機有的尺寸）、`checksum`、`last_error`、`is_current`、`updated_at` |
 | `cargo_grid_master` | sc-cargo.space 檔名（例如 `c2_herc`） | ~106 | 飛船貨物網格（每格位置、長寬高、貨櫃大小限制）、對到的載具 `vehicle_uuids` |
 | `rsi_ships` | RSI 商店的船 id | ~250 | RSI 商店的船：標準價 `msrp`（美金未稅）、廠商、類型、可飛狀態、對到的載具 `vehicle_uuid`、標準價變動紀錄 `msrp_history`（同步項目「CCU」） |
 | `ccu_offers` | `種類:SKU id:船 id` | — | 商店有賣過的單買 SKU（`ship`）與升級 SKU（`ccu`）：價格、比標準價省多少 `savings`、`is_warbond`／`is_discount`、保險、限量庫存，上架期間 `periods: [{start, end}]` 與價格變動 `price_history`。歷史抓不回來，備份在「CCU 價格紀錄」 |

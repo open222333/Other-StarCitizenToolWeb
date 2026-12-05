@@ -606,6 +606,26 @@ def _sync_ai_models() -> dict:
             **{k: result[k] for k in ('seen', 'written', 'retired')}}
 
 
+def _sync_ship_images(client, stamp: datetime) -> dict:
+    """「艦船圖片」：RSI Ship Matrix → 對到載具 → 只下載需要的（新船、網址變了、檔案不見或壞掉），見 src/ship_images.py。
+    Ship Matrix 抓不到或格式不對整輪失敗；個別圖下載失敗只記錯誤、不刪舊圖。"""
+    from src import ship_images
+    _report(force=True, phase='讀取 RSI Ship Matrix')
+    try:
+        stats = ship_images.sync(client, stamp, progress=lambda done, total: _report(
+            phase='檢查／下載艦船圖片', seen=done, total=total))
+    except ship_images.ShipImageError as err:
+        raise ScDataError(f'ship_images: {err}') from err
+    logger.info('scdata_sync: 艦船圖片 完成 %d 艘（對到 %d、下載 %d、略過 %d、失敗 %d、對不到 %d）',
+                stats['seen'], stats['matched'], stats['downloaded'], stats['skipped'], stats['failed'], stats['unmatched'])
+    if stats['unmatched_names']:
+        logger.info('scdata_sync: 艦船圖片對不到載具：%s', '、'.join(stats['unmatched_names']))
+    return {'resource': 'ship_images', 'collection': ship_images.COLLECTION,
+            'seen': stats['seen'], 'written': stats['downloaded'], 'retired': stats['retired'],
+            'matched': stats['matched'], 'skipped': stats['skipped'], 'failed': stats['failed'],
+            'unmatched': stats['unmatched']}
+
+
 def _sync_openhangar(client, run_id: str, stamp: datetime) -> dict:
     """「Open Hangar 歷史」：openhangar.space 整理的 RSI 商店上架歷史（2021-11 起）→ ship_sale_history。
 
@@ -808,6 +828,13 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
         except Exception as err:
             logger.exception('scdata_sync: AI 模型清單失敗')
             errors.append(f'ai_models: {err}')
+
+    elif key == 'ship_images':
+        try:
+            stats.append(_sync_ship_images(client('rsi'), stamp))
+        except Exception as err:
+            logger.exception('scdata_sync: 艦船圖片失敗')
+            errors.append(f'ship_images: {err}')
 
     elif key == 'loaners':
         try:

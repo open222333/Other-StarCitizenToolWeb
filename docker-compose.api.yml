@@ -28,6 +28,8 @@ services:
       - ./run.py:/app/run.py
       - ./conf:/app/conf
       - ./logs:/app/logs
+      # 艦船圖片（排程「艦船圖片」由 worker 下載、api 提供，src/ship_images.py）
+      - ./data/ship_images:/app/data/ship_images
     depends_on:
       # mysql 不在這裡 —— 專案沒有任何程式 import src.mysql，
       # 而 mysql 服務已改成要 --profile mysql 才啟用（見 docker-compose.db.yml）。

@@ -602,6 +602,31 @@ def get_vehicle_stats(vehicle_id):
     return res
 
 
+@app_item.route('/vehicles/<vehicle_id>/image/<size>', methods=['GET'])
+@public_api
+def get_vehicle_image(vehicle_id, size):
+    """艦船圖片（排程「艦船圖片」從 RSI Ship Matrix 下載到本機，見 src/ship_images.py）。
+    size：thumb（列表縮圖、卡片，約 350×210）／medium（詳細資料用的大圖）。網址帶 ?v=<checksum> 時快取一年。
+    ---
+    tags: [Item]
+    parameters:
+      - {in: path, name: size, type: string, enum: [thumb, medium]}
+    responses:
+      200:
+        description: JPEG 圖片
+      404:
+        description: 沒有這張圖
+    """
+    from flask import send_file
+    from src import ship_images
+    path = ship_images.file_path(vehicle_id, size)
+    if path is None or not path.is_file():
+        return jsonify({'success': False, 'message': '沒有這張圖'}), 404
+    res = send_file(path, mimetype='image/jpeg', conditional=True, max_age=0)
+    res.headers['Cache-Control'] = 'public, max-age=31536000, immutable' if request.args.get('v') else 'public, max-age=86400'
+    return res
+
+
 @app_item.route('/vehicles/<vehicle_id>/prices', methods=['GET'])
 @public_api
 def get_vehicle_prices(vehicle_id):

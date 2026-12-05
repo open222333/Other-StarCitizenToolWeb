@@ -187,7 +187,7 @@
                         </button>
                       </div>
                       <div v-else class="row g-3">
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                           <div class="fw-semibold mb-1">材料</div>
                           <div v-if="!detail.ingredients?.length" class="text-muted">—</div>
                           <div v-for="(ing, i) in detail.ingredients || []" :key="`i${i}`">
@@ -195,7 +195,7 @@
                             <span class="text-muted">· {{ fmtQty(ing) }}</span>
                           </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-6">
                           <div class="fw-semibold mb-1">拆解回收</div>
                           <div v-if="!detail.dismantle_returns?.length" class="text-muted">—</div>
                           <div v-for="(ret, i) in detail.dismantle_returns || []" :key="`r${i}`">
@@ -203,21 +203,26 @@
                             <span class="text-muted">· {{ fmtQty(ret) }}</span>
                           </div>
                         </div>
-                        <div class="col-md-5">
-                          <div class="fw-semibold mb-1">解鎖任務</div>
+                        <div class="col-12">
+                          <div class="fw-semibold mb-1">解鎖任務<span v-if="detailMissions.length" class="text-muted fw-normal ms-1">{{ detailMissions.length }} 個</span></div>
                           <div v-if="!detailMissions.length" class="text-muted">—</div>
-                          <div v-for="m in detailMissions" :key="m._id">
-                            <button v-if="player" type="button" class="btn btn-sm btn-info px-2 text-start" @click="openMissions(bp)">
-                              {{ zhPair(m.title, m.title_zh) }}
-                            </button>
-                            <RouterLink v-else :to="{ path: adminPath('/missions'), query: { id: m._id } }">{{ zhPair(m.title, m.title_zh) }}</RouterLink>
-                            <span class="text-muted">
-                              · {{ factionLabel(m) }}
-                              <template v-if="m.star_systems?.length"> · {{ m.star_systems.map(systemLabel).join('、') }}</template>
-                              <template v-if="m.reward_scope"> · {{ typeLabel(m.reward_scope) }}</template>
-                              <template v-if="m.chance !== null && m.chance !== undefined"> · 機率 {{ fmtChance(m.chance) }}</template>
-                            </span>
+                          <div v-else class="bp-missions">
+                            <div v-for="m in shownMissions" :key="m._id" class="bp-mission">
+                              <button v-if="player" type="button" class="btn btn-sm btn-info px-2 text-start bp-mission__title" @click="openMissions(bp)">
+                                {{ zhPair(m.title, m.title_zh) }}
+                              </button>
+                              <RouterLink v-else :to="{ path: adminPath('/missions'), query: { id: m._id } }" class="bp-mission__title fw-semibold">{{ zhPair(m.title, m.title_zh) }}</RouterLink>
+                              <div class="bp-mission__meta">
+                                <span v-if="m.chance !== null && m.chance !== undefined" class="bp-mission__chance">機率 {{ fmtChance(m.chance) }}</span>
+                                <span v-if="m.faction_name || m.mission_giver">{{ factionLabel(m) }}</span>
+                                <span v-if="m.star_systems?.length">{{ m.star_systems.map(systemLabel).join('、') }}</span>
+                                <span v-if="m.reward_scope">{{ typeLabel(m.reward_scope) }}</span>
+                              </div>
+                            </div>
                           </div>
+                          <button v-if="detailMissions.length > MISSIONS_PREVIEW" type="button" class="btn btn-sm mt-2"
+                            :class="player ? 'btn-secondary' : 'btn-outline-secondary'" @click="missionsAll = !missionsAll">
+                            <i class="bi me-1" :class="missionsAll ? 'bi-chevron-up' : 'bi-chevron-down'"></i>{{ missionsAll ? '收合' : `顯示全部 ${detailMissions.length} 個` }}</button>
                         </div>
                         <div v-if="!player" class="col-12 text-muted">
                           UUID <span class="font-monospace">{{ detail._id }}</span>
@@ -415,6 +420,10 @@ const hasActiveFilters = computed(() => (shared.value
 const expandedId = ref('')
 const detail = ref(null)
 const detailMissions = ref([])
+// 解鎖任務多的藍圖先列前幾個，其餘按「顯示全部」
+const MISSIONS_PREVIEW = 6
+const missionsAll = ref(false)
+const shownMissions = computed(() => (missionsAll.value ? detailMissions.value : detailMissions.value.slice(0, MISSIONS_PREVIEW)))
 const detailLoading = ref(false)
 const missionsRef = ref(null)
 
@@ -492,6 +501,7 @@ async function toggle(bp) {
 async function loadDetail(bp) {
   detail.value = null
   detailMissions.value = []
+  missionsAll.value = false
   detailLoading.value = true
   const [body, mbody] = await Promise.all([
     getJson(`/blueprint/master/${encodeURIComponent(bp._id)}`),
@@ -565,6 +575,16 @@ async function goPage(newOffset) {
 .bp-detail > td { background: var(--bs-tertiary-bg); }
 .scifi-page .bp-detail > td { background: var(--sf-inset); }
 .bp-registered > td { opacity: .6; }
+/* 解鎖任務：一個任務一格，寬螢幕自動多欄，機率等資訊放第二行 */
+.bp-missions { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .5rem; }
+.bp-mission {
+  min-width: 0; padding: .5rem .6rem; border-radius: .5rem; overflow-wrap: anywhere;
+  border: 1px solid var(--sf-border, var(--bs-border-color)); background: var(--sf-panel, var(--bs-body-bg));
+}
+.bp-mission__title { display: inline-block; max-width: 100%; }
+.bp-mission__meta { display: flex; flex-wrap: wrap; gap: .15rem .75rem; margin-top: .3rem;
+  font-size: var(--sf-fs-xs); color: var(--sf-text-muted, var(--bs-secondary-color)); }
+.bp-mission__chance { font-weight: 600; color: var(--sf-accent-2-text, var(--sf-accent-2, var(--bs-body-color))); }
 /* 手機上 .sf-sticky-bar 由 scifi-theme.css 固定在底部，這裡只管桌機／平板 */
 @media (min-width: 768px) {
   .bp-submit { position: sticky; bottom: .5rem; z-index: 10; }
