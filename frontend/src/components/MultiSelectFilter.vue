@@ -14,6 +14,8 @@
   子項目要緊接在父選項後面；勾了父選項＝整類都要，子項目顯示為已勾、不能單獨取消（勾父選項時會清掉已勾的子項目）。
   搜尋時子項目符合也會帶出它的父選項；群組標題整組勾選只勾父選項。
 
+  已選時欄位右側有一顆 ×（清除已選），不用打開下拉就能清掉。
+
   選項少（block 模式、1～4 個、沒有分組與子項目）時不做下拉：選項直接排成一列按鈕，點一下選、再點取消，可以複選
   （inline-max 調門檻，設 0 關掉）。
   有 searchable 的不會變成按鈕：那種是選項會跟著其他條件變動的清單（例如選了星系之後的行星、地點），
@@ -26,7 +28,8 @@
       :class="{ active: modelValue.includes(opt.value) }" :aria-pressed="modelValue.includes(opt.value) ? 'true' : 'false'"
       @click="toggle(opt.value, !modelValue.includes(opt.value))">{{ opt.label }}</button>
   </div>
-  <div v-else ref="rootEl" class="multi-select-filter" :class="{ 'multi-select-filter--block': block }">
+  <div v-else ref="rootEl" class="multi-select-filter"
+    :class="{ 'multi-select-filter--block': block, 'multi-select-filter--has-value': modelValue.length }">
     <button
       :id="id" type="button" class="btn btn-sm btn-outline-secondary multi-select-filter__btn"
       :aria-expanded="open ? 'true' : 'false'" :aria-label="label" @click="toggleOpen"
@@ -36,6 +39,9 @@
       <span v-if="modelValue.length" class="badge bg-primary ms-1">{{ modelValue.length }}</span>
       <i class="bi bi-chevron-down ms-1 small"></i>
     </button>
+    <!-- 清除已選：直接在欄位上（不用打開下拉），疊在按鈕最右邊（箭頭往左讓位） -->
+    <button v-if="modelValue.length" type="button" class="multi-select-filter__clear" :aria-label="`清除${label}`"
+      :title="`清除${label}`" @click.stop="clear"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
 
     <div v-if="open" class="multi-select-filter__panel" role="listbox" :aria-label="label">
       <input v-if="searchable" ref="searchEl" v-model="query" type="search"
@@ -64,9 +70,6 @@
           <span class="small">{{ opt.label }}</span>
         </label>
       </template>
-      <div v-if="modelValue.length" class="multi-select-filter__footer">
-        <button type="button" class="btn btn-sm btn-warning" @click="clear">清除已選</button>
-      </div>
     </div>
   </div>
 </template>
@@ -194,6 +197,15 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 .msf-chips { min-height: calc(1.5em + .5rem + 2px); }
 
 .multi-select-filter { position: relative; display: inline-block; }
+/* 已選時按鈕右側疊一顆清除（×）：按鈕留出空間，箭頭往左讓位 */
+.multi-select-filter--has-value .multi-select-filter__btn { padding-right: 2.1rem; }
+.multi-select-filter__clear {
+  position: absolute; top: 50%; right: .3rem; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center;
+  width: 1.6rem; height: 1.6rem; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; opacity: .7; font-size: .75rem; cursor: pointer;
+}
+.multi-select-filter__clear:hover { opacity: 1; background: rgba(127, 127, 127, .2); }
 
 .multi-select-filter--block { display: block; }
 .multi-select-filter--block .multi-select-filter__btn {
@@ -254,10 +266,4 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 .multi-select-filter__count { opacity: .7; }
 .multi-select-filter__item:hover { background: var(--sf-popover-hover, var(--bs-tertiary-bg)); }
 
-.multi-select-filter__footer {
-  margin-top: .25rem;
-  padding-top: .25rem;
-  border-top: 1px solid var(--bs-border-color);
-  text-align: right;
-}
 </style>
