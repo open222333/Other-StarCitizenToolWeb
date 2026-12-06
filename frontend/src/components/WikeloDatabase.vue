@@ -97,6 +97,7 @@ import SortTh from '@/components/SortTh.vue'
 import WikeloTradePanel from '@/components/WikeloTradePanel.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { getJson } from '@/utils/getJson'
 import { KIND_LABEL, rewardKind, WIKELO_KINDS as KINDS } from '@/utils/wikelo'
 
@@ -107,6 +108,8 @@ const props = defineProps({
   inventory: { type: Array, default: null },
   /** 站內「到維克洛找這個」帶進來的名稱（MyPlayerView 的 ?find=；例如需要的物品按「維克洛換」） */
   find: { type: Object, default: null },
+  /** 搜尋條件、排序、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 const router = useRouter()
 
@@ -138,6 +141,10 @@ async function load() {
   loading.value = false
   if (!res.ok) { error.value = res.message; return }
   rows.value = res.data || []
+  // 分享連結帶的那一筆：打開「需要」視窗
+  const want = rows.value.find(t => t._id === pendingOpen)
+  pendingOpen = ''
+  if (want) openTrade(want)
 }
 let loaded = false
 watch(() => props.active, v => { if (v && !loaded) { loaded = true; load() } }, { immediate: true })
@@ -178,6 +185,7 @@ const shown = computed(() => {
     return texts.some(s => (s || '').toLowerCase().includes(q))
   })
 })
+let pendingOpen = ''
 const sort = useTableSort(shown, { accessors: {
   title: t => t.title_zh || t.title,
   reward: t => (t.rewards?.[0] ? t.rewards[0].name_zh || t.rewards[0].name : ''),
@@ -185,6 +193,22 @@ const sort = useTableSort(shown, { accessors: {
   ready: t => progress(t).missing,
   rep: t => t.reputation_amount || 0,
 } })
+
+// 資料庫的分享連結（composables/useUrlSync.js）：搜尋、獎勵種類、只看可以換、排序、打開的交易
+useUrlSync(props.urlPrefix, {
+  active: () => props.active,
+  read(q) {
+    query.value = urlStr(q.q)
+    kinds.value = urlArr(q.k)
+    readyOnly.value = urlBool(q.ready)
+    if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+    pendingOpen = urlStr(q.o)
+  },
+  write: () => ({
+    q: query.value.trim(), k: kinds.value, ready: readyOnly.value, s: sort.sortKey.value,
+    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '', o: tradeOpen.value && trade.value ? trade.value._id : '',
+  }),
+})
 </script>
 
 <style scoped>

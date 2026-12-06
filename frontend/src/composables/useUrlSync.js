@@ -1,0 +1,138 @@
+// 資料庫分頁的搜尋條件、排序、頁碼、展開的那一筆記在網址上（分享連結：貼給別人打開是同一個畫面）。
+//
+// 每個分頁用自己的前綴（見 DB_URL_PREFIX），不會互相干擾；切到別的分頁時 MyPlayerView 的 syncUrl
+// 會把不是目前分頁的前綴拿掉（dbUrlKeysToDrop）。
+//
+//   useUrlSync('dm_', {
+//     active: () => activePane.value === 'missions',      // 只有顯示中才寫網址
+//     read: q => { msFilter.q = q.q || '' ... },           // 開場讀一次（q 的 key 已經去掉前綴）
+//     write: () => ({ q: msFilter.q, scope: msFilter.scopes }),   // 目前狀態；空字串／空陣列／null 不寫
+//   })
+//
+// 同一個分頁可以有好幾個 useUrlSync（父層的搜尋條件、列表的排序／頁碼），同一個前綴的會合在一起寫；
+// 所有變動停 300ms 後一次 router.replace（不會互相蓋掉，也不會在歷史紀錄堆一堆項目）。
+import { getCurrentInstance, onBeforeUnmount, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+/** 資料庫各分頁的網址前綴（pane → prefix） */
+export const DB_URL_PREFIX = {
+  data: 'di_', bpdata: 'db_', vehicles: 'dv_', components: 'dc_', missions: 'dm_',
+  factions: 'df_', wikelo: 'dw_', minerals: 'dn_', commodities: 'dk_',
+}
+const ALL_PREFIXES = Object.values(DB_URL_PREFIX)
+
+/** 切分頁時要拿掉的 key：資料庫前綴的、但不是目前分頁的 */
+export function dbUrlKeysToDrop(query, pane) {
+  const keep = DB_URL_PREFIX[pane] || null
+  return Object.keys(query).filter(k => ALL_PREFIXES.some(p => k.startsWith(p)) && (!keep || !k.startsWith(keep)))
+}
+
+const syncers = new Set()
+let timer = null
+let routerRef = null
+let routeRef = null
+
+function isEmpty(v) {
+  return v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length)
+}
+
+function flush() {
+  timer = null
+  if (!routerRef || !routeRef) return
+  const query = { ...routeRef.query }
+  // 同一個前綴的（父層的搜尋條件＋列表的排序／頁碼）合在一起：這個前綴底下只留它們現在要寫的 key
+  const byPrefix = new Map()
+  for (const s of syncers) {
+    if (!s.active()) continue
+    const next = byPrefix.get(s.prefix) || {}
+    for (const [k, v] of Object.entries(s.write() || {})) {
+      if (isEmpty(v)) continue
+      next[s.prefix + k] = Array.isArray(v) ? v.map(String) : String(v === true ? 1 : v)
+    }
+    byPrefix.set(s.prefix, next)
+  }
+  let changed = false
+  for (const [prefix, next] of byPrefix) {
+    for (const k of Object.keys(query)) if (k.startsWith(prefix) && !(k in next)) { delete query[k]; changed = true }
+    for (const [k, v] of Object.entries(next)) {
+      if (JSON.stringify(query[k]) !== JSON.stringify(v)) { query[k] = v; changed = true }
+    }
+  }
+  if (changed) routerRef.replace({ query })
+}
+
+/** 馬上把還在等的變動寫進網址（複製連結前用），等網址真的換好 */
+export async function flushUrlNow() {
+  if (timer) { clearTimeout(timer); flush() }
+  await new Promise(r => setTimeout(r, 0))
+}
+
+function schedule() {
+  clearTimeout(timer)
+  timer = setTimeout(flush, 300)
+}
+
+/** 網址值 → 陣列（重複的 key 是陣列、單一的是字串） */
+export const urlArr = v => (v === undefined || v === null ? [] : (Array.isArray(v) ? v : [v]).map(String).filter(Boolean))
+/** 網址值 → 字串 */
+export const urlStr = v => (Array.isArray(v) ? String(v[0] ?? '') : v === undefined || v === null ? '' : String(v))
+/** 網址值 → 布林（'1'＝true、'0'＝false、沒有＝fallback） */
+export const urlBool = (v, fallback = false) => { const s = urlStr(v); return s === '1' ? true : s === '0' ? false : fallback }
+/** 預設值是 true 的開關：關掉時寫 0、開著不寫 */
+export const boolOff = (v, def) => (v === def ? '' : v ? '1' : '0')
+/** 範圍 { min, max } ⇄ 'min-max'（兩邊都空＝不寫） */
+export const rangeOut = r => (r && (r.min !== '' || r.max !== '') ? `${r.min ?? ''}-${r.max ?? ''}` : '')
+export function rangeIn(v) {
+  const m = /^(\d*(?:\.\d+)?)-(\d*(?:\.\d+)?)$/.exec(urlStr(v))
+  return m ? { min: m[1] === '' ? '' : Number(m[1]), max: m[2] === '' ? '' : Number(m[2]) } : { min: '', max: '' }
+}
+
+export function useUrlSync(prefix, { active, read, write }) {
+  routerRef = useRouter()
+  routeRef = useRoute()
+  if (!prefix) return
+  const own = {}
+  for (const [k, v] of Object.entries(routeRef.query)) if (k.startsWith(prefix)) own[k.slice(prefix.length)] = v
+  if (Object.keys(own).length && read) read(own)
+  const s = { prefix, active, write }
+  syncers.add(s)
+  const stop = watch(() => [active(), JSON.stringify(write() || {})], ([on]) => { if (on) schedule() })
+  if (getCurrentInstance()) onBeforeUnmount(() => { stop(); syncers.delete(s) })
+}
+
+/**
+ * 後端分頁列表的排序、頁碼、展開的那一筆（s／d／p／o）。
+ *   const list = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId, limit })
+ *   第一次載入用 reload(list.startOffset())；載入完用 openId.value = list.takeOpen(rows.value) 取代清空
+ */
+export function useListUrl(prefix, { active, sort = null, offset = null, openId = null, limit = 50 }) {
+  const st = { offset: 0, open: '' }
+  useUrlSync(prefix, {
+    active,
+    read(q) {
+      if (sort && q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+      const p = parseInt(urlStr(q.p), 10)
+      if (offset && p > 1) st.offset = (p - 1) * limit
+      if (q.o) st.open = urlStr(q.o)
+    },
+    write: () => ({
+      s: sort?.sortKey.value || '',
+      d: sort?.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '',
+      p: offset && offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+      o: openId ? openId.value : '',
+    }),
+  })
+  return {
+    /** 第一次載入的 offset（網址的頁碼），之後回 0 */
+    startOffset() { const o = st.offset; st.offset = 0; return o },
+    /** 網址要展開的那一筆在這次的資料裡就回它的 id（只用一次），不然回 '' */
+    takeOpen(rows, idOf = r => r._id) {
+      const want = st.open
+      st.open = ''
+      return want && (rows || []).some(r => String(idOf(r)) === want) ? want : ''
+    },
+    /** 還沒用掉的展開 id（自己決定怎麼展開時用） */
+    peekOpen: () => st.open,
+    clearOpen() { st.open = '' },
+  }
+}

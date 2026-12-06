@@ -144,6 +144,7 @@
 
 <script setup>
 import { getJson } from '@/utils/getJson'
+import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
@@ -159,6 +160,8 @@ const props = defineProps({
   cardClass: { type: String, default: 'card scifi-card' },
   /** 點開才載入（玩家頁用 v-show 一直掛著） */
   active: { type: Boolean, default: true },
+  /** 勾選的商品與篩選條件記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 
 // 跟後端 src/models/uex_commodity_price.py 的 MAX_SELECTED 一致
@@ -334,6 +337,21 @@ watch(() => props.active, (v) => {
 }, { immediate: true })
 
 defineExpose({ refresh: () => { loadCommodities(); loadLocations() } })
+
+// 資料庫的分享連結（composables/useUrlSync.js）：勾選的商品（照勾選順序）、名稱、種類、星系／行星／地點
+useUrlSync(props.urlPrefix, {
+  active: () => props.active,
+  read(q) {
+    nameQuery.value = urlStr(q.q)
+    kinds.value = urlArr(q.k)
+    systems.value = urlArr(q.sys)
+    planets.value = urlArr(q.pl)
+    places.value = urlArr(q.pc)
+    selected.value = urlArr(q.c).slice(0, maxSelected)
+  },
+  write: () => ({ q: nameQuery.value.trim(), k: kinds.value, sys: systems.value, pl: planets.value, pc: places.value,
+    c: selected.value }),
+})
 </script>
 
 <style scoped>

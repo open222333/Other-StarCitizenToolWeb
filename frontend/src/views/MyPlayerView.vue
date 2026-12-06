@@ -434,13 +434,21 @@
       v-model:planets="stockFilter.planets" v-model:locations="stockFilter.locations" />
 
 
+    <!-- ══════════ 資料庫：搜尋條件、排序、頁碼、展開的那一筆都記在網址上（composables/useUrlSync.js），
+         複製下來貼給別人就是同一個畫面 ══════════ -->
+    <div v-show="dbPaneActive" class="sf-toolbar">
+      <button type="button" class="btn btn-sm btn-primary" aria-label="複製這一頁的連結" @click="copyDbLink">
+        <i class="bi bi-link-45deg me-1"></i><span class="sf-btn-text">複製連結</span>
+      </button>
+    </div>
+
     <!-- ══════════ 物品 › 物品資料：瀏覽物品主檔（唯讀），自己的搜尋卡（不含地點） ══════════ -->
     <div v-show="activeTab === 'items' && activeSub === 'data'" id="panel-items-data" class="sf-split">
       <InventoryFilterBar :rows="[]" :show-locations="false" show-buyable :type-options="itemTypeTreeOpts"
         v-model:q="itemDataFilter.q" v-model:types="itemDataFilter.types" v-model:buyable="itemDataFilter.buyable"
         v-model:dismantlable="itemDataFilter.dismantlable" v-model:dismantle="itemDataFilter.dismantle"
         :dismantle-options="dismantleOptions" />
-      <ItemDataBrowser :fetcher="playerAuth.playerFetch" :filters="itemDataFilters"
+      <ItemDataBrowser url-prefix="di_" :fetcher="playerAuth.playerFetch" :filters="itemDataFilters"
         :active="activeTab === 'items' && activeSub === 'data'" />
     </div>
 
@@ -448,7 +456,7 @@
          搜尋卡跟「艦長室 › 藍圖」共用（Teleport 移進來）══════════ -->
     <div v-show="itemsBpActive" id="panel-items-bpdata" class="sf-split">
       <div id="items-bp-filters" class="sf-split__side"></div>
-      <BlueprintMasterBrowser player :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
+      <BlueprintMasterBrowser url-prefix="db_" player :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
         :active="itemsBpActive" :shared-filters="itemsBpFilters"
         :registered-uuids="isGuest ? null : myBlueprintUuids" @registered="onBulkRegistered" />
     </div>
@@ -457,35 +465,35 @@
          搜尋卡跟「艦長室 › 艦隊」共用（Teleport 移進來）══════════ -->
     <div v-show="itemsVehActive" id="panel-items-vehicles" class="sf-split">
       <div id="items-veh-filters" class="sf-split__side"></div>
-      <VehicleDataBrowser :fetcher="playerAuth.playerFetch" :filters="fleetFilters" :can-register="!isGuest"
+      <VehicleDataBrowser url-prefix="dv_" :fetcher="playerAuth.playerFetch" :filters="fleetFilters" :can-register="!isGuest"
         :registered-uuids="fleetVehicleUuids" :active="itemsVehActive" @registered="loadFleet" />
     </div>
 
     <!-- ══════════ 資料庫 › 勢力：全部勢力（聲望種類、任務類型、任務數），展開看聲望階級與任務（見 components/FactionDatabase.vue）══════════ -->
     <div v-if="paneOnce('factions')" v-show="activePane === 'factions'" id="panel-items-factions">
-      <FactionDatabase :fetcher="playerAuth.playerFetch" :active="activePane === 'factions'" card-class="card scifi-card"
+      <FactionDatabase url-prefix="df_" :fetcher="playerAuth.playerFetch" :active="activePane === 'factions'" card-class="card scifi-card"
         :registered-uuids="isGuest ? null : myBlueprintUuids" :can-register="!isGuest" @registered="onBulkRegistered" />
     </div>
 
     <!-- ══════════ 資料庫 › 維克洛：維克洛的交易（獎勵、要交的物品與數量，見 components/WikeloDatabase.vue）══════════ -->
     <div v-if="paneOnce('wikelo')" v-show="activePane === 'wikelo'" id="panel-items-wikelo">
-      <WikeloDatabase :fetcher="playerAuth.playerFetch" :active="activePane === 'wikelo'" :inventory="isGuest ? null : myInventory" :find="wikeloFind" />
+      <WikeloDatabase url-prefix="dw_" :fetcher="playerAuth.playerFetch" :active="activePane === 'wikelo'" :inventory="isGuest ? null : myInventory" :find="wikeloFind" />
     </div>
 
     <!-- ══════════ 資料庫 › 飛船組件：選種類列出全部組件與參數（components/ShipComponentDatabase.vue）══════════ -->
     <div v-if="paneOnce('components')" v-show="activePane === 'components'" id="panel-items-components">
-      <ShipComponentDatabase :fetcher="playerAuth.playerFetch" :active="activePane === 'components'" />
+      <ShipComponentDatabase url-prefix="dc_" :fetcher="playerAuth.playerFetch" :active="activePane === 'components'" />
     </div>
 
     <!-- ══════════ 資料庫 › 礦物：每種礦物可以在哪裡挖到（scunpacked 的礦床與地點資料，見 components/MineralDatabase.vue）══════════ -->
     <div v-if="paneOnce('minerals')" v-show="activeTab === 'items' && activeSub === 'minerals'" id="panel-items-minerals">
-      <MineralDatabase :find="mineralFind" :fetcher="playerAuth.playerFetch" :active="activeTab === 'items' && activeSub === 'minerals'"
+      <MineralDatabase url-prefix="dn_" :find="mineralFind" :fetcher="playerAuth.playerFetch" :active="activeTab === 'items' && activeSub === 'minerals'"
         card-class="card scifi-card" />
     </div>
 
     <!-- ══════════ 資料庫 › 商品購買地點：勾選多種商品，列出全部都買得到的交易終端（UEX 價格表）══════════ -->
     <div v-show="activeTab === 'items' && activeSub === 'commodities'" id="panel-items-commodities">
-      <CommodityBuyFinder :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
+      <CommodityBuyFinder url-prefix="dk_" :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
         :active="activeTab === 'items' && activeSub === 'commodities'" />
     </div>
 
@@ -748,6 +756,21 @@
               <MultiSelectFilter id="ms-filter-legal" v-model="msFilter.legality" :options="MS_LEGALITY_OPTIONS"
                 label="合法性" placeholder="全部" block />
             </div>
+            <!-- 聲望：完成後給的聲望種類、得到的聲望數量、聲望門檻（接任務要到哪個階級；「沒有門檻」＝誰都能接） -->
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold mb-1" for="ms-filter-repscope">聲望種類</label>
+              <MultiSelectFilter id="ms-filter-repscope" v-model="msFilter.repScopes" :options="msRepScopeOptions"
+                label="聲望種類" placeholder="全部" block searchable />
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold mb-1" for="ms-filter-standing">聲望門檻</label>
+              <MultiSelectFilter id="ms-filter-standing" v-model="msFilter.standings" :options="msStandingOptions"
+                label="聲望門檻" placeholder="全部" block searchable />
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small fw-semibold mb-1" for="ms-filter-rep">得到的聲望</label>
+              <SfRangeFilter id="ms-filter-rep" v-model="msFilter.rep" :max="msRepMax" :presets="MS_REP_PRESETS" label="得到的聲望" />
+            </div>
             <div class="col-12 col-md-3">
               <span id="ms-filter-more-l" class="form-label small fw-semibold mb-1 d-block">條件</span>
               <div class="sf-pills sf-pills--field" role="group" aria-labelledby="ms-filter-more-l">
@@ -763,7 +786,7 @@
       </div>
     </div>
     <div v-show="activePane === 'missions'" role="tabpanel" id="panel-missions" :aria-labelledby="'tab-missions'">
-      <MissionBrowser :fetcher="playerAuth.playerFetch" :active="activePane === 'missions'"
+      <MissionBrowser url-prefix="dm_" :fetcher="playerAuth.playerFetch" :active="activePane === 'missions'"
         :filters="msFilter" :registered-uuids="isGuest ? null : myBlueprintUuids" :can-register="!isGuest"
         @registered="onBulkRegistered" @faction="openFactionRep" />
     </div>
@@ -1122,6 +1145,8 @@ import SfModal from '@/components/SfModal.vue'
 import { itemTypeOption, itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
 import VehicleDataBrowser from '@/components/VehicleDataBrowser.vue'
 import ShipImage from '@/components/ShipImage.vue'
+import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
+import { copyText } from '@/utils/clipboard'
 import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, SCU_RANGE, vehicleInRanges, vehicleRangeCount, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
@@ -1421,6 +1446,8 @@ function syncUrl() {
   if (activePane.value !== 'squads') delete query.board
   // 新聞全文（components/NewsBoard.vue 的 ?news=）同理
   if (activeTab.value !== 'news') delete query.news
+  // 資料庫各分頁的條件（composables/useUrlSync.js 的前綴 di_、db_、dv_…）只留目前分頁的
+  dbUrlKeysToDrop(query, activeTab.value === 'items' ? activePane.value : '').forEach(k => delete query[k])
   // replace 而不是 push：切分頁不該在歷史紀錄裡堆一堆項目，
   // 但仍然讓「重新整理後留在同一分頁」成立。
   router.replace({ query })
@@ -1966,8 +1993,25 @@ function openFactionRep(f) {
   factionRepOpen.value = true
 }
 const MS_LEGALITY_OPTIONS = [{ value: 'legal', label: '合法' }, { value: 'illegal', label: '違法' }]
-const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: true, hasReward: false })
-const msFacets = ref({ reward_scopes: [], star_systems: [], factions: [] })
+const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: true, hasReward: false,
+  repScopes: [], standings: [], rep: { min: '', max: '' } })
+const msFacets = ref({ reward_scopes: [], star_systems: [], factions: [], rep_scopes: [], standings: [], standing_none: 0, rep_amount_max: 0 })
+// 聲望篩選：種類（中文從 mission_type 翻譯查，跟勢力聲望視窗一樣）、門檻（rep_rank 翻譯；__none__＝沒有門檻）、得到的聲望範圍
+const MS_STANDING_NONE = '__none__'
+const MS_REP_PRESETS = [{ label: '有聲望', min: 1, max: '' }, { label: '500 以下', min: '', max: 500 },
+  { label: '500–2,000', min: 500, max: 2000 }, { label: '2,000 以上', min: 2000, max: '' }]
+const msRepMax = computed(() => Math.max(1000, Math.ceil(msFacets.value.rep_amount_max || 0)))
+const msRepScopeOptions = computed(() => (msFacets.value.rep_scopes || []).map(r => {
+  const zh = translate('mission_type', r.scope)
+  return { value: r.scope, label: `${zh ? `${zh}（${r.scope}）` : r.scope} · ${r.count}` }
+}))
+const msStandingOptions = computed(() => [
+  ...(msFacets.value.standing_none ? [{ value: MS_STANDING_NONE, label: `沒有門檻 · ${msFacets.value.standing_none}` }] : []),
+  ...(msFacets.value.standings || []).map(r => {
+    const zh = translate('rep_rank', r.name)
+    return { value: r.name, label: `${zh ? `${zh}（${r.name}）` : r.name} · ${r.count}` }
+  }),
+])
 const msFactionOptions = computed(() => msFacets.value.factions.map(f => ({
   value: f.uuid, label: f.name_zh ? `${f.name_zh}（${f.name}）` : f.name,
 })))
@@ -1976,10 +2020,12 @@ const zhOption = (domain, en) => { const zh = translate(domain, en); return { va
 const msScopeOptions = computed(() => msFacets.value.reward_scopes.map(s => zhOption('mission_type', s)))
 const msSystemOptions = computed(() => msFacets.value.star_systems.map(s => zhOption('location', s)))
 const msSheetCount = computed(() => msFilter.scopes.length + msFilter.systems.length + msFilter.factions.length
-  + msFilter.legality.length + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0))
+  + msFilter.legality.length + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0)
+  + msFilter.repScopes.length + msFilter.standings.length + (msFilter.rep.min !== '' || msFilter.rep.max !== '' ? 1 : 0))
 const msFilterActive = computed(() => !!msFilter.q.trim() || msSheetCount.value > 0)
 function clearMsFilter() {
-  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: false, hasReward: false })
+  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: false, hasReward: false,
+    repScopes: [], standings: [], rep: { min: '', max: '' } })
 }
 let msFacetsLoaded = false
 watch(activePane, async (tab) => {
@@ -1988,8 +2034,10 @@ watch(activePane, async (tab) => {
   const res = await playerAuth.playerFetch('/mission/facets')
   const body = res?.ok ? await res.json().catch(() => null) : null
   if (body?.success) {
-    msFacets.value = { reward_scopes: [], star_systems: [], factions: [], ...body.data }
-    loadTranslations('mission_type', msFacets.value.reward_scopes)
+    msFacets.value = { reward_scopes: [], star_systems: [], factions: [], rep_scopes: [], standings: [], standing_none: 0,
+      rep_amount_max: 0, ...body.data }
+    loadTranslations('mission_type', [...msFacets.value.reward_scopes, ...msFacets.value.rep_scopes.map(r => r.scope)])
+    loadTranslations('rep_rank', msFacets.value.standings.map(r => r.name))
     loadTranslations('location', msFacets.value.star_systems)
   } else msFacetsLoaded = false
 }, { immediate: true })
@@ -2483,6 +2531,74 @@ watch(() => route.query.find, (f) => {
   delete query.find
   router.replace({ query })
 }, { immediate: true })
+
+// ── 資料庫的分享連結（composables/useUrlSync.js）：各分頁的搜尋條件記在網址上（前綴見 DB_URL_PREFIX），
+// 列表自己的排序、頁碼、展開的那一筆由各列表元件記（url-prefix）。藍圖、艦船的搜尋卡跟艦長室共用，
+// 只在資料庫那一頁顯示時才寫網址。預設值不寫（網址短一點）；預設開著的開關關掉時寫 0。
+const dbPaneActive = computed(() => activeTab.value === 'items' && activePane.value in DB_URL_PREFIX)
+async function copyDbLink() {
+  await flushUrlNow()
+  copyText(window.location.href, { okText: '已複製連結' })
+}
+useUrlSync('di_', {
+  active: () => activeTab.value === 'items' && activeSub.value === 'data',
+  read(q) {
+    itemDataFilter.q = urlStr(q.q)
+    itemDataFilter.types = urlArr(q.t)
+    itemDataFilter.buyable = urlBool(q.buy)
+    itemDataFilter.dismantlable = urlBool(q.dl)
+    itemDataFilter.dismantle = urlArr(q.dm)
+  },
+  write: () => ({ q: itemDataFilter.q.trim(), t: itemDataFilter.types, buy: itemDataFilter.buyable,
+    dl: itemDataFilter.dismantlable, dm: itemDataFilter.dismantle }),
+})
+useUrlSync('db_', {
+  active: () => itemsBpActive.value,
+  read(q) {
+    bpFilterQuery.value = urlStr(q.q)
+    myBpTypes.value = urlArr(q.t)
+    bpHasMissionsOnly.value = urlBool(q.mis, true)
+    itemsBpUnregisteredOnly.value = urlBool(q.unreg)
+  },
+  write: () => ({ q: bpFilterQuery.value.trim(), t: myBpTypes.value, mis: boolOff(bpHasMissionsOnly.value, true),
+    unreg: itemsBpUnregisteredOnly.value }),
+})
+useUrlSync('dv_', {
+  active: () => itemsVehActive.value,
+  read(q) {
+    myFleetQuery.value = urlStr(q.q)
+    myFleetTypes.value = urlArr(q.t)
+    myFleetSizes.value = urlArr(q.sz)
+    myFleetMfrs.value = urlArr(q.mf)
+    myFleetRoles.value = urlArr(q.rl)
+    myFleetAcquire.value = urlArr(q.acq)
+    myFleetConceptOnly.value = urlBool(q.concept)
+    myFleetRange.priceOn = urlArr(q.cur).filter(k => k in myFleetRange.price)
+    for (const k of Object.keys(myFleetRange.price)) if (q[`p_${k}`]) myFleetRange.price[k] = rangeIn(q[`p_${k}`])
+    if (q.scu) myFleetRange.scu = rangeIn(q.scu)
+  },
+  write: () => ({
+    q: myFleetQuery.value.trim(), t: myFleetTypes.value, sz: myFleetSizes.value, mf: myFleetMfrs.value,
+    rl: myFleetRoles.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, cur: myFleetRange.priceOn,
+    ...Object.fromEntries(myFleetRange.priceOn.map(k => [`p_${k}`, rangeOut(myFleetRange.price[k])])),
+    scu: rangeOut(myFleetRange.scu),
+  }),
+})
+useUrlSync('dm_', {
+  active: () => activeTab.value === 'items' && activePane.value === 'missions',
+  read(q) {
+    Object.assign(msFilter, {
+      q: urlStr(q.q), scopes: urlArr(q.t), systems: urlArr(q.sys), factions: urlArr(q.fac), legality: urlArr(q.legal),
+      hasBlueprints: urlBool(q.bp, true), hasReward: urlBool(q.reward), repScopes: urlArr(q.rs), standings: urlArr(q.st),
+      rep: q.rep ? rangeIn(q.rep) : { min: '', max: '' },
+    })
+  },
+  write: () => ({
+    q: msFilter.q.trim(), t: msFilter.scopes, sys: msFilter.systems, fac: msFilter.factions, legal: msFilter.legality,
+    bp: boolOff(msFilter.hasBlueprints, true), reward: msFilter.hasReward, rs: msFilter.repScopes, st: msFilter.standings,
+    rep: rangeOut(msFilter.rep),
+  }),
+})
 </script>
 
 <style scoped>

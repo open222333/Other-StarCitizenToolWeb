@@ -246,6 +246,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { blueprintTypeZh } from '@/utils/blueprintOutputType'
 import { renderMarkdown } from '@/utils/markdown'
 import { loadTranslations, translate } from '@/utils/translations'
@@ -259,6 +260,8 @@ const props = defineProps({
   find: { type: Object, default: null },
   /** 只看這一種礦物（跳出視窗用，例如維克洛需要的礦物）：不顯示搜尋卡、載入後直接展開「詳細」 */
   focus: { type: String, default: '' },
+  /** 搜尋條件、排序、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 
 /** 地點的礦床群組 → 採集方式（其餘群組：打撈、殘骸、化石、戰利品箱不列） */
@@ -397,7 +400,8 @@ const placeOptions = computed(() => {
   }
   return [...seen.values()].sort((a, b) => a.system.localeCompare(b.system) || a.label.localeCompare(b.label))
 })
-watch(system, () => { if (place.value && !placeOptions.value.some(p => p.key === place.value)) place.value = '' })
+// 資料還沒載入時不判斷（分享連結帶進來的地點不能被清掉）
+watch(system, () => { if (place.value && locations.value.length && !placeOptions.value.some(p => p.key === place.value)) place.value = '' })
 const hasFilter = computed(() => !!(query.value.trim() || system.value.length || place.value || method.value))
 function clearFilters() {
   query.value = ''
@@ -495,6 +499,32 @@ const fmtInt = v => (v == null ? '?' : Number(v).toLocaleString('en-US'))
 const bpDetailRef = ref(null)
 const openBlueprint = (b, m) => bpDetailRef.value?.open({ uuid: b._id, name: b.name, name_zh: b.name_zh, output_type: b.output_type }, { material: m.name })
 const { isPhone } = useBreakpoint()
+
+// 資料庫的分享連結（composables/useUrlSync.js）：名稱、星系、地點、採集方式、排序、展開的礦物
+let pendingOpen = ''
+useUrlSync(props.urlPrefix, {
+  active: () => props.active,
+  read(q) {
+    query.value = urlStr(q.q)
+    system.value = urlArr(q.sys)
+    place.value = urlStr(q.place)
+    method.value = urlStr(q.m)
+    if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+    pendingOpen = urlStr(q.o)
+  },
+  write: () => ({
+    q: query.value.trim(), sys: system.value, place: place.value, m: method.value,
+    s: sort.sortKey.value === 'name' && sort.sortDir.value === 'asc' ? '' : sort.sortKey.value,
+    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '', o: openKey.value,
+  }),
+})
+// 資料載好、列表有那一筆時展開一次（會順便載用在哪些藍圖、任務）
+watch(rows, (list) => {
+  if (!pendingOpen || !list.length) return
+  const m = list.find(x => x.key === pendingOpen)
+  pendingOpen = ''
+  if (m && openKey.value !== m.key) toggle(m)
+})
 </script>
 
 <style scoped>

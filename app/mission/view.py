@@ -50,6 +50,10 @@ def list_missions():
       - {in: query, name: legality,      type: string,  description: "legal／illegal，可重複帶"}
       - {in: query, name: has_blueprints, type: integer, description: "1 = 只看會給藍圖的"}
       - {in: query, name: has_reward,    type: integer, description: "1 = 只看有固定報酬金額的"}
+      - {in: query, name: rep_scope,     type: string,  description: "完成後給的聲望種類（reputation_gained.scope），可重複帶多個"}
+      - {in: query, name: rep_min,       type: number,  description: "得到的聲望數量下限"}
+      - {in: query, name: rep_max,       type: number,  description: "得到的聲望數量上限"}
+      - {in: query, name: standing,      type: string,  description: "聲望門檻（階級名稱），可重複帶；__none__ = 沒有門檻"}
       - {in: query, name: missing_zh,    type: integer, description: "1 = 只看沒有中文標題的"}
       - {in: query, name: id,            type: string,  description: "指定單一任務 uuid（從別頁跳過來用）"}
       - {in: query, name: blueprint_uuid, type: string, description: "只看會給這張藍圖的任務"}
@@ -73,6 +77,10 @@ def list_missions():
         legality=_multi('legality'),
         has_blueprints=request.args.get('has_blueprints') == '1',
         has_reward=request.args.get('has_reward') == '1',
+        rep_scopes=_multi('rep_scope'),
+        rep_min=request.args.get('rep_min'),
+        rep_max=request.args.get('rep_max'),
+        standings=_multi('standing'),
         missing_zh=request.args.get('missing_zh') == '1',
         mission_id=(request.args.get('id') or '').strip(),
         blueprint_uuid=(request.args.get('blueprint_uuid') or '').strip(),

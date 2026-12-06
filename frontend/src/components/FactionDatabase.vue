@@ -112,6 +112,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { loadTranslations, translate } from '@/utils/translations'
 
 defineEmits(['registered'])
@@ -123,6 +124,8 @@ const props = defineProps({
   /** 我的藍圖的 blueprint_uuid（展開的任務細節用） */
   registeredUuids: { type: Array, default: null },
   canRegister: { type: Boolean, default: false },
+  /** 搜尋條件、排序、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 
 const zhName = f => f.name_zh || translate('faction', f.name) || ''
@@ -184,6 +187,25 @@ const SORT_OPTIONS = [{ field: 'name', label: '勢力' }, { field: 'mission_coun
 const sort = useTableSort(rows, { key: 'name', accessors: { name: f => zhName(f) || f.name, lawful: f => (f.lawful === true ? 0 : f.lawful === false ? 1 : 2) } })
 const openId = ref('')
 const { isPhone } = useBreakpoint()
+
+// 資料庫的分享連結：任務篩選預設只看「有任務」，全部都要時寫 hm=all
+useUrlSync(props.urlPrefix, {
+  active: () => props.active,
+  read(q) {
+    query.value = urlStr(q.q)
+    scopeSel.value = urlArr(q.scope)
+    typeSel.value = urlArr(q.t)
+    if (q.hm) hasMissions.value = urlStr(q.hm) === 'all' ? [] : urlArr(q.hm)
+    if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+    openId.value = urlStr(q.o)
+  },
+  write: () => ({
+    q: query.value.trim(), scope: scopeSel.value, t: typeSel.value,
+    hm: hasMissions.value.length === 1 && hasMissions.value[0] === '1' ? '' : hasMissions.value.length ? hasMissions.value : 'all',
+    s: sort.sortKey.value === 'name' && sort.sortDir.value === 'asc' ? '' : sort.sortKey.value,
+    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '', o: openId.value,
+  }),
+})
 </script>
 
 <style scoped>

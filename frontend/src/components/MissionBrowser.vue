@@ -1,7 +1,8 @@
 <!--
   玩家頁「任務」分頁的任務列表（唯讀，mission_master）。
 
-  條件全部來自分頁頂端的共用搜尋卡（filters：{ q, scopes, systems, factions, legality, hasBlueprints }），
+  條件全部來自分頁頂端的共用搜尋卡（filters：{ q, scopes, systems, factions, legality, hasBlueprints, hasReward,
+  repScopes（聲望種類）, standings（聲望門檻，__none__＝沒有門檻）, rep（得到的聲望 { min, max }）}），
   走後端分頁／排序（GET /mission/，玩家 token 只看得到玩家頁面顯示的）。
   欄位：任務、類型、勢力、星系、報酬、聲望異動（每個勢力一行）、冷卻時間（秒數換成中文時間）、藍圖。
   藍圖欄比照藍圖分頁：任務會給的所有藍圖（所有獎勵池合起來去重）裡，自己已登記幾張／共幾張
@@ -111,6 +112,7 @@ import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { useListUrl } from '@/composables/useUrlSync'
 import { factionLabel, fmtCooldown, fmtRep, rewardLabel } from '@/utils/mission'
 import MissionDetail from '@/components/MissionDetail.vue'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
@@ -129,6 +131,8 @@ const props = defineProps({
   registeredUuids: { type: Array, default: () => [] },
   /** 能不能在任務細節直接登記藍圖（沒登入＝false） */
   canRegister: { type: Boolean, default: true },
+  /** 排序、頁碼、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 
 const SORT_OPTIONS = [{ field: 'title_zh', label: '任務' }, { field: 'reward_scope', label: '類型' },
@@ -171,6 +175,7 @@ function query(params) {
 
 // 點表頭排序（後端，見 src/models/mission.py 的 SORT_FIELDS）
 const sort = useTableSort(null, { onChange: () => reload(0) })
+const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId: expandedId, limit })
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）
 const looseMatch = ref(false)
 
@@ -190,6 +195,10 @@ async function reload(newOffset = 0) {
     legality: f.legality || [],
     has_blueprints: f.hasBlueprints ? 1 : '',
     has_reward: f.hasReward ? 1 : '',
+    rep_scope: f.repScopes || [],
+    standing: f.standings || [],
+    rep_min: f.rep?.min ?? '',
+    rep_max: f.rep?.max ?? '',
     ...sort.params.value,
     limit, offset: newOffset,
   })}`)
@@ -199,6 +208,7 @@ async function reload(newOffset = 0) {
     rows.value = body.data || []
     total.value = body.total || 0
     looseMatch.value = body.match === 'loose'
+    expandedId.value = listUrl.takeOpen(rows.value)
     loadTranslations('mission_type', rows.value.map(m => m.reward_scope))
     loadTranslations('location', rows.value.flatMap(m => m.star_systems || []))
     loadTranslations('faction', rows.value.flatMap(m => (m.reputation_gained || []).map(r => r.faction)))
@@ -220,7 +230,7 @@ watch(() => props.active, (v) => {
   loaded = true
   props.fetcher('/mission/factions/ladders').then(res => (res?.ok ? res.json() : null))
     .then(body => { if (body?.success) ladders.value = body.data || {} }).catch(() => {})
-  reload(0)
+  reload(listUrl.startOffset())
 }, { immediate: true })
 
 // 共用搜尋卡每打一個字就會換一次，等停手 300ms 再查

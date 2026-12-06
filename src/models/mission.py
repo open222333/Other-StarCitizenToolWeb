@@ -60,7 +60,11 @@ class Mission:
     def _filter(cls, *, query: str = '', reward_scopes=None, star_systems=None,
                 faction_uuids=None, legality=None, has_blueprints: bool = False, has_reward: bool = False,
                 missing_zh: bool = False, mission_id: str = '', blueprint_uuid: str = '',
+                rep_scopes=None, rep_min=None, rep_max=None, standings=None,
                 visible_only: bool = False, visibility=None) -> dict:
+        """rep_scopes＝完成後給的聲望種類（reputation_gained.scope，多選）；rep_min／rep_max＝得到的聲望數量
+        （reputation_gained 裡有一筆落在範圍內，有選種類時要同一筆）；standings＝聲望門檻（min_standing_name，
+        多選，STANDING_NONE＝沒有門檻）。"""
         filt: dict = {'is_current': True}
         add_visibility_filter(filt, visible_only=visible_only, visibility=visibility)
         if (mission_id or '').strip():
@@ -84,6 +88,31 @@ class Mission:
             # 固定報酬（上游 FixedReward）：金額在 reward_min，少數有範圍的在 reward_max；
             # 其他任務的報酬是遊戲接取時依難度動態計算，資料裡沒有數字
             filt['$and'] = [*filt.get('$and', []), {'$or': [{'reward_min': {'$gt': 0}}, {'reward_max': {'$gt': 0}}]}]
+        rep_cond: dict = {}
+        rscopes = _clean_list(rep_scopes)
+        if rscopes:
+            rep_cond['scope'] = _in(rscopes)
+        amount = {}
+        for op, v in (('$gte', rep_min), ('$lte', rep_max)):
+            try:
+                if v not in (None, ''):
+                    amount[op] = float(v)
+            except (TypeError, ValueError):
+                pass
+        if amount:
+            rep_cond['amount'] = amount
+        if rep_cond:
+            filt['reputation_gained'] = {'$elemMatch': rep_cond}
+        wanted = _clean_list(standings)
+        if wanted:
+            ors = []
+            names = [w for w in wanted if w != STANDING_NONE]
+            if names:
+                ors.append({'min_standing_name': {'$in': names}})
+            if STANDING_NONE in wanted:
+                ors += [{'min_standing_name': {'$in': [None, '']}},
+                        {'min_standing_name': {'$regex': 'placeholder', '$options': 'i'}}]
+            filt['$and'] = [*filt.get('$and', []), {'$or': ors}]
         if missing_zh:
             filt['title_zh'] = {'$in': [None, '']}
         if (blueprint_uuid or '').strip():
@@ -183,7 +212,8 @@ class Mission:
 
     @classmethod
     def facets(cls, visible_only: bool = False) -> dict:
-        """篩選下拉用：類型、星系、勢力（含任務數）；visible_only＝只算玩家頁面顯示的任務。"""
+        """篩選下拉用：類型、星系、勢力（含任務數）、聲望種類、聲望門檻（含任務數；none＝沒有門檻的任務數）、
+        得到的聲望最大值（拉條上限）；visible_only＝只算玩家頁面顯示的任務。"""
         col = cls._col()
         cur = add_visibility_filter({'is_current': True}, visible_only=visible_only)
         scopes = sorted(v for v in col.distinct('reward_scope', cur) if v)
@@ -195,10 +225,26 @@ class Mission:
                 'uuid': row['faction_uuid'], 'name': row.get('faction_name') or '',
                 'name_zh': row.get('faction_name_zh'), 'count': 0})
             f['count'] += 1
+        rep_scopes, standings, no_standing, rep_max = {}, {}, 0, 0
+        for row in col.find(cur, {'reputation_gained': 1, 'min_standing_name': 1}):
+            for sc in {r.get('scope') for r in row.get('reputation_gained') or [] if isinstance(r, dict) and r.get('scope')}:
+                rep_scopes[sc] = rep_scopes.get(sc, 0) + 1
+            for r in row.get('reputation_gained') or []:
+                if isinstance(r, dict) and isinstance(r.get('amount'), (int, float)):
+                    rep_max = max(rep_max, r['amount'])
+            name = row.get('min_standing_name')
+            if standing_key(name):
+                standings[name] = standings.get(name, 0) + 1
+            else:
+                no_standing += 1
         return {
             'reward_scopes': scopes,
             'star_systems': systems,
             'factions': sorted(factions.values(), key=lambda f: f['name'].lower()),
+            'rep_scopes': [{'scope': k, 'count': v} for k, v in sorted(rep_scopes.items(), key=lambda kv: kv[0].lower())],
+            'standings': [{'name': k, 'count': v} for k, v in sorted(standings.items(), key=lambda kv: kv[0].lower())],
+            'standing_none': no_standing,
+            'rep_amount_max': rep_max,
         }
 
     @classmethod
@@ -341,6 +387,10 @@ class Mission:
     def count_current(cls) -> int:
         return cls._col().count_documents({'is_current': True})
 
+
+
+#: 聲望門檻篩選的「沒有門檻」（沒有 min_standing_name 或是上游佔位字）
+STANDING_NONE = '__none__'
 
 
 def standing_key(name) -> str:

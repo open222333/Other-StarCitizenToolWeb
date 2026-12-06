@@ -128,6 +128,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { baseColumns, componentColumns, visibleColumns } from '@/utils/componentColumns'
 import { getJson } from '@/utils/getJson'
 import { itemTypeGroup } from '@/utils/itemType'
@@ -139,6 +140,8 @@ const props = defineProps({
   fetcher: { type: Function, required: true },
   /** 目前顯示中（第一次顯示才載資料） */
   active: { type: Boolean, default: false },
+  /** 搜尋條件、排序、打開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 
 const { isPhone } = useBreakpoint()
@@ -198,6 +201,10 @@ async function loadItems(t) {
   const rows = (data || []).filter(it => it.type === t)
   byType.value = { ...byType.value, [t]: rows }
   loadLoadoutZh(rows)
+  // 分享連結帶的那一筆：打開「購買地點」
+  const want = pendingOpen && rows.find(it => String(it.id) === pendingOpen)
+  pendingOpen = ''
+  if (want) openBuy(want)
 }
 
 let started = false
@@ -205,8 +212,14 @@ watch(() => props.active, (on) => {
   if (on && !started) { started = true; loadTypes() }
 }, { immediate: true })
 
-// 換種類：條件清掉（尺寸、等級每種不一樣），排序回預設
+// 換種類：條件清掉（尺寸、等級每種不一樣），排序回預設；分享連結帶進來的那一次不清（條件就是給這個種類的）
+let keepFiltersOnce = false
 watch(type, (t) => {
+  if (keepFiltersOnce) {
+    keepFiltersOnce = false
+    loadItems(t)
+    return
+  }
   sizes.value = []
   grades.value = []
   classes.value = []
@@ -273,6 +286,29 @@ watch(cols, (list) => {
 }, { immediate: true })
 const sort = useTableSort(shown, { accessors })
 const sortOptions = computed(() => cols.value.map(c => ({ field: c.key, label: c.label })))
+
+// 資料庫的分享連結（composables/useUrlSync.js）：種類、名稱、尺寸／等級／分類／廠商、取得方式、排序、打開購買地點的那一筆
+let pendingOpen = ''
+useUrlSync(props.urlPrefix, {
+  active: () => props.active,
+  read(q) {
+    if (q.type) { type.value = urlStr(q.type); keepFiltersOnce = true }
+    query.value = urlStr(q.q)
+    sizes.value = urlArr(q.sz)
+    grades.value = urlArr(q.gr)
+    classes.value = urlArr(q.cl)
+    mfrs.value = urlArr(q.mf)
+    buyOnly.value = urlBool(q.buy)
+    craftOnly.value = urlBool(q.craft)
+    if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+    pendingOpen = urlStr(q.o)
+  },
+  write: () => ({
+    type: type.value, q: query.value.trim(), sz: sizes.value, gr: grades.value, cl: classes.value, mf: mfrs.value,
+    buy: buyOnly.value, craft: craftOnly.value, s: sort.sortKey.value,
+    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '', o: buyOpen.value && buyItem.value ? buyItem.value.id : '',
+  }),
+})
 </script>
 
 <style scoped>

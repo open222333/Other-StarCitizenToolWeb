@@ -286,6 +286,7 @@ import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
 import { loadTranslations, translate } from '@/utils/translations'
 import { useTableSort } from '@/composables/useTableSort'
+import { useListUrl } from '@/composables/useUrlSync'
 import { adminPath } from '@/router'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { blueprintTypeLabel, blueprintTypeOptions } from '@/utils/blueprintOutputType'
@@ -304,6 +305,8 @@ const props = defineProps({
   sharedFilters: { type: Object, default: null },
   /** 玩家頁「登記藍圖資料」：我的藍圖已登記的 blueprint_uuid；null＝不能登記（後台／純瀏覽） */
   registeredUuids: { type: Array, default: null },
+  /** 排序、頁碼、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 const emit = defineEmits(['registered'])
 
@@ -442,6 +445,8 @@ function query(params) {
 
 // 點表頭排序（後端，見 src/models/item.py 的 BlueprintMaster.list_all）
 const sort = useTableSort(null, { onChange: () => reload(0) })
+// 資料庫的分享連結：排序、頁碼、展開的那一筆記在網址上（composables/useUrlSync.js）
+const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId: expandedId, limit })
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）
 const looseMatch = ref(false)
 
@@ -466,6 +471,8 @@ async function reload(newOffset = 0) {
     rows.value = body.data || []
     total.value = body.total || 0
     looseMatch.value = body.match === 'loose'
+    const want = listUrl.takeOpen(rows.value)
+    if (want) toggle(rows.value.find(r => r._id === want))
   } else {
     rows.value = []
     total.value = 0
@@ -542,7 +549,7 @@ watch(() => props.active, (v) => {
   if (!v || loaded) return
   loaded = true
   if (!shared.value) loadTypes()
-  reload(0)
+  reload(listUrl.startOffset())
 }, { immediate: true })
 
 // 共用搜尋卡每打一個字就會換一次，等停手 300ms 再查；還沒展開過（未載入）就先不查

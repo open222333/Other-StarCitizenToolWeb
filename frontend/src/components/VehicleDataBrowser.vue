@@ -259,6 +259,7 @@ import SfModal from '@/components/SfModal.vue'
 import VehicleDetailBody from '@/components/VehicleDetailBody.vue'
 import ViewModeToggle from '@/components/ViewModeToggle.vue'
 import { useShipView } from '@/composables/useShipView'
+import { useListUrl } from '@/composables/useUrlSync'
 import ShipCompareModal from '@/components/ShipCompareModal.vue'
 import { COMPARE_MAX, useShipCompare } from '@/composables/useShipCompare'
 import CargoGridButton from '@/components/CargoGridButton.vue'
@@ -280,6 +281,8 @@ const props = defineProps({
   active: { type: Boolean, default: true },
   /** 能不能登記到我的艦隊（沒登入＝false：沒有勾選欄與「登記」按鈕，只能瀏覽） */
   canRegister: { type: Boolean, default: true },
+  /** 排序、頁碼、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 const emit = defineEmits(['registered'])
 
@@ -402,6 +405,9 @@ const SORT_OPTIONS = [
 ]
 const { isPhone } = useBreakpoint()
 const sort = useTableSort(null, { onChange: () => reload(0) })
+// 資料庫的分享連結：展開的那一筆＝資料列模式展開的、或卡片模式打開「詳細」的
+const openedId = computed(() => cardDetail.value?._id || openId.value)
+const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId: openedId, limit })
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）
 const looseMatch = ref(false)
 
@@ -437,6 +443,9 @@ async function reload(nextOffset = 0) {
   looseMatch.value = data.match === 'loose'
   openId.value = ''
   cardDetail.value = null
+  const want = listUrl.takeOpen(rows.value)
+  if (want && viewMode.value === 'cards') cardDetail.value = rows.value.find(v => v._id === want) || null
+  else if (want) openId.value = want
 }
 
 let loaded = false
@@ -444,7 +453,7 @@ let timer = null
 watch(() => props.active, (v) => {
   if (!v || loaded) return
   loaded = true
-  reload(0)
+  reload(listUrl.startOffset())
 }, { immediate: true })
 // 共用搜尋卡每打一個字就會換一次 filters，等停手 300ms 再查；還沒展開過就先不查
 watch(() => props.filters, () => {

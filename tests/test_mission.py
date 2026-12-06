@@ -653,3 +653,33 @@ def test_missions_for_commodity(client):
     assert rows[0]['haul'] == {'name': 'agricium', 'min_amount': 3, 'max_amount': 3}
     assert 'hauling_summary' not in rows[0]
     assert client.get('/mission/by-commodity').get_json()['data'] == []
+
+
+def test_reputation_filters_and_facets(client, auth_headers, app):
+    """資料庫 › 任務的聲望篩選：聲望種類、得到的聲望數量、聲望門檻（含「沒有門檻」）。"""
+    _insert_mission('r1', 'Rep One', reputation_gained=[{'faction': 'A', 'scope': 'Standing', 'amount': 500}],
+                    min_standing_name='Neutral')
+    _insert_mission('r2', 'Rep Two', reputation_gained=[{'faction': 'A', 'scope': 'Hauling', 'amount': 3000},
+                                                       {'faction': 'B', 'scope': 'Standing', 'amount': 100}],
+                    min_standing_name='Trusted')
+    _insert_mission('r3', 'Rep Three', reputation_gained=[], min_standing_name='PLACEHOLDER_RANK')
+    _insert_mission('r4', 'Rep Four')
+
+    def ids(qs):
+        body = client.get(f'/mission/?{qs}', headers=auth_headers).get_json()
+        return sorted(r['_id'] for r in body['data'])
+
+    assert ids('rep_scope=Standing') == ['r1', 'r2']
+    assert ids('rep_scope=Hauling&rep_scope=Standing') == ['r1', 'r2']
+    assert ids('rep_min=1000') == ['r2']
+    assert ids('rep_min=200&rep_max=1000') == ['r1']
+    assert ids('rep_scope=Standing&rep_min=1000') == [], '種類和數量要是同一筆'
+    assert ids('standing=Trusted') == ['r2']
+    assert ids('standing=__none__') == ['r3', 'r4']
+    assert ids('standing=__none__&standing=Neutral') == ['r1', 'r3', 'r4']
+    assert ids('rep_min=abc') == ['r1', 'r2', 'r3', 'r4'], '數字格式不對就不篩'
+
+    f = client.get('/mission/facets', headers=auth_headers).get_json()['data']
+    assert f['rep_scopes'] == [{'scope': 'Hauling', 'count': 1}, {'scope': 'Standing', 'count': 2}]
+    assert f['standings'] == [{'name': 'Neutral', 'count': 1}, {'name': 'Trusted', 'count': 1}]
+    assert f['standing_none'] == 2 and f['rep_amount_max'] == 3000

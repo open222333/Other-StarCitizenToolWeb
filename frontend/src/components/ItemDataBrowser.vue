@@ -105,6 +105,7 @@ import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { useListUrl } from '@/composables/useUrlSync'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import ItemDetail from '@/components/ItemDetail.vue'
 import { itemTypeLabel, loadItemTypeZh } from '@/utils/itemType'
@@ -118,6 +119,8 @@ const props = defineProps({
   filters: { type: Object, default: () => ({}) },
   /** 點開才載入（玩家頁用 v-show 一直掛著） */
   active: { type: Boolean, default: true },
+  /** 排序、頁碼、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
+  urlPrefix: { type: String, default: '' },
 })
 
 const limit = 30
@@ -156,7 +159,7 @@ async function reload(nextOffset = 0) {
   total.value = data.total || 0
   looseMatch.value = data.match === 'loose'
   loadItemTypeZh(rows.value.map(r => r.type), rows.value.map(r => r.sub_type))
-  openId.value = ''
+  openId.value = listUrl.takeOpen(rows.value)
 }
 
 // ── 欄位名稱＋排序（後端排序：name／type／size／grade／manufacturer_name／dismantle_scu）──
@@ -176,6 +179,7 @@ function toggle(it) {
   openId.value = openId.value === it._id ? '' : it._id
 }
 const sort = useTableSort(null, { onChange: () => reload(0) })
+const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId, limit })
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）
 const looseMatch = ref(false)
 
@@ -194,7 +198,7 @@ let timer = null
 watch(() => props.active, (v) => {
   if (!v || loaded) return
   loaded = true
-  reload(0)
+  reload(listUrl.startOffset())
 }, { immediate: true })
 // 共用搜尋卡每打一個字就會換一次 filters，等停手 300ms 再查；還沒展開過就先不查
 watch(() => props.filters, (f) => {
