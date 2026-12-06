@@ -700,3 +700,40 @@ def test_rep_zh_report(app, capsys):
     assert [(k, n) for k, n, _ in d['scopes']] == [('Hauling', 2)] and [(k, n) for k, n, _ in d['standings']] == [('Trusted', 1)]
     rep_zh_report.main(['--missing'])
     assert '聲望門檻' in capsys.readouterr().out
+
+
+def test_rep_zh_report_candidates(app, capsys):
+    from src.mongo import get_db
+    from src import rep_zh_report
+    get_db()['sc_translations'].insert_many([
+        {'_id': 'RepScope_Battaglia_Name', 'source': 'game', 'en_norm': 'battaglia', 'text': {'en': 'Battaglia', 'zh-TW': '巴塔利亞'}},
+        {'_id': 'RepStanding_Racer_Rookie', 'source': 'game', 'en_norm': 'rookie', 'text': {'en': 'Rookie', 'zh-TW': '新手'}},
+    ])
+    assert rep_zh_report.candidates('MissionProviderReputation_Battaglia')[0][0] == 'RepScope_Battaglia_Name'
+    assert rep_zh_report.candidates('Rookie')[0][2] == '新手'
+    get_db()['mission_master'].insert_one({'_id': 'x', 'is_current': True, 'reputation_gained': [{'scope': 'Wikelo_X'}]})
+    rep_zh_report.main(['--candidates'])
+    assert 'Wikelo_X' in capsys.readouterr().out
+
+
+def test_standing_check(app, capsys):
+    """任務聲望門檻檢查（src/standing_check.py）：階序、最低＝最高、落在最高階、對照 rank_index。"""
+    from src.mongo import get_db
+    from src import standing_check
+    ladder = {'scope_name': 'FactionReputation', 'display_name': 'Standing', 'standings': [
+        {'name': 'R0', 'display_name': 'Neutral', 'min_reputation': 0},
+        {'name': 'R5', 'display_name': 'Head Contractor', 'min_reputation': 38000},
+        {'name': 'R6', 'display_name': 'Elite Contractor', 'min_reputation': 95250},
+        {'name': 'Neg', 'display_name': 'Hostile', 'min_reputation': -1}]}
+    get_db()['faction_master'].insert_one({'_id': 'fx', 'name': 'InterSec', 'reputation_ladder': ladder})
+    _insert_mission('s1', 'Draw Out Maulers', faction_uuid='fx', faction_name='InterSec',
+                    min_standing_name='Elite Contractor', max_standing_name='Elite Contractor', rank_index=5)
+    _insert_mission('s2', 'Easy Job', faction_uuid='fx', faction_name='InterSec',
+                    min_standing_name='Neutral', max_standing_name='Elite Contractor', rank_index=0)
+    _insert_mission('s3', 'Odd Job', faction_uuid='fx', faction_name='InterSec', min_standing_name='Unknown Rank')
+    d = standing_check.check()
+    assert d['total'] == 3 and d['not_in_ladder'] == 1 and d['min_eq_max'] == 1 and d['min_at_top'] == 1
+    assert dict(d['min_idx_vs_rank_index'])[(2, 5)] == 1 and dict(d['min_idx_vs_rank_index'])[(0, 0)] == 1
+    standing_check.main(['draw out'])
+    out = capsys.readouterr().out
+    assert 'Draw Out Maulers' in out and 'Easy Job' not in out and '〔2/2〕' in out
