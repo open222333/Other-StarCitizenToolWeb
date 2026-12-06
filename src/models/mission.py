@@ -213,7 +213,8 @@ class Mission:
     @classmethod
     def facets(cls, visible_only: bool = False) -> dict:
         """篩選下拉用：類型、星系、勢力（含任務數）、聲望種類、聲望門檻（含任務數；none＝沒有門檻的任務數）、
-        得到的聲望最大值（拉條上限）；visible_only＝只算玩家頁面顯示的任務。"""
+        得到的聲望最大值（拉條上限）、rep_by_faction（{勢力 uuid: {scopes: {種類: 任務數}, standings: {門檻: 任務數},
+        none: 沒門檻的任務數}}，選了勢力時聲望種類／門檻只列那幾個勢力有的）；visible_only＝只算玩家頁面顯示的任務。"""
         col = cls._col()
         cur = add_visibility_filter({'is_current': True}, visible_only=visible_only)
         scopes = sorted(v for v in col.distinct('reward_scope', cur) if v)
@@ -226,17 +227,23 @@ class Mission:
                 'name_zh': row.get('faction_name_zh'), 'count': 0})
             f['count'] += 1
         rep_scopes, standings, no_standing, rep_max = {}, {}, 0, 0
-        for row in col.find(cur, {'reputation_gained': 1, 'min_standing_name': 1}):
+        # 每個勢力（發布任務的 faction_uuid）各自的聲望種類、門檻任務數：選了勢力時前端只列那幾個勢力有的
+        by_faction: dict = {}
+        for row in col.find(cur, {'reputation_gained': 1, 'min_standing_name': 1, 'faction_uuid': 1}):
+            bf = by_faction.setdefault(row.get('faction_uuid') or '', {'scopes': {}, 'standings': {}, 'none': 0})
             for sc in {r.get('scope') for r in row.get('reputation_gained') or [] if isinstance(r, dict) and r.get('scope')}:
                 rep_scopes[sc] = rep_scopes.get(sc, 0) + 1
+                bf['scopes'][sc] = bf['scopes'].get(sc, 0) + 1
             for r in row.get('reputation_gained') or []:
                 if isinstance(r, dict) and isinstance(r.get('amount'), (int, float)):
                     rep_max = max(rep_max, r['amount'])
             name = row.get('min_standing_name')
             if standing_key(name):
                 standings[name] = standings.get(name, 0) + 1
+                bf['standings'][name] = bf['standings'].get(name, 0) + 1
             else:
                 no_standing += 1
+                bf['none'] += 1
         return {
             'reward_scopes': scopes,
             'star_systems': systems,
@@ -245,6 +252,7 @@ class Mission:
             'standings': [{'name': k, 'count': v} for k, v in sorted(standings.items(), key=lambda kv: kv[0].lower())],
             'standing_none': no_standing,
             'rep_amount_max': rep_max,
+            'rep_by_faction': {k: v for k, v in by_faction.items() if k},
         }
 
     @classmethod

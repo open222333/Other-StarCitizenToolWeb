@@ -2001,17 +2001,47 @@ const MS_STANDING_NONE = '__none__'
 const MS_REP_PRESETS = [{ label: '有聲望', min: 1, max: '' }, { label: '500 以下', min: '', max: 500 },
   { label: '500–2,000', min: 500, max: 2000 }, { label: '2,000 以上', min: 2000, max: '' }]
 const msRepMax = computed(() => Math.max(1000, Math.ceil(msFacets.value.rep_amount_max || 0)))
-const msRepScopeOptions = computed(() => (msFacets.value.rep_scopes || []).map(r => {
-  const zh = translate('mission_type', r.scope)
-  return { value: r.scope, label: `${zh ? `${zh}（${r.scope}）` : r.scope} · ${r.count}` }
+// 選了勢力時，聲望種類／門檻只列那幾個勢力的任務有的（數字也只算那幾個勢力）；沒選勢力＝全部
+const msRepFacet = computed(() => {
+  const f = msFacets.value
+  const picked = msFilter.factions
+  if (!picked.length || !f.rep_by_faction) {
+    return {
+      scopes: Object.fromEntries((f.rep_scopes || []).map(r => [r.scope, r.count])),
+      standings: Object.fromEntries((f.standings || []).map(r => [r.name, r.count])),
+      none: f.standing_none || 0,
+    }
+  }
+  const out = { scopes: {}, standings: {}, none: 0 }
+  for (const uuid of picked) {
+    const b = f.rep_by_faction[uuid]
+    if (!b) continue
+    for (const [k, n] of Object.entries(b.scopes || {})) out.scopes[k] = (out.scopes[k] || 0) + n
+    for (const [k, n] of Object.entries(b.standings || {})) out.standings[k] = (out.standings[k] || 0) + n
+    out.none += b.none || 0
+  }
+  return out
+})
+const byName = (a, b) => a[0].toLowerCase().localeCompare(b[0].toLowerCase())
+const msRepScopeOptions = computed(() => Object.entries(msRepFacet.value.scopes).sort(byName).map(([scope, count]) => {
+  const zh = translate('mission_type', scope)
+  return { value: scope, label: `${zh ? `${zh}（${scope}）` : scope} · ${count}` }
 }))
 const msStandingOptions = computed(() => [
-  ...(msFacets.value.standing_none ? [{ value: MS_STANDING_NONE, label: `沒有門檻 · ${msFacets.value.standing_none}` }] : []),
-  ...(msFacets.value.standings || []).map(r => {
-    const zh = translate('rep_rank', r.name)
-    return { value: r.name, label: `${zh ? `${zh}（${r.name}）` : r.name} · ${r.count}` }
+  ...(msRepFacet.value.none ? [{ value: MS_STANDING_NONE, label: `沒有門檻 · ${msRepFacet.value.none}` }] : []),
+  ...Object.entries(msRepFacet.value.standings).sort(byName).map(([name, count]) => {
+    const zh = translate('rep_rank', name)
+    return { value: name, label: `${zh ? `${zh}（${name}）` : name} · ${count}` }
   }),
 ])
+// 換勢力時，已選但新勢力沒有的聲望種類／門檻拿掉（選項還沒載入時不動，分享連結帶進來的條件不會被清掉）
+watch(() => [...msFilter.factions], () => {
+  if (!msFacets.value.rep_by_faction) return
+  const scopes = new Set(msRepScopeOptions.value.map(o => o.value))
+  const stands = new Set(msStandingOptions.value.map(o => o.value))
+  if (msFilter.repScopes.some(v => !scopes.has(v))) msFilter.repScopes = msFilter.repScopes.filter(v => scopes.has(v))
+  if (msFilter.standings.some(v => !stands.has(v))) msFilter.standings = msFilter.standings.filter(v => stands.has(v))
+})
 const msFactionOptions = computed(() => msFacets.value.factions.map(f => ({
   value: f.uuid, label: f.name_zh ? `${f.name_zh}（${f.name}）` : f.name,
 })))

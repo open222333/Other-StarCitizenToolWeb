@@ -664,6 +664,8 @@ def test_reputation_filters_and_facets(client, auth_headers, app):
                     min_standing_name='Trusted')
     _insert_mission('r3', 'Rep Three', reputation_gained=[], min_standing_name='PLACEHOLDER_RANK')
     _insert_mission('r4', 'Rep Four')
+    _insert_mission('r5', 'Other Faction', faction_uuid='f9', reputation_gained=[{'scope': 'Bounty', 'amount': 50}],
+                    min_standing_name='Hostile', is_current=False)
 
     def ids(qs):
         body = client.get(f'/mission/?{qs}', headers=auth_headers).get_json()
@@ -683,3 +685,18 @@ def test_reputation_filters_and_facets(client, auth_headers, app):
     assert f['rep_scopes'] == [{'scope': 'Hauling', 'count': 1}, {'scope': 'Standing', 'count': 2}]
     assert f['standings'] == [{'name': 'Neutral', 'count': 1}, {'name': 'Trusted', 'count': 1}]
     assert f['standing_none'] == 2 and f['rep_amount_max'] == 3000
+    assert f['rep_by_faction']['f1'] == {'scopes': {'Standing': 2, 'Hauling': 1},
+                                         'standings': {'Neutral': 1, 'Trusted': 1}, 'none': 2}
+
+
+def test_rep_zh_report(app, capsys):
+    from src.mongo import get_db
+    from src import rep_zh_report
+    get_db()['mission_master'].insert_many([
+        {'_id': 'a', 'is_current': True, 'reputation_gained': [{'scope': 'Hauling', 'amount': 1}], 'min_standing_name': 'Trusted'},
+        {'_id': 'b', 'is_current': True, 'reputation_gained': [{'scope': 'Hauling'}], 'min_standing_name': 'PLACEHOLDER'},
+    ])
+    d = rep_zh_report.report()
+    assert [(k, n) for k, n, _ in d['scopes']] == [('Hauling', 2)] and [(k, n) for k, n, _ in d['standings']] == [('Trusted', 1)]
+    rep_zh_report.main(['--missing'])
+    assert '聲望門檻' in capsys.readouterr().out
