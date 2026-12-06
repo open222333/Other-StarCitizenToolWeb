@@ -1147,6 +1147,7 @@ import VehicleDataBrowser from '@/components/VehicleDataBrowser.vue'
 import ShipImage from '@/components/ShipImage.vue'
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { copyText } from '@/utils/clipboard'
+import { REP_PRESETS, keepIn, repFacetFor, repMaxOf, repScopeOptions, standingOptions } from '@/utils/missionRepFilter'
 import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, SCU_RANGE, vehicleInRanges, vehicleRangeCount, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
@@ -1996,51 +1997,19 @@ const MS_LEGALITY_OPTIONS = [{ value: 'legal', label: '合法' }, { value: 'ille
 const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: true, hasReward: false,
   repScopes: [], standings: [], rep: { min: '', max: '' } })
 const msFacets = ref({ reward_scopes: [], star_systems: [], factions: [], rep_scopes: [], standings: [], standing_none: 0, rep_amount_max: 0 })
-// 聲望篩選：種類（中文從 mission_type 翻譯查，跟勢力聲望視窗一樣）、門檻（rep_rank 翻譯；__none__＝沒有門檻）、得到的聲望範圍
-const MS_STANDING_NONE = '__none__'
-const MS_REP_PRESETS = [{ label: '有聲望', min: 1, max: '' }, { label: '500 以下', min: '', max: 500 },
-  { label: '500–2,000', min: 500, max: 2000 }, { label: '2,000 以上', min: 2000, max: '' }]
-const msRepMax = computed(() => Math.max(1000, Math.ceil(msFacets.value.rep_amount_max || 0)))
-// 選了勢力時，聲望種類／門檻只列那幾個勢力的任務有的（數字也只算那幾個勢力）；沒選勢力＝全部
-const msRepFacet = computed(() => {
-  const f = msFacets.value
-  const picked = msFilter.factions
-  if (!picked.length || !f.rep_by_faction) {
-    return {
-      scopes: Object.fromEntries((f.rep_scopes || []).map(r => [r.scope, r.count])),
-      standings: Object.fromEntries((f.standings || []).map(r => [r.name, r.count])),
-      none: f.standing_none || 0,
-    }
-  }
-  const out = { scopes: {}, standings: {}, none: 0 }
-  for (const uuid of picked) {
-    const b = f.rep_by_faction[uuid]
-    if (!b) continue
-    for (const [k, n] of Object.entries(b.scopes || {})) out.scopes[k] = (out.scopes[k] || 0) + n
-    for (const [k, n] of Object.entries(b.standings || {})) out.standings[k] = (out.standings[k] || 0) + n
-    out.none += b.none || 0
-  }
-  return out
-})
-const byName = (a, b) => a[0].toLowerCase().localeCompare(b[0].toLowerCase())
-const msRepScopeOptions = computed(() => Object.entries(msRepFacet.value.scopes).sort(byName).map(([scope, count]) => {
-  const zh = translate('mission_type', scope)
-  return { value: scope, label: `${zh ? `${zh}（${scope}）` : scope} · ${count}` }
-}))
-const msStandingOptions = computed(() => [
-  ...(msRepFacet.value.none ? [{ value: MS_STANDING_NONE, label: `沒有門檻 · ${msRepFacet.value.none}` }] : []),
-  ...Object.entries(msRepFacet.value.standings).sort(byName).map(([name, count]) => {
-    const zh = translate('rep_rank', name)
-    return { value: name, label: `${zh ? `${zh}（${name}）` : name} · ${count}` }
-  }),
-])
+// 聲望篩選：種類、門檻（選了勢力時只列那幾個勢力有的）、得到的聲望範圍（utils/missionRepFilter.js，後台任務資料庫共用）
+const MS_REP_PRESETS = REP_PRESETS
+const msRepMax = computed(() => repMaxOf(msFacets.value))
+const msRepFacet = computed(() => repFacetFor(msFacets.value, msFilter.factions))
+const msRepScopeOptions = computed(() => repScopeOptions(msRepFacet.value))
+const msStandingOptions = computed(() => standingOptions(msRepFacet.value))
 // 換勢力時，已選但新勢力沒有的聲望種類／門檻拿掉（選項還沒載入時不動，分享連結帶進來的條件不會被清掉）
 watch(() => [...msFilter.factions], () => {
   if (!msFacets.value.rep_by_faction) return
-  const scopes = new Set(msRepScopeOptions.value.map(o => o.value))
-  const stands = new Set(msStandingOptions.value.map(o => o.value))
-  if (msFilter.repScopes.some(v => !scopes.has(v))) msFilter.repScopes = msFilter.repScopes.filter(v => scopes.has(v))
-  if (msFilter.standings.some(v => !stands.has(v))) msFilter.standings = msFilter.standings.filter(v => stands.has(v))
+  const rs = keepIn(msFilter.repScopes, msRepScopeOptions.value)
+  if (rs) msFilter.repScopes = rs
+  const st = keepIn(msFilter.standings, msStandingOptions.value)
+  if (st) msFilter.standings = st
 })
 const msFactionOptions = computed(() => msFacets.value.factions.map(f => ({
   value: f.uuid, label: f.name_zh ? `${f.name_zh}（${f.name}）` : f.name,

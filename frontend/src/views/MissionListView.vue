@@ -26,7 +26,7 @@
       </AdminSearchField>
       <AdminSearchField label="勢力／NPC" for-id="mission-faction">
         <MultiSelectFilter id="mission-faction" :model-value="factions" label="勢力" :options="factionOptions" searchable block placeholder="全部"
-          @update:model-value="v => { factions = v; reload(0) }" />
+          @update:model-value="v => { factions = v; pruneRep(); reload(0) }" />
       </AdminSearchField>
       <AdminSearchField label="星系" for-id="mission-system" col="col-6 col-md-3 col-xl">
         <MultiSelectFilter id="mission-system" :model-value="systems" label="星系" :options="facets.star_systems" block placeholder="全部"
@@ -36,12 +36,26 @@
         <MultiSelectFilter id="mission-legality" :model-value="legality" label="合法性" :options="LEGALITY_OPTIONS" block placeholder="全部"
           @update:model-value="v => { legality = v; reload(0) }" />
       </AdminSearchField>
+      <!-- 聲望：跟玩家頁資料庫 › 任務一樣（utils/missionRepFilter.js）；選了勢力時種類／門檻只列那幾個勢力有的 -->
+      <AdminSearchField label="聲望種類" for-id="mission-repscope">
+        <MultiSelectFilter id="mission-repscope" :model-value="repScopes" label="聲望種類" :options="repScopeOpts" searchable block placeholder="全部"
+          @update:model-value="v => { repScopes = v; reload(0) }" />
+      </AdminSearchField>
+      <AdminSearchField label="聲望門檻" for-id="mission-standing">
+        <MultiSelectFilter id="mission-standing" :model-value="standings" label="聲望門檻" :options="standingOpts" searchable block placeholder="全部"
+          @update:model-value="v => { standings = v; reload(0) }" />
+      </AdminSearchField>
+      <AdminSearchField label="得到的聲望" for-id="mission-rep" col="col-12 col-md-6 col-xl-4">
+        <SfRangeFilter id="mission-rep" :model-value="rep" :max="repMax" :presets="REP_PRESETS" label="得到的聲望"
+          @update:model-value="v => { rep = v; reloadSoon() }" />
+      </AdminSearchField>
       <AdminSearchField label="玩家頁面" for-id="mission-visible" col="col-6 col-md-3 col-xl">
         <SfChoice id="mission-visible" :model-value="playerVisible" :options="VISIBLE_CHOICES" label="玩家頁面"
           @update:model-value="v => { playerVisible = v; reload(0) }" />
       </AdminSearchField>
       <template #options>
         <SfToggle :model-value="hasBlueprints" @update:model-value="v => { hasBlueprints = v; reload(0) }">只看有藍圖</SfToggle>
+        <SfToggle :model-value="hasReward" @update:model-value="v => { hasReward = v; reload(0) }">只看固定報酬</SfToggle>
         <SfToggle :model-value="missingZh" @update:model-value="v => { missingZh = v; reload(0) }">只看沒有中文</SfToggle>
       </template>
     </AdminSearchCard>
@@ -181,6 +195,9 @@
 <script setup>
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
+import SfRangeFilter from '@/components/SfRangeFilter.vue'
+import { REP_PRESETS, keepIn, repFacetFor, repMaxOf, repScopeOptions, standingOptions } from '@/utils/missionRepFilter'
+import { loadTranslations } from '@/utils/translations'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { missionApi } from '@/api'
@@ -220,6 +237,27 @@ const legality = ref([])
 const hasBlueprints = ref(false)
 const missingZh = ref(false)
 const playerVisible = ref('')
+const hasReward = ref(false)
+// 聲望：種類、門檻（選了勢力時只列那幾個勢力有的）、得到的聲望範圍（utils/missionRepFilter.js，跟玩家頁共用）
+const repScopes = ref([])
+const standings = ref([])
+const rep = ref({ min: '', max: '' })
+const repFacet = computed(() => repFacetFor(facets.value, factions.value))
+const repScopeOpts = computed(() => repScopeOptions(repFacet.value))
+const standingOpts = computed(() => standingOptions(repFacet.value))
+const repMax = computed(() => repMaxOf(facets.value))
+/** 換勢力時，已選但新勢力沒有的聲望種類／門檻拿掉 */
+function pruneRep() {
+  if (!facets.value.rep_by_faction) return
+  repScopes.value = keepIn(repScopes.value, repScopeOpts.value) || repScopes.value
+  standings.value = keepIn(standings.value, standingOpts.value) || standings.value
+}
+// 拉條拖動時會一直改值，停 300ms 再查
+let rangeTimer = null
+function reloadSoon() {
+  clearTimeout(rangeTimer)
+  rangeTimer = setTimeout(() => reload(0), 300)
+}
 // 從別頁跳過來指定的單一任務（?id=）
 const onlyId = ref('')
 
@@ -229,7 +267,8 @@ const factionOptions = computed(() => facets.value.factions.map(f => ({
 
 const hasActiveFilters = computed(() => !!query.value.trim() || scopes.value.length > 0
   || systems.value.length > 0 || factions.value.length > 0 || legality.value.length > 0
-  || hasBlueprints.value || missingZh.value || !!playerVisible.value || !!onlyId.value)
+  || hasBlueprints.value || missingZh.value || !!playerVisible.value || !!onlyId.value
+  || hasReward.value || repScopes.value.length > 0 || standings.value.length > 0 || rep.value.min !== '' || rep.value.max !== '')
 
 // 點表頭排序（後端，見 src/models/mission.py 的 SORT_FIELDS）
 const sort = useTableSort(null, { onChange: () => reload(0) })
@@ -247,6 +286,11 @@ async function reload(newOffset = 0) {
     legality: legality.value,
     has_blueprints: hasBlueprints.value ? 1 : '',
     missing_zh: missingZh.value ? 1 : '',
+    has_reward: hasReward.value ? 1 : '',
+    rep_scope: repScopes.value,
+    standing: standings.value,
+    rep_min: rep.value.min,
+    rep_max: rep.value.max,
     player_visible: playerVisible.value,
     id: onlyId.value,
     ...sort.params.value,
@@ -275,6 +319,10 @@ function resetFilters() {
   hasBlueprints.value = false
   missingZh.value = false
   playerVisible.value = ''
+  hasReward.value = false
+  repScopes.value = []
+  standings.value = []
+  rep.value = { min: '', max: '' }
   if (onlyId.value || route.query.faction) {
     onlyId.value = ''
     router.replace({ query: {} })
@@ -315,7 +363,12 @@ function haulLabel(h) {
 async function loadFacets() {
   const res = await missionApi.facets()
   const body = res?.ok ? await res.json().catch(() => null) : null
-  if (body?.success) facets.value = { reward_scopes: [], star_systems: [], factions: [], ...body.data }
+  if (body?.success) {
+    facets.value = { reward_scopes: [], star_systems: [], factions: [], rep_scopes: [], standings: [], standing_none: 0,
+      rep_amount_max: 0, ...body.data }
+    loadTranslations('mission_type', facets.value.rep_scopes.map(r => r.scope))
+    loadTranslations('rep_rank', facets.value.standings.map(r => r.name))
+  }
 }
 
 function applyRouteQuery() {
@@ -339,7 +392,7 @@ watch(query, () => {
   if (query.value.trim() === lastQuery) return   // 清除篩選時已經重查過
   queryTimer = setTimeout(() => reload(0), 300)
 })
-onBeforeUnmount(() => clearTimeout(queryTimer))
+onBeforeUnmount(() => { clearTimeout(queryTimer); clearTimeout(rangeTimer) })
 
 onMounted(() => {
   applyRouteQuery()
