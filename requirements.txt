@@ -15,3 +15,4 @@ flask-cors>=4.0.0
 httpx==0.27.2          # 星際公民社群 API 抓取（src/scdata.py）
 ijson==3.6.0           # 大型靜態 JSON（ships.json 等）串流解析存進資料庫（src/scdata_cache.py）
 discord.py==2.5.2      # Discord bot（bot/，僅 bot 容器需要）；2.5 起才支援 Python 3.13（audioop 被移除，改裝 audioop-lts）
+opencc-python-reimplemented==0.1.7   # 物品說明：翻譯包沒有的用 Wiki 自帶簡體中文轉繁體（src/sc_zh.py simplified_to_tw；純 Python，Apache 授權）

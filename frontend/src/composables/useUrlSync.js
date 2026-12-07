@@ -11,6 +11,11 @@
 //
 // 同一個分頁可以有好幾個 useUrlSync（父層的搜尋條件、列表的排序／頁碼），同一個前綴的會合在一起寫；
 // 所有變動停 300ms 後一次 router.replace（不會互相蓋掉，也不會在歷史紀錄堆一堆項目）。
+//
+// 記住上次的條件：同時存一份在這台瀏覽器（localStorage `sc_db_last_<前綴>`，頁碼 p 與展開的那一筆 o 不存）。
+// 打開分頁時網址有帶這個前綴的條件就用網址的（分享連結優先），沒有就套用上次的；網址帶 ?find=（站內「到某頁找這個」）
+// 時不套用上次的。條件清掉時存的那份也跟著清掉。
+// 用分享連結打開的分頁不會覆蓋自己記住的條件：只有自己在那之後手動改了條件，才開始記。
 import { getCurrentInstance, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -28,6 +33,40 @@ export function dbUrlKeysToDrop(query, pane) {
 }
 
 const syncers = new Set()
+const STORE_PREFIX = 'sc_db_last_'
+/** 不記住的 key：頁碼、展開的那一筆（每次打開都停在第 3 頁或自動展開某一筆反而奇怪） */
+const NOT_REMEMBERED = new Set(['p', 'o'])
+
+function loadLast(prefix) {
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE_PREFIX + prefix) || 'null')
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+/** 用分享連結（網址帶條件）打開的前綴 → 打開時的條件（JSON）；條件還一樣就不記，自己改了才記 */
+const linkOpened = new Map()
+
+function saveLast(prefix, next) {
+  const out = {}
+  for (const [k, v] of Object.entries(next)) {
+    const key = k.slice(prefix.length)
+    if (!NOT_REMEMBERED.has(key)) out[key] = v
+  }
+  if (linkOpened.has(prefix)) {
+    const now = JSON.stringify(out)
+    const base = linkOpened.get(prefix)
+    if (base === null) { linkOpened.set(prefix, now); return }   // 連結打開後第一次寫網址：記下連結的條件當基準
+    if (now === base) return
+    linkOpened.delete(prefix)   // 自己改了條件：之後照常記
+  }
+  try {
+    if (Object.keys(out).length) localStorage.setItem(STORE_PREFIX + prefix, JSON.stringify(out))
+    else localStorage.removeItem(STORE_PREFIX + prefix)
+  } catch { /* 存不了（隱私模式、空間滿）就算了 */ }
+}
 let timer = null
 let routerRef = null
 let routeRef = null
@@ -53,6 +92,7 @@ function flush() {
   }
   let changed = false
   for (const [prefix, next] of byPrefix) {
+    saveLast(prefix, next)
     for (const k of Object.keys(query)) if (k.startsWith(prefix) && !(k in next)) { delete query[k]; changed = true }
     for (const [k, v] of Object.entries(next)) {
       if (JSON.stringify(query[k]) !== JSON.stringify(v)) { query[k] = v; changed = true }
@@ -93,10 +133,19 @@ export function useUrlSync(prefix, { active, read, write }) {
   if (!prefix) return
   const own = {}
   for (const [k, v] of Object.entries(routeRef.query)) if (k.startsWith(prefix)) own[k.slice(prefix.length)] = v
-  if (Object.keys(own).length && read) read(own)
+  if (Object.keys(own).length) {
+    if (read) read(own)
+    if (!linkOpened.has(prefix)) linkOpened.set(prefix, null)
+  } else if (read && !routeRef.query.find) {
+    // 網址沒帶：套用上次的條件（站內「到某頁找這個」?find= 時不套用，免得蓋掉要找的東西）
+    const last = loadLast(prefix)
+    if (last) read(last)
+  }
   const s = { prefix, active, write }
   syncers.add(s)
   const stop = watch(() => [active(), JSON.stringify(write() || {})], ([on]) => { if (on) schedule() })
+  // 開場就顯示中：套用了上次的條件也要寫回網址（watch 只看之後的變動）
+  if (active()) schedule()
   if (getCurrentInstance()) onBeforeUnmount(() => { stop(); syncers.delete(s) })
 }
 

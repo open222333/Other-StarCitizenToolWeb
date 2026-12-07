@@ -272,6 +272,12 @@ watch(articleId, async (id, prev) => {
     window.scrollTo({ top: listScroll })
   }
 }, { immediate: true })
+// 瀏覽器標題：看全文時顯示「新聞標題 · 站名」，回列表（或離開新聞分頁）還原成站名
+const SITE_TITLE = import.meta.env.VITE_APP_TITLE || document.title
+watch(() => (articleId.value && current.value?.title ? current.value.title : ''), (t) => {
+  document.title = t ? `${t} · ${SITE_TITLE}` : SITE_TITLE
+}, { immediate: true })
+onBeforeUnmount(() => { document.title = SITE_TITLE })
 // 文章頁的「更多新聞」：跟這則有相同標籤的優先，再補最新的，最多 6 則（用已經載入的，不另外查）
 const related = computed(() => {
   const cur = current.value

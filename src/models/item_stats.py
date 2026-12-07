@@ -91,14 +91,24 @@ def for_blueprint(blueprint_uuid: str) -> dict:
 
 
 def describe(item_id: str) -> Optional[dict]:
-    """物品說明與遊戲內說明列出來的數值（raw.description_data 原樣），給「物品資料」的詳細資料用。
-    找不到物品回 None。"""
+    """物品說明（有中文就是中文，翻譯包 item_Desc*，見 sc_zh.item_desc_zh）與遊戲內說明列出來的數值
+    （raw.description_data 原樣），給「物品資料」的詳細資料用。找不到物品回 None。"""
+    from src.sc_zh import item_desc_zh, simplified_to_tw
     doc = get_db()['item_master'].find_one(
-        {'_id': str(item_id or '')}, {'raw.description_data': 1, 'description_en': 1})
+        {'_id': str(item_id or '')}, {'raw.description_data': 1, 'raw.description': 1, 'description_en': 1, 'class_name': 1})
     if not doc:
         return None
     stats = []
     for d in ((doc.get('raw') or {}).get('description_data') or []):
         if isinstance(d, dict) and d.get('name') and d.get('value') not in (None, ''):
             stats.append({'name': str(d['name']).strip(), 'value': str(d['value']).strip()})
-    return {'description': doc.get('description_en') or '', 'stats': stats}
+    en = doc.get('description_en') or ''
+    # 中文說明：翻譯包優先（遊戲的繁中，讀取時查表：翻譯更新不用重新同步）；翻譯包沒有的用 Wiki 自帶的簡體中文
+    # （raw.description.zh_CN）轉繁體（OpenCC 台灣用詞），標 description_zh_source='wiki_cn'，用詞可能跟遊戲不一致
+    zh, source = item_desc_zh(doc.get('class_name') or '', en), 'pack'
+    if not zh:
+        raw_desc = (doc.get('raw') or {}).get('description')
+        zh = simplified_to_tw(raw_desc.get('zh_CN')) if isinstance(raw_desc, dict) else None
+        source = 'wiki_cn' if zh else None
+    return {'description': zh or en, 'description_en': en, 'description_zh': zh, 'description_zh_source': source,
+            'stats': stats}

@@ -15,7 +15,7 @@ labels.json）＋社群繁中化包（cosmo-chang-1701/sc-translation-pack）寫
     不含廠商名，跟 vehicle_master.name 的寫法一致），再退回用英文名稱反查。
   - 載具角色：用英文角色反查 vehicle_class_*／vehicle_focus_*；上游 role 字串跟
     翻譯包 key 拼法不同的幾個（refueling／refuelling、gunship／gunshio…）走別名。
-  - 物品：item_Name<class_name>，再退回英文名稱反查 item_name*。
+  - 物品：item_Name<class_name>，再退回英文名稱反查 item_name*；說明 item_Desc<class_name>，再用英文說明反查 item_Desc*。
   - 地點：英文名稱反查 Stanton*／Pyro*／Nyx*。
   - 礦物：英文名稱（含去掉 (Ore)／(Raw)／(Pure)／(R) 後綴、去掉 "Raw " 前綴的
     寫法）反查 items_commodities_*。
@@ -101,6 +101,44 @@ def item_name_zh(en_name: str = '', class_name: str = '', lang: str = DEFAULT_LA
             return value
     # 先看物品名稱 key；沒有再找遊戲裡其他「名稱」類 key（例如維克洛的人情是 TheCollector_Coin_Name）
     return T.by_english(en_name, [_manual('item'), 'item_name'], lang) or T.by_english_name(en_name, lang)
+
+
+def item_desc_zh(class_name: str = '', en_desc: str = '', lang: str = DEFAULT_LANG) -> Optional[str]:
+    """物品說明 → 翻譯包的中文（顯示用，字面 \\n 換成換行），查不到回 None。
+
+    依序：item_Desc<class_name>（遊戲的說明 key，跟名稱 item_Name<class_name> 同一套）→ 用 Wiki API 的英文說明
+    反查 item_Desc* 條目（寬鬆比對：換行、引號寫法不同也算，見 translation.match_english）。
+    12-07 主機上 8,046 個有英文說明的物品：代號對到 1,261、英文反查（嚴格比對）再對到 2,435。"""
+    cls = (class_name or '').strip()
+    value = T.by_key(f'item_Desc{cls}', lang) if cls else None
+    if not value and (en_desc or '').strip():
+        hit = T.match_english(en_desc, [r'^item_desc'], lang)
+        value = hit[1] if hit else None
+    return clean_text_zh(value)
+
+
+_S2T = None
+
+
+def simplified_to_tw(text: str) -> Optional[str]:
+    """簡體中文 → 繁體（台灣用詞，OpenCC s2twp；套件 opencc-python-reimplemented）。
+    套件沒裝或轉換失敗回 None（呼叫端顯示英文），不讓整個功能因為少一個套件壞掉。"""
+    global _S2T
+    t = (text or '').strip()
+    if not t:
+        return None
+    if _S2T is None:
+        try:
+            from opencc import OpenCC
+            _S2T = OpenCC('s2twp')
+        except Exception:   # noqa: BLE001 — 沒裝套件時不要讓頁面出錯
+            _S2T = False
+    if not _S2T:
+        return None
+    try:
+        return clean_text_zh(_S2T.convert(t))
+    except Exception:   # noqa: BLE001
+        return None
 
 
 def fill_name_zh(rows, name_key: str = 'name', zh_key: str = 'name_zh', class_key: str = 'class_name',

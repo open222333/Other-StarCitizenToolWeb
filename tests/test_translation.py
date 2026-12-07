@@ -382,3 +382,38 @@ def test_manufacturer_names_by_code(client, seed_translations):
     assert data['RSI'] == '羅伯茲太空工業' and 'XNAA' not in data
     data = client.get('/item/translations?domain=manufacturer&text=CRUS').get_json()['data']
     assert data == {'CRUS': '十字軍工業'}
+
+
+def test_item_description_lookup(client, seed_translations):
+    """物品說明：item_Desc<class_name> 優先，再用英文說明反查 item_Desc*（換行寫法不同也算）；字面 \\n 換成換行。"""
+    from src.models.item_stats import describe
+    from src.mongo import get_db
+    seed_translations({
+        'item_DescMISL_S01_IR_VNCL_Arrow': ('Manufacturer: Vanduul\\nSize: 1', '製造商：剜度\\n尺寸：1'),
+        'item_Desc_Bottle_Quantainium': ('A novelty bottle. Twist the cap!', '新奇的水壺。旋開蓋子！'),
+        'mission_desc_same_text': ('A novelty bottle. Twist the cap!', '別的說明'),
+    })
+    assert Z.item_desc_zh('MISL_S01_IR_VNCL_Arrow', '') == '製造商：剜度\n尺寸：1'
+    assert Z.item_desc_zh('NOPE', 'A novelty bottle.\nTwist the cap!') == '新奇的水壺。旋開蓋子！', '換行寫法不同也算'
+    assert Z.item_desc_zh('NOPE', 'A novelty bottle. Twist the cap!') == '新奇的水壺。旋開蓋子！'
+    assert Z.item_desc_zh('NOPE', 'Unknown text') is None
+    get_db()['item_master'].insert_one({'_id': 'i1', 'class_name': 'NOPE', 'description_en': 'A novelty bottle. Twist the cap!',
+                                        'raw': {'description_data': [{'name': 'Size', 'value': '1'}]}})
+    d = describe('i1')
+    assert d['description'] == '新奇的水壺。旋開蓋子！' and d['description_en'].startswith('A novelty')
+    get_db()['item_master'].insert_one({'_id': 'i2', 'description_en': 'Plain', 'raw': {}})
+    assert describe('i2')['description'] == 'Plain' and describe('i2')['description_zh'] is None
+
+
+def test_item_description_falls_back_to_wiki_simplified(client, seed_translations, monkeypatch):
+    """翻譯包沒有的物品說明：用 Wiki 自帶的簡體中文（raw.description.zh_CN）轉繁體，標來源 wiki_cn；套件沒裝就顯示英文。"""
+    from src.models.item_stats import describe
+    from src.mongo import get_db
+    seed_translations({})
+    get_db()['item_master'].insert_one({'_id': 'c1', 'class_name': 'NOPE', 'description_en': 'Missile',
+                                        'raw': {'description': {'en_EN': 'Missile', 'zh_CN': '制造商：万度\\n导弹'}}})
+    d = describe('c1')
+    assert d['description'] == '製造商：萬度\n導彈' and d['description_zh_source'] == 'wiki_cn'
+    monkeypatch.setattr(Z, '_S2T', False)
+    d = describe('c1')
+    assert d['description'] == 'Missile' and d['description_zh_source'] is None

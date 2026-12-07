@@ -20,6 +20,7 @@ from src.models.item import ItemMaster, VehicleMaster
 from src.models.player import Player
 from src.models import nav
 from src.models.uex_commodity_price import UexCommodityPrice
+from src.sc_zh import item_desc_zh
 from src.models import uex_vehicle_price
 
 MAX_ROWS = 30
@@ -314,7 +315,8 @@ def item_info(name: str) -> dict:
             'size': item.get('size'), 'grade': item.get('grade'), 'manufacturer': item.get('manufacturer_name'),
             'mass': item.get('mass'), 'volume_scu': vol / 1e6 if isinstance(vol, (int, float)) else None,
             'craftable': item.get('is_craftable'), 'lootable': item.get('is_lootable'),
-            'description': (item.get('description_zh') or item.get('description') or '')[:400] or None}
+            'description': ((item_desc_zh(item.get('class_name') or '', item.get('description_en') or '')
+                             or item.get('description_en') or '')[:400] or None)}
 
 
 def blueprint_info(name: str) -> dict:
