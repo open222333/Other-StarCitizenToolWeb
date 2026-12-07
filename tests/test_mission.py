@@ -737,3 +737,34 @@ def test_standing_check(app, capsys):
     standing_check.main(['draw out'])
     out = capsys.readouterr().out
     assert 'Draw Out Maulers' in out and 'Easy Job' not in out and '〔2/2〕' in out
+
+
+def test_infer_missing_faction_and_standing(app):
+    """上游缺勢力／門檻：只給一個勢力聲望 → 那個勢力；標題「<階級> Rank」且勢力階級表有 → 那一階。"""
+    from src.mongo import get_db
+    get_db()['faction_master'].insert_one({'_id': 'cov', 'name': 'Covalex', 'reputation_ladder': {'standings': [
+        {'display_name': 'Trainee', 'min_reputation': 0}, {'display_name': 'Junior', 'min_reputation': 100},
+        {'display_name': 'Senior', 'min_reputation': 900}]}})
+    rep = lambda n: [{'faction': 'Covalex', 'faction_uuid': 'cov', 'scope': 'Hauling', 'amount': n}]  # noqa: E731
+    _insert_mission('j1', 'Junior Rank - Direct Extra Small Cargo Haul', faction_uuid=None, faction_name='',
+                    reputation_gained=rep(500))
+    _insert_mission('s1', 'Senior Rank - Large Cargo Haul', faction_uuid=None, faction_name='', reputation_gained=rep(4000))
+    _insert_mission('x1', 'Galactic Rank - Odd', faction_uuid=None, faction_name='', reputation_gained=rep(1))
+    _insert_mission('two', 'Two factions', faction_uuid=None, faction_name='',
+                    reputation_gained=rep(1) + [{'faction_uuid': 'other', 'amount': 1}])
+    _insert_mission('keep', 'Junior Rank - Keep', faction_uuid='cov', faction_name='Covalex',
+                    min_standing_name='Senior', reputation_gained=rep(1))
+    out = Mission.infer_missing()
+    assert out == {'faction': 3, 'standing': 2}
+    col = get_db()['mission_master']
+    j = col.find_one({'_id': 'j1'})
+    assert (j['faction_uuid'], j['faction_name'], j['faction_inferred'], j['min_standing_name'], j['standing_inferred']) == \
+        ('cov', 'Covalex', True, 'Junior', True)
+    assert col.find_one({'_id': 's1'})['min_standing_name'] == 'Senior'
+    x = col.find_one({'_id': 'x1'})
+    assert x['faction_uuid'] == 'cov' and not x.get('min_standing_name'), '階級表沒有的不猜'
+    assert not col.find_one({'_id': 'two'}).get('faction_uuid'), '給兩個勢力聲望的不猜'
+    assert col.find_one({'_id': 'keep'})['min_standing_name'] == 'Senior', '上游有的不動'
+    assert Mission.infer_missing() == {'faction': 0, 'standing': 0}
+    ids = sorted(r['_id'] for r in Mission.list_all(faction_uuids=['cov'], standings=['Junior'])[0])
+    assert ids == ['j1']

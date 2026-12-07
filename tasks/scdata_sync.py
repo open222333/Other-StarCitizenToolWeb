@@ -756,6 +756,14 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
             except Exception as err:
                 logger.exception('scdata_sync: scunpacked %s 失敗', extra)
                 errors.append(f'scunpacked:{extra}: {err}')
+        if key in ('missions', 'factions') and not errors:
+            # 上游缺勢力／聲望門檻的任務自己補（只給一個勢力聲望 → 那個勢力；標題「<階級> Rank」→ 那一階），
+            # 見 Mission.infer_missing；任務、勢力誰先同步都沒關係
+            try:
+                _report(force=True, phase='補任務缺的勢力與聲望門檻')
+                logger.info('scdata_sync: 任務補勢力／門檻 %s', Mission.infer_missing())
+            except Exception:
+                logger.exception('scdata_sync: 補任務勢力／門檻失敗')
         if key == 'blueprints' and not errors:
             # 任務的獎勵藍圖有些要靠藍圖主檔反查（見 src/scdata.py 的 parse_blueprint_pools），
             # 藍圖更新後重新對一次，任務跟藍圖誰先同步都沒關係

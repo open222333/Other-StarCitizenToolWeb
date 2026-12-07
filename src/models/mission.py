@@ -391,6 +391,58 @@ class Mission:
             cls._col().bulk_write(ops, ordered=False)
         return changed
 
+    #: 標題裡的等級（「Junior Rank - Direct Small Cargo Haul」、「DEAD SAINTS - Rookie Rank - …」）
+    _TITLE_RANK = re.compile(r'([A-Za-z][A-Za-z.]*(?: [A-Za-z][A-Za-z.]*)?) Rank\b')
+
+    @classmethod
+    def infer_missing(cls) -> dict:
+        """上游缺勢力、缺聲望門檻的任務自己補（同步任務、勢力後跑）：
+          - 沒有 faction_uuid、但完成後只給一個勢力聲望（reputation_gained）→ 勢力就是那一個（faction_inferred=True）。
+            例：4.10.3 的柯瓦萊什貨運「Junior Rank - Direct Extra Small Cargo Haul」上游沒有勢力，聲望給 Covalex。
+          - 有勢力但沒有 min_standing_name、標題寫了「<階級> Rank」而且那個勢力的階級表真的有這個階級
+            → 門檻就是那一階（standing_inferred=True）。對不到階級表的不猜。
+        上游之後補上了就以上游為準（只補空的）。回傳 {faction, standing}：這次補了幾筆。"""
+        from pymongo import UpdateOne
+        from src.sc_zh import faction_name_zh
+        col = cls._col()
+        factions = {f['_id']: f for f in get_db()['faction_master'].find({}, {'name': 1, 'reputation_ladder': 1})}
+        ranks = {}
+        for fid, f in factions.items():
+            names = {}
+            for sc in ladder_scopes(f.get('reputation_ladder')):
+                for st in sc.get('steps') or []:
+                    names.setdefault(standing_key(st.get('name')), st.get('name'))
+            names.pop('', None)
+            ranks[fid] = names
+        ops, n_faction, n_standing = [], 0, 0
+        for m in col.find({'is_current': True}, {'title': 1, 'faction_uuid': 1, 'faction_name': 1,
+                                                 'reputation_gained': 1, 'min_standing_name': 1}):
+            sets = {}
+            fid = m.get('faction_uuid')
+            if not fid:
+                gained = {r.get('faction_uuid'): r.get('faction') for r in m.get('reputation_gained') or []
+                          if isinstance(r, dict) and r.get('faction_uuid')}
+                if len(gained) == 1:
+                    fid, fname = next(iter(gained.items()))
+                    fname = (factions.get(fid) or {}).get('name') or fname or ''
+                    sets.update(faction_uuid=fid, faction_name=fname,
+                                faction_name_zh=faction_name_zh(fname) if fname else None, faction_inferred=True)
+                    n_faction += 1
+            if fid and not standing_key(m.get('min_standing_name')):
+                hit = cls._TITLE_RANK.search(m.get('title') or '')
+                name = (ranks.get(fid) or {}).get(standing_key(hit.group(1))) if hit else None
+                if name:
+                    sets.update(min_standing_name=name, standing_inferred=True)
+                    n_standing += 1
+            if sets:
+                ops.append(UpdateOne({'_id': m['_id']}, {'$set': sets}))
+            if len(ops) >= 500:
+                col.bulk_write(ops, ordered=False)
+                ops = []
+        if ops:
+            col.bulk_write(ops, ordered=False)
+        return {'faction': n_faction, 'standing': n_standing}
+
     @classmethod
     def count_current(cls) -> int:
         return cls._col().count_documents({'is_current': True})
