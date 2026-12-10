@@ -92,13 +92,14 @@ def _auto_names(docs: list) -> dict:
     mfr_short = {code: max(v.items(), key=lambda kv: (kv[1], -len(kv[0])))[0] for code, v in short_votes.items()}
 
     mfr_cache: dict = {}
+    mfr_codes = manufacturer_names()
 
     def mfr_of(d):
         code = (d.get('manufacturer_code') or '').strip().upper()
         name = (d.get('manufacturer_name') or '').strip()
         key = (code, name)
         if key not in mfr_cache:
-            full = manufacturer_zh(code) or manufacturer_zh(name) or ''
+            full = mfr_codes.get(code) or manufacturer_zh(name) or ''
             mfr_cache[key] = (mfr_short.get(code) or full, [mfr_short.get(code), full, name, code])
         return mfr_cache[key]
 
@@ -445,9 +446,47 @@ def manufacturer_zh(text: str, lang: str = DEFAULT_LANG) -> Optional[str]:
     return T.by_key(f'{_MFR_PREFIX}{text}', lang) or T.by_english(text, [_MFR_PREFIX.lower()], lang)
 
 
+def _mfr_token(text: str) -> str:
+    """廠商英文名稱第一個字（小寫、只留英數）：Origin Jumpworks → origin、Grey's Market → greys。"""
+    words = (text or '').split()
+    return ''.join(ch for ch in words[0].lower() if ch.isalnum()) if words else ''
+
+
 def manufacturer_names(lang: str = DEFAULT_LANG) -> dict:
-    """全部廠商 {代碼（大寫）: 翻譯}，給前端一次載入。"""
-    return {code.upper(): zh for code, zh in T.by_key_prefix(_MFR_PREFIX, lang).items()}
+    """全部廠商 {代碼（大寫）: 翻譯}，給前端一次載入。
+
+    載具／物品主檔（Wiki）的廠商代碼跟翻譯包的 key 不一定一樣（例如起源、格雷），對不到的
+    主檔代碼再用英文全名查（manufacturer_zh），還是不行就比英文名稱第一個字，只有唯一一筆才用。
+    """
+    out = {code.upper(): zh for code, zh in T.by_key_prefix(_MFR_PREFIX, lang).items()}
+    from src.mongo import get_db
+    db = get_db()
+    missing = {}
+    for col in ('vehicle_master', 'item_master'):
+        for row in db[col].aggregate([
+            {'$match': {'manufacturer_code': {'$nin': [None, '']}}},
+            {'$group': {'_id': '$manufacturer_code', 'name': {'$first': '$manufacturer_name'}}},
+        ]):
+            code = str(row['_id']).strip().upper()
+            if code and code not in out and row.get('name'):
+                missing.setdefault(code, row['name'])
+    if not missing:
+        return out
+    by_token: dict = {}
+    pre = _MFR_PREFIX.lower()
+    for row in T._col().find({'key_lower': {'$regex': '^' + re.escape(pre)}}, {'text': 1}):
+        zh = T._translation_of(row, lang)
+        token = _mfr_token((row.get('text') or {}).get(T.LANG_EN) or '')
+        if zh and token:
+            by_token.setdefault(token, set()).add(zh)
+    for code, name in missing.items():
+        zh = manufacturer_zh(name, lang)
+        if not zh:
+            found = by_token.get(_mfr_token(name)) or set()
+            zh = next(iter(found)) if len(found) == 1 else None
+        if zh:
+            out[code] = zh
+    return out
 
 
 # ── 任務／勢力 ──────────────────────────────────────────────────────

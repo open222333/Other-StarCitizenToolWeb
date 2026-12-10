@@ -417,3 +417,23 @@ def test_item_description_falls_back_to_wiki_simplified(client, seed_translation
     monkeypatch.setattr(Z, '_S2T', False)
     d = describe('c1')
     assert d['description'] == 'Missile' and d['description_zh_source'] is None
+
+
+def test_manufacturer_names_alias_master_codes(client, seed_translations):
+    """主檔（Wiki）廠商代碼跟翻譯包 key 不同時：先用英文全名查，再比英文第一個字（唯一才用）。"""
+    from src.mongo import get_db
+    seed_translations({
+        'manufacturer_NameORIG': ('Origin Jumpworks GmbH', '起源'),
+        'manufacturer_NameGRIN': ('Greycat Industrial', '灰貓工業'),
+        'manufacturer_NameGRYM': ("Grey's Market", '格雷'),
+        'manufacturer_NameCRUS': ('Crusader Industries', '十字軍工業'),
+    })
+    get_db()['vehicle_master'].insert_many([
+        {'_id': 'a', 'manufacturer_code': 'OJW', 'manufacturer_name': 'Origin Jumpworks'},
+        {'_id': 'b', 'manufacturer_code': 'GREY', 'manufacturer_name': "Grey's Market"},
+        {'_id': 'c', 'manufacturer_code': 'CRUS', 'manufacturer_name': 'Crusader Industries'},
+        {'_id': 'd', 'manufacturer_code': 'ZZZ', 'manufacturer_name': 'Nobody Corp'},
+    ])
+    names = Z.manufacturer_names()
+    assert names['OJW'] == '起源' and names['GREY'] == '格雷' and names['CRUS'] == '十字軍工業'
+    assert 'ZZZ' not in names

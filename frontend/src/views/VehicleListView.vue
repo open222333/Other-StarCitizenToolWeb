@@ -271,7 +271,10 @@ const loadFailed = ref(false)
 
 const careerOptions       = ref([])
 const roleOptions         = ref([])
-const manufacturerOptions = ref([])
+const rawManufacturers = ref([])
+// 顯示「中文（英文全名）」；翻譯載入後自動更新
+const manufacturerOptions = computed(() =>
+  rawManufacturers.value.map(m => ({ value: m.value, label: manufacturerLabel(m.label, m.value) })))
 const sizeClassOptions    = ref([])
 
 const selectedCareers       = ref([])
@@ -437,7 +440,9 @@ onMounted(async () => {
   if (careersRes?.ok) careerOptions.value = (await careersRes.json()).data || []
   // 角色選項用 facets 的 [{value, label}]，label 含中文（見 VehicleMaster.role_options）
   if (rolesRes?.ok) roleOptions.value = groupRoleOptions(((await rolesRes.json()).data || {}).roles || [])
-  if (manufacturersRes?.ok) manufacturerOptions.value = (await manufacturersRes.json()).data || []
+  if (manufacturersRes?.ok) {
+    rawManufacturers.value = (await manufacturersRes.json()).data || []
+  }
   if (sizeClassesRes?.ok) {
     const sizes = (await sizeClassesRes.json()).data || []
     sizeClassOptions.value = sizes.map(n => ({ value: String(n), label: `Size ${n}` }))
