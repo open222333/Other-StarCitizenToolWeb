@@ -12,7 +12,7 @@ from src.mongo import get_db
 def ships(app, monkeypatch):
     import src.models.item as item_mod
     zh = {'CRUS_Starlifter_C2': '大力神 C2', 'CRUS_Starlifter_M2': '大力神 M2'}
-    monkeypatch.setattr(item_mod, 'vehicle_name_zh', lambda cls, name, game_name=None: zh.get(cls))
+    monkeypatch.setattr(item_mod, 'vehicle_name_zh', lambda cls, name, game_name=None, **_: zh.get(cls))
     get_db()['vehicle_master'].insert_many([
         {'_id': 'v-c2', 'name': 'C2 Hercules', 'name_lower': 'c2 hercules', 'class_name': 'CRUS_Starlifter_C2',
          'is_current': True, 'is_spaceship': True, 'msrp': 400, 'cargo_capacity_scu': 696,
@@ -197,3 +197,15 @@ def test_search_test_endpoint(client, auth_headers, monkeypatch):
     monkeypatch.setattr(websearch, '_call', lambda *a: [{'title': 't', 'url': 'https://youtube.com/v', 'snippet': 's'}])
     res = client.post('/data/ai/search-test', json={'query': 'cutlass', 'scope': 'video'}, headers=auth_headers)
     assert res.status_code == 200 and res.get_json()['data']['results'][0]['url'] == 'https://youtube.com/v'
+
+
+def test_pick_item_skips_hidden_same_name(app):
+    """AI「哪裡買」／物品規格只挑玩家看得到的：同名的隱藏版（點防禦、船專用）不選（待辦 W2）。"""
+    get_db()['item_master'].insert_many([
+        {'_id': 'cf-pdc', 'name': 'CF-227 Badger Repeater', 'name_lower': 'cf-227 badger repeater', 'type': 'WeaponGun',
+         'is_current': True, 'player_visible': False},
+        {'_id': 'cf-ok', 'name': 'CF-227 Badger Repeater', 'name_lower': 'cf-227 badger repeater', 'type': 'WeaponGun',
+         'is_current': True, 'player_visible': True},
+    ])
+    assert tools._pick_item('CF-227 Badger Repeater')['_id'] == 'cf-ok'
+    assert tools.where_to_buy('CF-227 Badger Repeater')['item']['name_en'] == 'CF-227 Badger Repeater'

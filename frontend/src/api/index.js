@@ -231,6 +231,9 @@ export const vehicleApi = {
   // 後台手寫的說明（玩家頁會顯示），空字串 = 清掉
   setNote:       (id, note) => apiFetch(`/item/vehicles/${encodeURIComponent(id)}/note`,
     { method: 'PUT', body: JSON.stringify({ note }) }),
+  // 統一名稱（船廠 船名 其他），空字串＝清掉
+  setDisplayName: (id, displayName) => apiFetch(`/item/vehicles/${encodeURIComponent(id)}/display-name`,
+    { method: 'PUT', body: JSON.stringify({ display_name: displayName }) }),
   // 後台「玩家擁有艦船」：玩家登記的船（每筆登記一列）
   playerFleet:   (params) => apiFetch(`/item/fleet${qs(params)}`),
   // 遊戲內購買價／租船價（UEX）：某艘船的地點清單；後台價格表原始內容（kind：purchase／rental）

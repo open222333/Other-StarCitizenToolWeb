@@ -353,23 +353,6 @@ class ItemMaster(_MasterBase):
         return out
 
     @classmethod
-    def list_by_type(cls, item_type: str = '', limit: int = 50, offset: int = 0) -> tuple:
-        """回傳 (該頁資料, 總筆數)。"""
-        filt: dict = {'is_current': True}
-        if item_type:
-            filt['type'] = item_type
-
-        from src.models.sorting import sort_spec
-        total = cls._col().count_documents(filt)
-        spec = sort_spec(sort_by, sort_dir, {
-            'name': 'name', 'name_zh': 'name_zh', 'type': 'output_type', 'grade': 'output_grade',
-            'craft_time': 'craft_time_seconds', 'ingredients': 'ingredient_count',
-            'available': 'is_available_by_default', 'player_visible': 'player_visible',
-        }, [('name', ASCENDING)])
-        rows = list(cls._col().find(filt, cls.PROJECTION).sort(spec).skip(offset).limit(limit))
-        return rows, total
-
-    @classmethod
     def types(cls, visible_only: bool = False) -> list:
         """有資料的類型（visible_only：只算玩家頁面顯示的物品）。"""
         filt = add_visibility_filter({'is_current': True}, visible_only=visible_only)
@@ -395,9 +378,8 @@ class ItemMaster(_MasterBase):
         「物品類型」欄位篩選當 join key 用（先解析成一組 item_id，
         再跟位置／持有者條件一起做 AND 篩選，見 Inventory.search_filtered）。
 
-        跟 ids_matching() 一樣不需要顯示欄位，只回 id；跟 list_by_type()
-        不同的是這裡不分頁 —— 呼叫端要的是「這個類型全部的 id」拿去比對，
-        不是要分頁瀏覽。
+        跟 ids_matching() 一樣不需要顯示欄位，只回 id；不分頁 —— 呼叫端要的是
+        「這個類型全部的 id」拿去比對，不是要分頁瀏覽。
 
         item_type 可以是單一類型或多個類型（「物品類型」欄位可多選，取聯集），也可以帶「類型/子類型」
         （跟資料庫 › 物品同一套，見 _type_filter）；上限依類型數放大（每個類型各 limit 筆）。
@@ -520,12 +502,14 @@ class VehicleMaster(_MasterBase):
         'size_class': 1, 'career': 1, 'role': 1, 'crew_min': 1, 'crew_max': 1,
         'mass_hull': 1, 'msrp': 1, 'is_current': 1,
         'is_spaceship': 1, 'is_gravlev': 1,
-        'note': 1, 'system_note': 1,
+        'note': 1, 'system_note': 1, 'display_name': 1,
         **VISIBILITY_PROJECTION,
     }
 
     #: 後台手寫說明的長度上限
     NOTE_MAX_LENGTH = 1000
+    #: 統一名稱（「船廠 船名 其他」）的長度上限
+    DISPLAY_NAME_MAX_LENGTH = 60
 
     # 管理後台艦船列表可點擊排序的欄位（全站搜尋優化計畫，比照
     # BlueprintMaster.SORTABLE_FIELDS 的白名單作法，避免把任意欄位名稱
@@ -634,7 +618,10 @@ class VehicleMaster(_MasterBase):
             images = {}
         for row in rows:
             row['vehicle_type'] = vehicle_type_of(row)
-            row['name_zh'] = vehicle_name_zh(row.get('class_name'), row.get('name'), game_name=row.get('game_name'))
+            # name_zh：有後台統一名稱就用它（display_name），否則翻譯包；name_zh_pack 是翻譯包原本的（後台編輯時參考）
+            row['name_zh_pack'] = vehicle_name_zh(row.get('class_name'), row.get('name'),
+                                                  game_name=row.get('game_name'), use_display=False)
+            row['name_zh'] = (row.get('display_name') or '').strip() or row['name_zh_pack']
             row['role_zh'] = vehicle_role_zh(row.get('role'))
             # 艦船圖片（src/ship_images.py）：{thumb, medium, credit, source_url}，沒有就 None
             row['image'] = images.get(row.get('_id'))
@@ -660,6 +647,34 @@ class VehicleMaster(_MasterBase):
         if not result.matched_count:
             return None
         return cls._col().find_one({'_id': vehicle_id}, {'note': 1, 'note_updated_by': 1, 'note_updated_at': 1})
+
+    @classmethod
+    def set_display_name(cls, vehicle_id: str, value, username: str = '') -> Optional[dict]:
+        """後台手填的統一名稱（格式「船廠 船名 其他」，例如「十字軍 大力神 C2」），全站顯示艦船
+        中文名稱時優先用它（src/sc_zh.py vehicle_name_zh）。空字串＝清掉、改回翻譯包。
+        找不到載具回 None。跟 note 一樣 mapper 不輸出這個欄位，重新同步不會蓋掉。
+        """
+        if value is not None and not isinstance(value, str):
+            raise ValueError('統一名稱必須是文字')
+        text = ' '.join((value or '').split())
+        if len(text) > cls.DISPLAY_NAME_MAX_LENGTH:
+            raise ValueError(f'統一名稱最多 {cls.DISPLAY_NAME_MAX_LENGTH} 字')
+        result = cls._col().update_one({'_id': vehicle_id}, {'$set': {
+            'display_name': text or None,
+            'display_name_updated_by': (username or None) if text else None,
+            'display_name_updated_at': datetime.utcnow() if text else None,
+        }})
+        if not result.matched_count:
+            return None
+        from src.sc_zh import clear_display_names
+        clear_display_names()
+        doc = cls._col().find_one({'_id': vehicle_id}, {'display_name': 1, 'display_name_updated_by': 1,
+                                                        'display_name_updated_at': 1, 'class_name': 1,
+                                                        'name': 1, 'game_name': 1})
+        doc['name_zh_pack'] = vehicle_name_zh(doc.get('class_name'), doc.get('name'),
+                                              game_name=doc.get('game_name'), use_display=False)
+        doc['name_zh'] = doc.get('display_name') or doc['name_zh_pack']
+        return doc
 
     @classmethod
     def apply_system_notes(cls) -> int:

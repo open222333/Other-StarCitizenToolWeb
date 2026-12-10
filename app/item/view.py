@@ -718,6 +718,46 @@ def set_vehicle_note(vehicle_id):
     return jsonify({'success': True, 'data': doc})
 
 
+@app_item.route('/vehicles/<vehicle_id>/display-name', methods=['PUT'])
+@admin_api(*WRITE_ROLES)
+def set_vehicle_display_name(vehicle_id):
+    """後台手填的艦船統一名稱（「船廠 船名 其他」），全站顯示艦船中文名稱時優先用它。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: path, name: vehicle_id, type: string, required: true}
+      - in: body
+        name: body
+        schema:
+          type: object
+          properties:
+            display_name: {type: string, description: "空字串 = 清掉、改回翻譯包；最多 60 字"}
+    responses:
+      200:
+        description: 成功
+      400:
+        description: 格式錯誤或太長
+      404:
+        description: 找不到艦船
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or 'display_name' not in body:
+        return jsonify({'success': False, 'message': '缺少 display_name'}), 400
+    username = get_jwt_identity()
+    try:
+        doc = VehicleMaster.set_display_name(vehicle_id, body['display_name'], username)
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    if doc is None:
+        return jsonify({'success': False, 'message': '找不到艦船'}), 404
+    Log.create(username, 'set_vehicle_display_name',
+               f'艦船 {vehicle_id} 統一名稱{"設為 " + doc["display_name"] if doc.get("display_name") else "清除"}',
+               success=True)
+    return jsonify({'success': True, 'data': doc})
+
+
 @app_item.route('/fleet', methods=['GET'])
 @admin_api(*READ_ROLES)
 def list_player_fleet():

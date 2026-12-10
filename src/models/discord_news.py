@@ -164,9 +164,18 @@ def embed_of(doc: dict, site_url: str = '') -> dict:
     return embed
 
 
-def _wanted(doc: dict, cfg: dict) -> bool:
+def _hidden_tags() -> set:
+    """下架的標籤（後台新聞標籤設成不顯示）：帶這些標籤的新聞玩家頁整則看不到，也不要推到 Discord。"""
+    from src.models import news
+    return set(news.unlisted_tags())
+
+
+def _wanted(doc: dict, cfg: dict, hidden: set = None) -> bool:
     if doc.get('deleted_at'):
         return False
+    hidden = _hidden_tags() if hidden is None else hidden
+    if hidden & set(doc.get('tags') or []):
+        return False        # 帶下架標籤：玩家頁看不到這則（卡片標題連回去也打不開）
     pub = doc.get('published_at')
     if isinstance(pub, datetime) and pub > datetime.utcnow():
         return False        # 排程發布的還沒到時間
@@ -287,7 +296,8 @@ def notify(news_ids) -> int:
         return 0
     from bson import ObjectId
     oids = [ObjectId(i) for i in news_ids if ObjectId.is_valid(str(i))]
-    docs = [d for d in get_db()['news'].find({'_id': {'$in': oids}}) if _wanted(d, cfg)]
+    hidden = _hidden_tags()
+    docs = [d for d in get_db()['news'].find({'_id': {'$in': oids}}) if _wanted(d, cfg, hidden)]
     if not docs:
         return 0
     order = {str(i): n for n, i in enumerate(news_ids)}
@@ -301,7 +311,8 @@ def pending(limit: int = 20) -> list:
     cfg = load()
     limit = max(1, min(int(limit or 20), PENDING_MAX))
     cutoff = cfg['last_news_sent_at'] or cfg['last_sent_at']
-    rows = get_db()['news'].find({'deleted_at': None, 'discord_sent_at': None,
+    # 帶下架標籤的不列（玩家頁看不到，不該補發）
+    rows = get_db()['news'].find({'deleted_at': None, 'discord_sent_at': None, 'tags': {'$nin': list(_hidden_tags())},
                                   'published_at': {'$lte': datetime.utcnow()}},
                                  {'title': 1, 'tags': 1, 'published_at': 1, 'created_at': 1}
                                  ).sort('created_at', -1).limit(limit)
@@ -356,8 +367,8 @@ def send_test() -> None:
     cfg = load()
     if not cfg['url']:
         raise ValueError('還沒設定 Webhook 網址')
-    doc = get_db()['news'].find_one({'deleted_at': None, 'published_at': {'$lte': datetime.utcnow()}},
-                                    sort=[('published_at', -1)])
+    doc = get_db()['news'].find_one({'deleted_at': None, 'published_at': {'$lte': datetime.utcnow()},
+                                     'tags': {'$nin': list(_hidden_tags())}}, sort=[('published_at', -1)])
     embed = embed_of(doc, cfg['site_url']) if doc else {
         'title': '星際公民工具網站：新聞通知測試', 'description': '看到這則訊息，代表 Webhook 設定成功。', 'color': COLOR}
     try:

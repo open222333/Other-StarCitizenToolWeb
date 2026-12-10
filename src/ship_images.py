@@ -49,6 +49,7 @@ CREDIT = '圖片 © Cloud Imperium Games／Roberts Space Industries（非官方�
 #: 尺寸 → RSI 的圖片名稱
 SIZES = {'thumb': 'store_small', 'medium': 'store_large'}
 MIN_ROWS = 100              # Ship Matrix 少於這麼多艘當成格式改了
+GUARD_RATIO = 0.8           # 對到的載具少於原本有圖的這個比例就整輪失敗、不下架
 MAX_BYTES = 5 * 1024 * 1024
 DOWNLOAD_GAP_S = 0.15       # 每張圖之間停一下，不要一次轟 RSI
 
@@ -290,6 +291,12 @@ def sync(client, stamp: datetime = None, progress=None) -> dict:
     vehicles = list(db['vehicle_master'].find(
         {'is_current': {'$ne': False}}, {'name': 1, 'game_name': 1, 'manufacturer_name': 1, 'manufacturer_code': 1}))
     matches = match_rows(vehicles, rows)
+    # 對到的載具比原本有圖的少於 80%（Matrix 名稱格式改了、或載具主檔那輪不完整）：整輪失敗、不下架，
+    # 不然玩家頁的船圖會整批消失到下次同步（跟其他同步項目的門檻一致）
+    before = db[COLLECTION].count_documents({'is_current': {'$ne': False}})
+    if before and len(matches) < int(before * GUARD_RATIO):
+        raise ShipImageError(f'這輪只對到 {len(matches)} 艘載具，低於原本有圖的 {before} 艘的 80%，'
+                             '判定資料不完整，不更新')
     used = {}
     for r, _, _ in matches.values():
         used.setdefault(r['rsi_id'], r)

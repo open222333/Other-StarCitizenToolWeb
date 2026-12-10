@@ -11,7 +11,8 @@ labels.json）＋社群繁中化包（cosmo-chang-1701/sc-translation-pack）寫
 查不到一律回 None，呼叫端顯示英文。
 
 各類查法：
-  - 載具名稱：vehicle_Name<class_name>_short → vehicle_Name<class_name>（_short
+  - 載具名稱：後台手填的統一名稱 display_name（vehicle_master，格式「船廠 船名 其他」）
+    最優先；沒填才查 vehicle_Name<class_name>_short → vehicle_Name<class_name>（_short
     不含廠商名，跟 vehicle_master.name 的寫法一致），再退回用英文名稱反查。
   - 載具角色：用英文角色反查 vehicle_class_*／vehicle_focus_*；上游 role 字串跟
     翻譯包 key 拼法不同的幾個（refueling／refuelling、gunship／gunshio…）走別名。
@@ -28,6 +29,7 @@ labels.json）＋社群繁中化包（cosmo-chang-1701/sc-translation-pack）寫
 """
 
 import re
+import time
 from typing import Optional
 
 from src.models import translation as T
@@ -40,14 +42,70 @@ def _manual(domain: str) -> str:
 
 # ── 載具 ────────────────────────────────────────────────────────────
 
+#: 統一名稱快取（{'cls': {...}, 'name': {...}}），各 process 最多 _DISPLAY_TTL_S 秒後重讀
+_DISPLAY_TTL_S = 30
+_display_cache: dict = {}
+
+
+def clear_display_names():
+    """後台改了統一名稱後呼叫（本 process 立刻生效；其他 process 最多 _DISPLAY_TTL_S 秒）。"""
+    _display_cache.clear()
+
+
+def _display_names() -> dict:
+    """vehicle_master 有填 display_name 的載具：class_name → 名稱、英文名稱／game_name → 名稱。
+
+    英文名稱對應只收「同名的都填一樣」的（同名變體各填不同就不靠英文名稱猜）。
+    """
+    now = time.monotonic()
+    if _display_cache and now - _display_cache.get('at', 0) < _DISPLAY_TTL_S:
+        return _display_cache
+    from src.mongo import get_db
+    by_cls, by_name, conflict = {}, {}, set()
+    for d in get_db()['vehicle_master'].find({'display_name': {'$nin': [None, '']}},
+                                             {'display_name': 1, 'class_name': 1, 'name': 1, 'game_name': 1}):
+        value = (d.get('display_name') or '').strip()
+        if not value:
+            continue
+        if d.get('class_name'):
+            by_cls[d['class_name'].strip().lower()] = value
+        for text in {(d.get('name') or '').strip().lower(), (d.get('game_name') or '').strip().lower()} - {''}:
+            if by_name.get(text, value) != value:
+                conflict.add(text)
+            by_name[text] = value
+    for text in conflict:
+        by_name.pop(text, None)
+    _display_cache.clear()
+    _display_cache.update({'at': now, 'cls': by_cls, 'name': by_name})
+    return _display_cache
+
+
+def vehicle_display_name(class_name: str = '', name: str = '', game_name: str = '') -> Optional[str]:
+    """後台手填的統一名稱（「船廠 船名 其他」），沒填回 None。有 class_name 就只看 class_name。"""
+    names = _display_names()
+    cls = (class_name or '').strip().lower()
+    if cls:
+        return names['cls'].get(cls)
+    for text in (game_name, name):
+        value = names['name'].get((text or '').strip().lower())
+        if value:
+            return value
+    return None
+
+
 def vehicle_name_zh(class_name: str = '', name: str = '', lang: str = DEFAULT_LANG,
-                    game_name: str = '') -> Optional[str]:
-    """載具 class_name（優先）→ 遊戲內英文全名 game_name → 英文名稱 → 翻譯，查不到回傳 None。
+                    game_name: str = '', use_display: bool = True) -> Optional[str]:
+    """後台統一名稱（優先，use_display=False 跳過）→ 載具 class_name → 遊戲內英文全名 game_name
+    → 英文名稱 → 翻譯，查不到回傳 None。
 
     Wiki 的 class_name 跟遊戲 key 不一定一樣（例如 Constellation Mk V Centaurus 在遊戲裡是
     vehicle_NameRSI_Constellation_Mk5_Andromeda），name 又常少了廠商前綴（Constellation Mk V Taurus
     ↔ 遊戲英文 RSI Constellation Mk V Taurus），所以中間用 game_name（遊戲裡的英文全名）反查。
     """
+    if use_display and lang == DEFAULT_LANG:
+        value = vehicle_display_name(class_name, name, game_name)
+        if value:
+            return value
     cls = (class_name or '').strip()
     if cls:
         value = T.by_keys([f'vehicle_Name{cls}_short', f'vehicle_Name{cls}'], lang)

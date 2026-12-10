@@ -10,10 +10,7 @@
     <SfModal id="ship-compare" :open="open" title="艦船比較" icon="bi bi-distribute-horizontal" width="1280px"
       @update:open="v => emit('update:open', v)">
       <template #head>
-        <div class="form-check form-switch mb-0 ms-3 scm-switch">
-          <input id="scm-diff" v-model="diffOnly" class="form-check-input" type="checkbox" role="switch">
-          <label class="form-check-label" for="scm-diff">只看不同</label>
-        </div>
+        <SfToggle v-model="diffOnly" class="ms-3">只看不同</SfToggle>
         <button v-if="ships.length" type="button" class="btn btn-sm btn-warning ms-2" @click="clear">
           <i class="bi bi-eraser me-1"></i>清除</button>
       </template>
@@ -58,7 +55,8 @@ import { useShipCompare } from '@/composables/useShipCompare'
 import { getJson } from '@/utils/getJson'
 import { fmtNum } from '@/utils/navFormat'
 import { fmtAuec, fmtUsd, auecPerUsd, fmtAuecPerUsd } from '@/utils/uexCommodity'
-import { vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
+import SfToggle from '@/components/SfToggle.vue'
+import { manufacturerShort, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -106,7 +104,7 @@ const t = text => ({ text: has(text) ? String(text) : '—' })
 
 const groups = computed(() => [
   { title: '基本', rows: [
-    row('廠商', s => t(s.manufacturer_name), null),
+    row('廠商', s => t(manufacturerShort(s.manufacturer_name, s.manufacturer_code)), null),
     row('類型', s => t(vehicleTypeLabel(s.vehicle_type)), null),
     row('角色', s => t(vehicleRoleLabel(s.role, s.role_zh)), null),
     row('尺寸', s => ({ text: vehicleSizeLabel(s.size_class) || '—', value: s.size_class ?? null }), null),
@@ -155,7 +153,6 @@ const shownGroups = computed(() => groups.value
 </script>
 
 <style scoped>
-.scm-switch { display: flex; align-items: center; gap: .4rem; min-height: 44px; }
 .scm-empty, .scm-muted { color: var(--sf-text-muted); padding: .5rem 0; }
 .scm-scroll { overflow-x: auto; }
 .scm-table { min-width: 36rem; font-size: 1rem; }

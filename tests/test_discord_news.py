@@ -146,3 +146,17 @@ def test_resend_api(client, auth_headers, sent):
     res = client.post('/data/discord/news-webhook/resend', headers=auth_headers, json={'ids': [nid]})
     assert res.status_code == 200 and res.get_json()['data']['sent'] == 1 and sent[-1][1]['embeds'][0]['title'] == '新聞 9'
     assert client.post('/data/discord/news-webhook/resend', headers=auth_headers, json={'ids': []}).status_code == 400
+
+
+def test_hidden_tag_news_not_sent_nor_pending(sent):
+    """帶下架標籤的新聞（玩家頁看不到）不發到 Discord、不列進補發、測試訊息也不挑它（待辦 X1）。"""
+    discord_news.update({'url': URL, 'enabled': True})
+    news.set_tag_display('內部', 'hidden', by='admin')
+    news.ingest([_item(1, tags=['內部']), _item(2, tags=['官方'])], by='api:test')
+    assert [e['title'] for _, p in sent for e in p['embeds']] == ['新聞 2']
+    discord_news.update({'enabled': False})
+    news.create(_item(3, tags=['內部']), by='admin')
+    assert all(r['title'] != '新聞 3' for r in discord_news.pending()) and all(r['title'] != '新聞 1' for r in discord_news.pending())
+    sent.clear()
+    discord_news.send_test()
+    assert sent[-1][1]['embeds'][0]['title'] == '新聞 2'

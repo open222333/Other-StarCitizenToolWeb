@@ -206,6 +206,11 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   background: transparent; color: inherit; opacity: .7; font-size: .75rem; cursor: pointer;
 }
 .multi-select-filter__clear:hover { opacity: 1; background: rgba(127, 127, 127, .2); }
+/* 觸控螢幕：清除鈕補到 44px（CLAUDE.md 觸控尺寸），按鈕右側留更多空間，不會誤點到「打開下拉」 */
+@media (pointer: coarse) {
+  .multi-select-filter__clear { width: 44px; height: 44px; right: 0; }
+  .multi-select-filter--has-value .multi-select-filter__btn { padding-right: 2.9rem; }
+}
 
 .multi-select-filter--block { display: block; }
 .multi-select-filter--block .multi-select-filter__btn {

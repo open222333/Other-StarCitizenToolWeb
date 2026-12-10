@@ -254,8 +254,9 @@ async function loadArticle(id) {
   articleError.value = ''
   articleLoading.value = true
   const full = await fetchNewsItem(props.fetcher, id)
-  if (articleId.value !== id) return
+  // 旗標先歸零再判斷：載入途中切走（換一則、回列表）時才不會一直卡在載入中（待辦 G3）
   articleLoading.value = false
+  if (articleId.value !== id) return
   if (full) current.value = full
   else if (!current.value?.title) articleError.value = '找不到這則新聞（可能已下架）。'
 }

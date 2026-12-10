@@ -422,6 +422,36 @@ def test_vehicle_note_shown_to_players(client, auth_headers, alice, seed_vehicle
     assert client.put('/item/vehicles/nope/note', json={'note': 'a'}, headers=auth_headers).status_code == 404
 
 
+def test_vehicle_display_name_preferred(client, auth_headers, alice, seed_vehicles):
+    """後台統一名稱（船廠 船名 其他）：全站中文名稱優先用它，清掉改回翻譯包。"""
+    from src.sc_zh import vehicle_name_zh
+    url = '/item/vehicles/v-avenger/display-name'
+    assert client.put(url, json={'display_name': 'x'}, headers=alice).status_code in (401, 403)
+    res = client.put(url, json={'display_name': '  艾吉斯   復仇者 潛獵者 '}, headers=auth_headers)
+    data = res.get_json()['data']
+    assert res.status_code == 200 and data['display_name'] == '艾吉斯 復仇者 潛獵者'
+    assert data['name_zh'] == '艾吉斯 復仇者 潛獵者'
+
+    # 列表、玩家艦隊、其他用 vehicle_name_zh 的地方（含只給英文名稱的）都拿到統一名稱
+    found = client.get('/item/vehicles?q=avenger', headers=alice).get_json()['data']
+    assert found[0]['name_zh'] == '艾吉斯 復仇者 潛獵者' and 'name_zh_pack' in found[0]
+    _bulk(client, alice, ['v-avenger'])
+    assert client.get('/player/fleet', headers=alice).get_json()['data'][0]['vehicle']['name_zh'] == '艾吉斯 復仇者 潛獵者'
+    assert vehicle_name_zh(name='Avenger Stalker') == '艾吉斯 復仇者 潛獵者'
+    assert vehicle_name_zh('Avenger_Stalker', use_display=False) is None
+    # 中文搜尋找得到
+    found = client.get('/item/vehicles?q=潛獵者', headers=alice).get_json()['data']
+    assert [r['_id'] for r in found] == ['v-avenger']
+
+    assert client.put(url, json={'display_name': ''}, headers=auth_headers).get_json()['data']['display_name'] is None
+    assert vehicle_name_zh(name='Avenger Stalker') is None
+    assert client.put(url, json={'display_name': 'x' * 61}, headers=auth_headers).status_code == 400
+    assert client.put(url, json={'display_name': 3}, headers=auth_headers).status_code == 400
+    assert client.put(url, json={}, headers=auth_headers).status_code == 400
+    assert client.put('/item/vehicles/nope/display-name', json={'display_name': 'a'},
+                      headers=auth_headers).status_code == 404
+
+
 def test_player_loadout_links(client, auth_headers, alice, seed_vehicles):
     """配件連結由玩家填在自己的艦隊登記上，公開給其他玩家（互查）與後台看。"""
     _bulk(client, alice, ['v-avenger'])

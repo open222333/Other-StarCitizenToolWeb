@@ -203,10 +203,8 @@ def player_summary(player: str) -> dict:
 
 def where_to_buy(name: str) -> dict:
     out: dict = {'found': False}
-    item = ItemMaster.resolve(name)
-    if not item:
-        hits = ItemMaster.search(name, limit=1)
-        item = ItemMaster.get(hits[0]['_id']) if hits else None
+    # 只挑玩家看得到的（同名的隱藏版，例如點防禦、船專用的 CF-227，常常查不到價格）
+    item = _pick_item(name)
     if item:
         rows = [r for r in ItemMaster.prices(item, limit=20) if r.get('price_buy')]
         out['item'] = {
@@ -296,7 +294,10 @@ def ship_info(name: str) -> dict:
 
 
 def _pick_item(name: str):
+    """名稱 → 物品，只挑玩家看得到的：resolve 對到隱藏的（player_visible=False）時改找同名的可見版本。"""
     item = ItemMaster.resolve(name)
+    if item and item.get('player_visible') is False:
+        item = None
     if not item:
         hits = ItemMaster.search(name, limit=5, visible_only=True)
         q = (name or '').strip().lower()

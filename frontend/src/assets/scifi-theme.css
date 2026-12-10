@@ -46,6 +46,10 @@
   --sf-inset:          rgba(255, 255, 255, .02);
   --sf-shadow:         rgba(0, 0, 0, .55);
   --sf-text-strong:    #ffffff;                     /* 對比最高的文字 */
+  /* 傷害類型（船體數值的偏轉／減傷、之後配裝的傷害標籤共用）：物理、能量、扭曲 */
+  --sf-dmg-physical:   #e0a33a;
+  --sf-dmg-energy:     #5ab3e6;
+  --sf-dmg-distortion: #b88ce6;
 
   /* ── 字級與行高（玩家頁統一用這 6 級，不要再寫 .95rem、1.08rem 這種零碎值）──
    * xs 輔助說明、徽章　sm 次要文字、表單標籤　base 內文　md 小標、卡片標題

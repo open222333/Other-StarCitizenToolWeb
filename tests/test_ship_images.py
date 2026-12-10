@@ -158,3 +158,13 @@ def test_vehicle_rows_carry_image_and_endpoint_serves_file(env, client):
 def test_file_path_rejects_bad_input(env):
     assert S.file_path('../x', 'thumb') is None and S.file_path('1', 'big') is None
     assert S.file_path(12, 'thumb') == env / 'rsi' / '12' / 'thumb.jpg'
+
+
+def test_sync_guard_when_far_fewer_matches(env):
+    """對到的載具少於原本有圖的 80%：整輪失敗、不下架（待辦 AA5）。"""
+    S.sync(FakeClient([_ship(1, 'C2 Hercules'), _ship(2, 'M2 Hercules')]))
+    get_db()['vehicle_master'].update_many({}, {'$set': {'name': 'Renamed'}})
+    import pytest as _pytest
+    with _pytest.raises(S.ShipImageError, match='80%'):
+        S.sync(FakeClient([_ship(1, 'C2 Hercules'), _ship(2, 'M2 Hercules')]))
+    assert get_db()['ship_images'].count_documents({'is_current': True}) == 2, '舊的圖不下架'

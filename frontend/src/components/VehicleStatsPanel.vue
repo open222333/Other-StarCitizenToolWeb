@@ -22,7 +22,7 @@
       </dl>
     </section>
     <section v-if="parts.length" class="vsp-group vsp-group--wide">
-      <button type="button" class="btn btn-sm btn-outline-secondary" :aria-expanded="partsOpen ? 'true' : 'false'" @click="partsOpen = !partsOpen">
+      <button type="button" class="btn btn-sm btn-secondary" :aria-expanded="partsOpen ? 'true' : 'false'" @click="partsOpen = !partsOpen">
         <i class="bi me-1" :class="partsOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>各部位 HP（{{ parts.length }}）</button>
       <div v-if="partsOpen" class="vsp-parts mt-2">
         <span v-for="p in parts" :key="p.name" class="vsp-chip">{{ p.name }} <b>{{ fmtNum(p.hp) }}</b></span>
@@ -126,7 +126,7 @@ const groups = computed(() => {
   border-radius: 999px; font-size: var(--sf-fs-xs); white-space: nowrap; }
 .vsp-parts { display: flex; flex-wrap: wrap; }
 .vsp-muted { color: var(--sf-text-muted); }
-.vsp-c--physical { color: #e0a33a; }
-.vsp-c--energy { color: #5ab3e6; }
-.vsp-c--distortion { color: #b88ce6; }
+.vsp-c--physical { color: var(--sf-dmg-physical); }
+.vsp-c--energy { color: var(--sf-dmg-energy); }
+.vsp-c--distortion { color: var(--sf-dmg-distortion); }
 </style>
