@@ -11,8 +11,8 @@ labels.json）＋社群繁中化包（cosmo-chang-1701/sc-translation-pack）寫
 查不到一律回 None，呼叫端顯示英文。
 
 各類查法：
-  - 載具名稱：後台手填的統一名稱 display_name（vehicle_master，格式「船廠 船名 其他」）
-    最優先；沒填才查 vehicle_Name<class_name>_short → vehicle_Name<class_name>（_short
+  - 載具名稱：統一名稱（格式「船廠 船名」）最優先——後台手填的 display_name，沒填就自動
+    用「廠商短稱＋翻譯包船名（拿掉廠商字樣）」組（_auto_names）；翻譯包原名的查法是 vehicle_Name<class_name>_short → vehicle_Name<class_name>（_short
     不含廠商名，跟 vehicle_master.name 的寫法一致），再退回用英文名稱反查。
   - 載具角色：用英文角色反查 vehicle_class_*／vehicle_focus_*；上游 role 字串跟
     翻譯包 key 拼法不同的幾個（refueling／refuelling、gunship／gunshio…）走別名。
@@ -42,9 +42,10 @@ def _manual(domain: str) -> str:
 
 # ── 載具 ────────────────────────────────────────────────────────────
 
-#: 統一名稱快取（{'cls': {...}, 'name': {...}}），各 process 最多 _DISPLAY_TTL_S 秒後重讀
+#: 統一名稱快取（{'cls': {...}, 'name': {...}, 'auto': {...}}），各 process 最多 _DISPLAY_TTL_S 秒後重讀
 _DISPLAY_TTL_S = 30
 _display_cache: dict = {}
+_NAME_SEP = ' 　·-–—'
 
 
 def clear_display_names():
@@ -52,19 +53,101 @@ def clear_display_names():
     _display_cache.clear()
 
 
-def _display_names() -> dict:
-    """vehicle_master 有填 display_name 的載具：class_name → 名稱、英文名稱／game_name → 名稱。
+def _strip_prefix(text: str, prefixes) -> str:
+    """拿掉開頭的廠商字樣（「聖盾 日蝕」→「日蝕」）；拿掉後沒剩東西就保留原字。"""
+    for p in sorted({p for p in prefixes if p}, key=len, reverse=True):
+        if text.lower().startswith(p.lower()):
+            rest = text[len(p):].lstrip(_NAME_SEP)
+            if rest:
+                return rest
+    return text
 
-    英文名稱對應只收「同名的都填一樣」的（同名變體各填不同就不靠英文名稱猜）。
+
+def _auto_names(docs: list) -> dict:
+    """沒手填時自動產生的統一名稱 {_id: 「廠商中文 船名中文」}。
+
+    - 廠商中文用短稱：翻譯包同一艘船 vehicle_Name<cls>（含廠商，例如「聖盾 日蝕」）減掉
+      vehicle_Name<cls>_short（「日蝕」）就是遊戲裡用的短稱「聖盾」，同廠商取最常見的；
+      推不出來才用 manufacturer_Name<代碼>（全名）。
+    - 船名中文：翻譯包名稱先拿掉開頭的廠商字樣，避免「聖盾 聖盾 日蝕」。
+    - 翻譯包沒中文的（例如 Hornet F7 Mk2 Collector）：找英文名稱是它開頭的原型船
+      （Hornet F7 Mk2），用原型船中文＋多出來的英文；再找不到就不產生（顯示英文）。
+    - 變體標示（system_note）不放進名稱。
+    """
+    short_votes: dict = {}
+    pack: dict = {}
+    for d in docs:
+        cls = (d.get('class_name') or '').strip()
+        pack[d['_id']] = vehicle_name_zh(cls, d.get('name') or '', game_name=d.get('game_name') or '',
+                                         use_display=False)
+        if not cls:
+            continue
+        full, short = T.by_key(f'vehicle_Name{cls}'), T.by_key(f'vehicle_Name{cls}_short')
+        if full and short and full != short and full.endswith(short):
+            prefix = full[:-len(short)].strip(_NAME_SEP)
+            code = (d.get('manufacturer_code') or '').strip().upper()
+            if prefix and code:
+                votes = short_votes.setdefault(code, {})
+                votes[prefix] = votes.get(prefix, 0) + 1
+    mfr_short = {code: max(v.items(), key=lambda kv: (kv[1], -len(kv[0])))[0] for code, v in short_votes.items()}
+
+    mfr_cache: dict = {}
+
+    def mfr_of(d):
+        code = (d.get('manufacturer_code') or '').strip().upper()
+        name = (d.get('manufacturer_name') or '').strip()
+        key = (code, name)
+        if key not in mfr_cache:
+            full = manufacturer_zh(code) or manufacturer_zh(name) or ''
+            mfr_cache[key] = (mfr_short.get(code) or full, [mfr_short.get(code), full, name, code])
+        return mfr_cache[key]
+
+    # 英文名稱 → 中文船名（拿掉廠商後），給沒中文的變體找原型船
+    base_zh: dict = {}
+    for d in docs:
+        en = (d.get('name') or '').strip()
+        if en and pack.get(d['_id']):
+            base_zh.setdefault(en.lower(), _strip_prefix(pack[d['_id']], mfr_of(d)[1]))
+
+    out = {}
+    for d in docs:
+        short, prefixes = mfr_of(d)
+        en = (d.get('name') or '').strip()
+        zh = pack.get(d['_id'])
+        if zh:
+            ship = _strip_prefix(zh, prefixes)
+        else:
+            ship = ''
+            words = en.split()
+            for i in range(len(words) - 1, 0, -1):     # 最長的原型船名稱
+                base = base_zh.get(' '.join(words[:i]).lower())
+                if base:
+                    ship = f"{base} {' '.join(words[i:])}"
+                    break
+        if not ship:    # 完全沒有中文可用就不產生（顯示英文）
+            continue
+        out[d['_id']] = f'{short} {ship}' if short and not ship.startswith(short) else ship
+    return out
+
+
+def _display_names() -> dict:
+    """全部載具的統一名稱：後台手填 display_name 優先，否則自動產生（_auto_names）。
+
+    cls：class_name → 名稱；name：英文名稱／game_name → 名稱（同名的對到不同名稱就不靠英文猜）；
+    auto：_id → 自動產生的名稱（後台編輯時當預設值）。
     """
     now = time.monotonic()
     if _display_cache and now - _display_cache.get('at', 0) < _DISPLAY_TTL_S:
         return _display_cache
     from src.mongo import get_db
+    docs = list(get_db()['vehicle_master'].find({}, {
+        'display_name': 1, 'class_name': 1, 'name': 1, 'game_name': 1,
+        'manufacturer_code': 1, 'manufacturer_name': 1, 'is_current': 1}))
+    auto = _auto_names(docs)
     by_cls, by_name, conflict = {}, {}, set()
-    for d in get_db()['vehicle_master'].find({'display_name': {'$nin': [None, '']}},
-                                             {'display_name': 1, 'class_name': 1, 'name': 1, 'game_name': 1}):
-        value = (d.get('display_name') or '').strip()
+    # 現行的排後面：同 class_name／同名時以現行載具為準
+    for d in sorted(docs, key=lambda d: bool(d.get('is_current'))):
+        value = (d.get('display_name') or '').strip() or auto.get(d['_id'])
         if not value:
             continue
         if d.get('class_name'):
@@ -76,16 +159,21 @@ def _display_names() -> dict:
     for text in conflict:
         by_name.pop(text, None)
     _display_cache.clear()
-    _display_cache.update({'at': now, 'cls': by_cls, 'name': by_name})
+    _display_cache.update({'at': now, 'cls': by_cls, 'name': by_name, 'auto': auto})
     return _display_cache
 
 
+def vehicle_auto_name(vehicle_id: str) -> Optional[str]:
+    """自動產生的統一名稱（不管有沒有手填），後台編輯時當預設值。"""
+    return _display_names()['auto'].get(vehicle_id)
+
+
 def vehicle_display_name(class_name: str = '', name: str = '', game_name: str = '') -> Optional[str]:
-    """後台手填的統一名稱（「船廠 船名 其他」），沒填回 None。有 class_name 就只看 class_name。"""
+    """統一名稱（「船廠 船名」）：手填優先、否則自動產生；查不到回 None。有 class_name 且對得到就只看它。"""
     names = _display_names()
     cls = (class_name or '').strip().lower()
-    if cls:
-        return names['cls'].get(cls)
+    if cls and cls in names['cls']:
+        return names['cls'][cls]
     for text in (game_name, name):
         value = names['name'].get((text or '').strip().lower())
         if value:

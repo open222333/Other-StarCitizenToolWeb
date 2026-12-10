@@ -13,7 +13,8 @@
     - （自動，不能改）系統說明 system_note：同名變體多出來的 class_name 部分（例如
       ANVL_Lightning_F8C_Plat →「Plat」），同步後由 VehicleMaster.apply_system_notes() 算
     - 統一名稱 display_name（PUT /item/vehicles/<id>/display-name，格式「船廠 船名 其他」，
-      最多 60 字）：全站艦船中文名稱優先用它（src/sc_zh.py vehicle_name_zh），空白＝用翻譯包
+      最多 60 字）：全站艦船中文名稱優先用它（src/sc_zh.py vehicle_name_zh），空白＝用自動產生的
+      「廠商短稱 船名」（name_zh_auto，見 src/sc_zh.py _auto_names）
     - 手寫說明 note（PUT /item/vehicles/<id>/note，最多 1000 字；玩家頁的艦隊、
       持有船艦、批量登記會顯示，換行照原樣）
 
@@ -22,7 +23,7 @@
   多選篩選用 MultiSelectFilter，排序欄位在後端 VehicleMaster.SORTABLE_FIELDS
   有白名單擋著，分頁走 limit/offset。
 
-  中文名稱 name_zh 是讀取時補的：有統一名稱用統一名稱，否則翻譯包（name_zh_pack）。
+  中文名稱 name_zh 是讀取時補的：手填統一名稱 → 自動產生的（name_zh_auto）→ 翻譯包（name_zh_pack）。
 
   ⚠️ 「建議售價」是 msrp 欄位，數值是遊戲官網的美金標價（真實貨幣，不是
   遊戲內 UEC），例如新手船 100i 是 50（代表 $50 USD）、Idris-P 巡防艦是
@@ -154,7 +155,7 @@
                   <td class="ps-3">
                     <span class="fw-semibold">{{ v.name }}</span>
                     <span v-if="v.name_zh" class="ms-1">（{{ v.name_zh }}）</span>
-                    <span v-if="v.display_name" class="badge bg-secondary ms-1" :title="`翻譯包：${v.name_zh_pack || '—'}`">統一名稱</span>
+                    <span v-if="v.display_name" class="badge bg-secondary ms-1" :title="`自動：${v.name_zh_auto || '—'}／翻譯包：${v.name_zh_pack || '—'}`">手填名稱</span>
                     <span v-if="v?.system_note" class="badge bg-info text-dark ms-1" title="系統說明：同名變體的區別">{{ v.system_note }}</span>
                     <span v-if="v.class_name" class="small text-muted ms-1">{{ v.class_name }}</span>
                   </td>
@@ -193,7 +194,7 @@
                   <td colspan="12" class="ps-3 pe-3 py-2 edit-cell">
                     <label class="form-label small fw-semibold mb-1" :for="`dn-${v._id}`">統一名稱（船廠 船名 其他）</label>
                     <input :id="`dn-${v._id}`" v-model="nameDraft" type="text" class="form-control form-control-sm mb-2"
-                      :maxlength="DISPLAY_NAME_MAX" :placeholder="v.name_zh_pack || v.name">
+                      :maxlength="DISPLAY_NAME_MAX" :placeholder="v.name_zh_auto || v.name_zh_pack || v.name">
                     <label class="form-label small fw-semibold mb-1" :for="`note-${v._id}`">說明</label>
                     <textarea :id="`note-${v._id}`" v-model="noteDraft" class="form-control form-control-sm" rows="3"
                       :maxlength="NOTE_MAX"></textarea>

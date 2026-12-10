@@ -494,6 +494,17 @@ def _vehicle_type_condition(vehicle_type: str) -> Optional[dict]:
     return None
 
 
+def _fill_names_zh(row: dict) -> dict:
+    """載具列補上 name_zh（統一名稱）、name_zh_auto（自動產生的）、name_zh_pack（翻譯包原本的）。"""
+    from src.sc_zh import vehicle_auto_name
+    cls, name, game = row.get('class_name'), row.get('name'), row.get('game_name')
+    row['name_zh_pack'] = vehicle_name_zh(cls, name, game_name=game, use_display=False)
+    row['name_zh_auto'] = vehicle_auto_name(row.get('_id'))
+    row['name_zh'] = ((row.get('display_name') or '').strip() or row['name_zh_auto']
+                      or vehicle_name_zh(cls, name, game_name=game))
+    return row
+
+
 class VehicleMaster(_MasterBase):
     COLLECTION = 'vehicle_master'
     PROJECTION = {
@@ -618,10 +629,9 @@ class VehicleMaster(_MasterBase):
             images = {}
         for row in rows:
             row['vehicle_type'] = vehicle_type_of(row)
-            # name_zh：有後台統一名稱就用它（display_name），否則翻譯包；name_zh_pack 是翻譯包原本的（後台編輯時參考）
-            row['name_zh_pack'] = vehicle_name_zh(row.get('class_name'), row.get('name'),
-                                                  game_name=row.get('game_name'), use_display=False)
-            row['name_zh'] = (row.get('display_name') or '').strip() or row['name_zh_pack']
+            # name_zh：統一名稱（手填 display_name，否則自動產生「廠商 船名」）；
+            # name_zh_auto／name_zh_pack：自動產生的、翻譯包原本的（後台編輯時參考）
+            _fill_names_zh(row)
             row['role_zh'] = vehicle_role_zh(row.get('role'))
             # 艦船圖片（src/ship_images.py）：{thumb, medium, credit, source_url}，沒有就 None
             row['image'] = images.get(row.get('_id'))
@@ -651,7 +661,7 @@ class VehicleMaster(_MasterBase):
     @classmethod
     def set_display_name(cls, vehicle_id: str, value, username: str = '') -> Optional[dict]:
         """後台手填的統一名稱（格式「船廠 船名 其他」，例如「十字軍 大力神 C2」），全站顯示艦船
-        中文名稱時優先用它（src/sc_zh.py vehicle_name_zh）。空字串＝清掉、改回翻譯包。
+        中文名稱時優先用它（src/sc_zh.py vehicle_name_zh）。空字串＝清掉、改回自動產生的。
         找不到載具回 None。跟 note 一樣 mapper 不輸出這個欄位，重新同步不會蓋掉。
         """
         if value is not None and not isinstance(value, str):
@@ -671,10 +681,7 @@ class VehicleMaster(_MasterBase):
         doc = cls._col().find_one({'_id': vehicle_id}, {'display_name': 1, 'display_name_updated_by': 1,
                                                         'display_name_updated_at': 1, 'class_name': 1,
                                                         'name': 1, 'game_name': 1})
-        doc['name_zh_pack'] = vehicle_name_zh(doc.get('class_name'), doc.get('name'),
-                                              game_name=doc.get('game_name'), use_display=False)
-        doc['name_zh'] = doc.get('display_name') or doc['name_zh_pack']
-        return doc
+        return _fill_names_zh(doc)
 
     @classmethod
     def apply_system_notes(cls) -> int:

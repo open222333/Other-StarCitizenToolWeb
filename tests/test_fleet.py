@@ -688,3 +688,39 @@ def test_private_loadout_hidden_from_holders(client, alice, seed_vehicles):
     assert [l['url'] for l in h['unit_loadouts'][0]] == ['https://erkul.games/s/abcd1234']
     assert all(not l.get('private') for l in h['loadout_links'])
     assert len(h['loadout_links']) == 1
+
+
+def test_vehicle_auto_unified_name(client, alice, seed_translations):
+    """沒手填統一名稱時自動產生「廠商短稱 船名」：翻譯包有的帶廠商有的沒帶，變體要一致；
+    沒中文的變體用原型船中文＋英文；完全沒中文就不產生。"""
+    from src.sc_zh import vehicle_name_zh
+
+    def v(uuid, name, cls, **extra):
+        return {'_id': uuid, 'name': name, 'name_lower': name.lower(), 'class_name': cls,
+                'manufacturer_code': 'AEGS', 'manufacturer_name': 'Aegis Dynamics', 'is_current': True,
+                'is_spaceship': True, 'size_class': 3, **extra}
+    get_db()['vehicle_master'].insert_many([
+        v('e1', 'Eclipse', 'AEGS_Eclipse'),
+        v('e2', 'Eclipse', 'AEGS_Eclipse_BIS2950'),
+        v('h1', 'Hammerhead', 'AEGS_Hammerhead'),
+        v('h2', 'Hammerhead Collector', 'AEGS_Hammerhead_Collector'),
+        v('x1', 'Nothing Known', 'AEGS_Nothing'),
+    ])
+    seed_translations({
+        'vehicle_NameAEGS_Eclipse': ('Aegis Eclipse', '聖盾 日蝕'),
+        'vehicle_NameAEGS_Eclipse_short': ('Eclipse', '日蝕'),
+        'vehicle_NameAEGS_Eclipse_BIS2950': ('Aegis Eclipse', '聖盾 日蝕'),
+        'vehicle_NameAEGS_Hammerhead_short': ('Hammerhead', '錘頭鯊'),
+        'manufacturer_NameAEGS': ('Aegis Dynamics', '聖盾動力'),
+    })
+    rows = {r['_id']: r for r in client.get('/item/vehicles?limit=50', headers=alice).get_json()['data']}
+    assert rows['e1']['name_zh'] == rows['e2']['name_zh'] == '聖盾 日蝕'
+    assert rows['h1']['name_zh'] == '聖盾 錘頭鯊'
+    assert rows['h2']['name_zh'] == '聖盾 錘頭鯊 Collector', '原型船中文＋英文'
+    assert rows['x1']['name_zh'] is None, '完全沒中文不產生'
+    assert rows['e2']['name_zh_pack'] == '聖盾 日蝕' and rows['h1']['name_zh_pack'] == '錘頭鯊'
+    assert vehicle_name_zh(name='Hammerhead') == '聖盾 錘頭鯊'
+    # 手填優先
+    from src.models.item import VehicleMaster
+    doc = VehicleMaster.set_display_name('h1', '聖盾 錘頭鯊 砲艇')
+    assert doc['name_zh'] == '聖盾 錘頭鯊 砲艇' and doc['name_zh_auto'] == '聖盾 錘頭鯊'
