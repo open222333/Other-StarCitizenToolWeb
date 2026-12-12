@@ -232,3 +232,28 @@ def test_legacy_board_upgraded(client, ships, alice, bob):
     assert res.status_code == 200, res.get_json()
     doc = get_db()['squad_boards'].find_one({'_id': ObjectId(b['id'])})
     assert 'squads' not in doc and doc['fleets'][0]['squads'][0]['ships'][0]['crew'][0]['roles'] == ['駕駛']
+
+
+def test_admin_list_view_unshare_delete(client, ships, alice, bob, auth_headers):
+    """後台：看得到全部的表、唯讀內容（不含分享碼）、關閉分享、刪除；玩家 token 打不進來。"""
+    b = _create(client, alice)
+    _save(client, alice, b['id'], _board(), 1)
+    token = client.post(f'/player/squads/{b["id"]}/share', headers=alice,
+                        json={'enabled': True}).get_json()['data']['share_token']
+
+    assert client.get('/player/squads/admin', headers=alice).status_code in (401, 403)
+
+    rows = client.get('/player/squads/admin', headers=auth_headers).get_json()['data']
+    assert [r['id'] for r in rows] == [b['id']]
+    assert rows[0]['shared'] is True and rows[0]['owner_name'] == '愛麗絲'
+
+    full = client.get(f'/player/squads/admin/{b["id"]}', headers=auth_headers).get_json()['data']
+    assert full['can_edit'] is False and full['share_token'] is None
+    assert full['fleets'][0]['squads'][0]['name'] == 'Alpha'
+
+    assert client.delete(f'/player/squads/admin/{b["id"]}/share', headers=auth_headers).status_code == 200
+    assert client.get(f'/player/squads/shared/{token}').status_code == 404
+
+    assert client.delete(f'/player/squads/admin/{b["id"]}', headers=auth_headers).status_code == 200
+    assert client.get(f'/player/squads/{b["id"]}', headers=alice).status_code == 404
+    assert client.delete(f'/player/squads/admin/{b["id"]}', headers=auth_headers).status_code == 404

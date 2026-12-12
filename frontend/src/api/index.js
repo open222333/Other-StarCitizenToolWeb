@@ -242,6 +242,14 @@ export const vehicleApi = {
 }
 
 // ── 工具網站連結（後台維護，玩家頁「工具網站」分頁顯示）──────────
+// 戰術小隊分配表（後台：全部的表、唯讀內容、刪除、關閉分享；app/player/squad_view.py 的 /player/squads/admin…）
+export const squadAdminApi = {
+  list:    ()   => apiFetch('/player/squads/admin'),
+  get:     (id) => apiFetch(`/player/squads/admin/${id}`),
+  remove:  (id) => apiFetch(`/player/squads/admin/${id}`, { method: 'DELETE' }),
+  unshare: (id) => apiFetch(`/player/squads/admin/${id}/share`, { method: 'DELETE' }),
+}
+
 export const toolLinkApi = {
   list:   ()         => apiFetch('/links/'),
   create: (data)     => apiFetch('/links/',      { method: 'POST',   body: JSON.stringify(data) }),

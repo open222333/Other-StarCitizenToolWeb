@@ -3,13 +3,16 @@
 掛在 /player/squads（沿用 /player 前綴，nginx 與 vite 的 API 前綴清單不用動）。
 登入玩家都能建立、看全部的表；只有建立者能改、刪、設定分享。
 /player/squads/shared/<碼> 不用登入（知道分享連結就能看，唯讀）。
+/player/squads/admin… 是後台（admin_api）：看全部的表、刪除、關閉分享（例如建立者已離開公會）。
 資料見 src/models/squad.py。
 """
 
 from flask import Blueprint, g, jsonify, request
+from flask_jwt_extended import get_jwt_identity
 
 from app.player.view import player_required
 from src.limiter import limiter
+from src.permissions import READ_ROLES, WRITE_ROLES, admin_api
 from src.models.log import Log
 from src.models.squad import SquadBoard, SquadConflict, SquadError
 
@@ -202,3 +205,86 @@ def shared_squad_board(token):
     if not doc:
         return jsonify({'success': False, 'message': '這個連結已失效'}), 404
     return jsonify({'success': True, 'data': SquadBoard.public_view(doc)})
+
+
+# ═══════════════════════════════════════════
+#  後台：全部的表、刪除、關閉分享（views/SquadAdminView.vue）
+#  'admin' 是固定路徑，Flask 會優先比對，不會被上面的 /<board_id> 吃掉。
+# ═══════════════════════════════════════════
+
+def _admin_actor() -> str:
+    return get_jwt_identity()
+
+
+@app_squad.route('/admin', methods=['GET'])
+@admin_api(*READ_ROLES)
+def admin_list_squad_boards():
+    """後台：全部的分配表（只有統計數字）。
+    ---
+    tags: [Squad]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 成功
+    """
+    return jsonify({'success': True, 'data': SquadBoard.list_all()})
+
+
+@app_squad.route('/admin/<board_id>', methods=['GET'])
+@admin_api(*READ_ROLES)
+def admin_get_squad_board(board_id):
+    """後台：一張表的完整內容（唯讀，不含分享碼）。
+    ---
+    tags: [Squad]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 成功
+    """
+    doc, err = _board_or_404(board_id)
+    if err:
+        return err
+    return jsonify({'success': True, 'data': SquadBoard.view(doc, '')})
+
+
+@app_squad.route('/admin/<board_id>', methods=['DELETE'])
+@admin_api(*WRITE_ROLES)
+def admin_delete_squad_board(board_id):
+    """後台：刪除任何一張分配表。
+    ---
+    tags: [Squad]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 成功
+    """
+    doc, err = _board_or_404(board_id)
+    if err:
+        return err
+    SquadBoard.delete(doc)
+    Log.create(_admin_actor(), 'admin_delete_squad_board',
+               f'刪除戰術小隊分配表「{doc.get("title")}」（建立者 {doc.get("owner_scid")}）')
+    return jsonify({'success': True})
+
+
+@app_squad.route('/admin/<board_id>/share', methods=['DELETE'])
+@admin_api(*WRITE_ROLES)
+def admin_unshare_squad_board(board_id):
+    """後台：關閉分享連結（只能關，不能開；開啟由建立者決定）。
+    ---
+    tags: [Squad]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 成功
+    """
+    doc, err = _board_or_404(board_id)
+    if err:
+        return err
+    SquadBoard.set_share(doc, False)
+    Log.create(_admin_actor(), 'admin_unshare_squad_board', f'關閉戰術小隊分配表「{doc.get("title")}」的分享連結')
+    return jsonify({'success': True})

@@ -74,6 +74,9 @@
         <RouterLink class="nav-link" :to="adminPath('/news')" @click="sidebarOpen = false">
           <i class="bi bi-newspaper"></i>新聞
         </RouterLink>
+        <RouterLink class="nav-link" :to="adminPath('/squads')" @click="sidebarOpen = false">
+          <i class="bi bi-diagram-3"></i>戰術小隊
+        </RouterLink>
         <RouterLink class="nav-link" :to="adminPath('/tool-links')" @click="sidebarOpen = false">
           <i class="bi bi-link-45deg"></i>工具網站
         </RouterLink>

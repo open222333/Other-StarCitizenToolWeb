@@ -219,9 +219,17 @@
                         <i class="bi bi-x-lg"></i></button>
                     </div>
                     <div v-if="roleSummary(v.crew)" class="small text-muted mt-1">{{ roleSummary(v.crew) }}</div>
+                    <!-- 誰有這艘船（艦隊登記，GET /player/fleet/holders）：還沒排進這張表的持有者，點一下加到這艘船 -->
+                    <div v-if="freeOwners(v).length" class="sqb-owners" :aria-label="`有${v.vehicle_name}的玩家`">
+                      <span class="sqb-owners__k"><i class="bi bi-person-check me-1" aria-hidden="true"></i>持有</span>
+                      <button v-for="o in freeOwners(v)" :key="o.star_citizen_id" type="button" class="btn btn-sm btn-success sqb-owners__btn"
+                        :aria-label="`把 ${o.nickname || o.star_citizen_id} 加到${shipTitle(v)}`"
+                        @click="addPerson(v.crew, { kind: 'player', ...o }, v.id)">
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ o.nickname || o.star_citizen_id }}</button>
+                    </div>
                     <PeopleRows :list="v.crew" :squad="s" />
-                    <AutocompleteField :id="`sqb-add-${v.id}`" v-model="addText[v.id]" :search="searchPeople"
-                      :get-label="personLabel" :get-meta="personMeta" :min-chars="1" :debounce-ms="0"
+                    <AutocompleteField :id="`sqb-add-${v.id}`" v-model="addText[v.id]" :search="q => searchPeople(q, v.vehicle_id)"
+                      :get-label="personLabel" :get-meta="c => personMeta(c, v.vehicle_id)" :min-chars="1" :debounce-ms="0"
                       class="mt-1" placeholder="加入人員：打暱稱或遊戲ID" :aria-label="`加入人員到${shipTitle(v)}`"
                       @select="c => addPerson(v.crew, c, v.id)" />
                   </div>
@@ -565,19 +573,45 @@ async function loadRoster() {
   if (ok) roster.value = data.data || []
 }
 const norm = t => (t || '').toLowerCase()
-async function searchPeople(q) {
+async function searchPeople(q, vehicleId = '') {
   const t = norm(q.trim())
   if (!t) return []
+  const owns = scid => !!vehicleId && ownerSet(vehicleId).has(scid)
   const rows = roster.value.filter(p => norm(p.nickname).includes(t) || norm(p.star_citizen_id).includes(t)
-    || norm(p.player_name).includes(t)).slice(0, 12).map(p => ({ kind: 'player', ...p }))
+    || norm(p.player_name).includes(t))
+    .sort((a, b) => owns(b.star_citizen_id) - owns(a.star_citizen_id))   // 有這艘船的排前面
+    .slice(0, 12).map(p => ({ kind: 'player', ...p }))
   return [...rows, { kind: 'guest', name: q.trim().slice(0, 40) }]
 }
 const personLabel = c => (c.kind === 'guest' ? `「${c.name}」加為未註冊人員` : (c.nickname || c.star_citizen_id))
-function personMeta(c) {
+function personMeta(c, vehicleId = '') {
   if (c.kind === 'guest') return '只記名字'
   const where = board.value && personWhere(c.star_citizen_id)
-  return [c.nickname ? c.star_citizen_id : '', where ? `已在 ${where}` : ''].filter(Boolean).join(' · ')
+  const owns = vehicleId && ownerSet(vehicleId).has(c.star_citizen_id)
+  return [c.nickname ? c.star_citizen_id : '', owns ? '有這艘船' : '', where ? `已在 ${where}` : ''].filter(Boolean).join(' · ')
 }
+
+// ── 誰有這艘船：每款船查一次艦隊登記（同一張表裡同款船共用），結果留著直到重新整理頁面 ──
+const holders = reactive({})          // vehicle_id → [{ star_citizen_id, nickname }]；undefined＝還沒查
+async function loadHolders(vehicleId) {
+  if (!vehicleId || vehicleId in holders) return
+  holders[vehicleId] = []
+  const { ok, data } = await api(`/player/fleet/holders?${new URLSearchParams({ vehicle_id: vehicleId, limit: '1' })}`)
+  if (!ok) { delete holders[vehicleId]; return }
+  const group = (data.data || []).find(g => g._id === vehicleId) || (data.data || [])[0]
+  holders[vehicleId] = (group?.holders || []).filter(h => h.star_citizen_id)
+    .map(h => ({ star_citizen_id: h.star_citizen_id, nickname: h.nickname || '' }))
+}
+const ownerSet = vehicleId => new Set((holders[vehicleId] || []).map(h => h.star_citizen_id))
+/** 這艘船的持有者裡，還沒排進這張表任何位置的 */
+function freeOwners(v) {
+  if (!board.value) return []
+  return (holders[v.vehicle_id] || []).filter(o => !personWhere(o.star_citizen_id))
+}
+const boardVehicleIds = computed(() => {
+  if (!board.value) return []
+  return [...new Set(allSquads(board.value).flatMap(s => s.ships.map(v => v.vehicle_id)).filter(Boolean))]
+})
 function personWhere(scid) {
   for (const s of allSquads(board.value)) {
     for (const v of s.ships) if (v.crew.some(p => p.scid === scid)) return `${s.name} › ${shipTitle(v)}`
@@ -645,6 +679,8 @@ const PeopleRows = defineComponent({
   },
 })
 
+watch(boardVehicleIds, ids => ids.forEach(loadHolders), { immediate: true })
+
 // 放在最後：immediate 會馬上執行，要用到上面宣告的 roster 等變數
 watch(() => props.active, on => {
   if (!on) return
@@ -676,6 +712,9 @@ watch(() => route.query.board, id => {
 .sqb-ship__head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .sqb-label { flex: 1 1 9rem; max-width: 14rem; }
 .sqb-star { color: var(--sf-accent); }
+.sqb-owners { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .35rem; }
+.sqb-owners__k { color: var(--sf-text-muted); font-size: var(--sf-fs-sm); }
+.sqb-owners__btn { padding: .1rem .5rem; font-size: var(--sf-fs-sm); }
 :deep(.sqb-people) { list-style: none; margin: .4rem 0 0; padding: 0; }
 :deep(.sqb-person) { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .3rem 0; border-top: 1px solid var(--sf-border); }
 :deep(.sqb-person__name) { flex: 1 1 8rem; min-width: 6rem; display: inline-flex; align-items: center; flex-wrap: wrap; }

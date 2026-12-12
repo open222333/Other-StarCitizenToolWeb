@@ -139,6 +139,11 @@ ADMIN_ROUTES = [
     ('POST',   '/links/',             WRITE_ROLES),
     ('PUT',    f'/links/{_OID}',      WRITE_ROLES),
     ('DELETE', f'/links/{_OID}',      WRITE_ROLES),
+    # 戰術小隊分配表（後台：全部的表、刪除、關閉分享）
+    ('GET',    '/player/squads/admin', READ_ROLES),
+    ('GET',    f'/player/squads/admin/{_OID}', READ_ROLES),
+    ('DELETE', f'/player/squads/admin/{_OID}', WRITE_ROLES),
+    ('DELETE', f'/player/squads/admin/{_OID}/share', WRITE_ROLES),
 ]
 
 _IDS = [f'{m} {p}' for m, p, _ in ADMIN_ROUTES]

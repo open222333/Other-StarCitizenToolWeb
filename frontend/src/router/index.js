@@ -196,6 +196,12 @@ const router = createRouter({
           component: () => import('@/views/StarmapView.vue'),
         },
         {
+          // 戰術小隊分配表（玩家在「工具箱 › 戰術小隊」建立；後台只看、刪除、關閉分享）
+          path: 'squads',
+          name: 'squads',
+          component: () => import('@/views/SquadAdminView.vue'),
+        },
+        {
           // 工具網站連結（顯示在玩家頁「工具網站」分頁）
           path: 'tool-links',
           name: 'tool-links',
