@@ -22,13 +22,13 @@
             <thead class="table-light">
               <tr>
                 <SortTh :sort="sort" field="name" class="ps-3">物品</SortTh>
-                <SortTh :sort="sort" field="type">類型</SortTh>
-                <SortTh :sort="sort" field="size" class="d-none d-md-table-cell">尺寸</SortTh>
-                <SortTh :sort="sort" field="grade" class="d-none d-md-table-cell">等級</SortTh>
-                <SortTh :sort="sort" field="manufacturer_name" class="d-none d-lg-table-cell">廠商</SortTh>
+                <SortTh v-if="cols.show('type')" :sort="sort" field="type">類型</SortTh>
+                <SortTh v-if="cols.show('size')" :sort="sort" field="size" class="d-none d-md-table-cell">尺寸</SortTh>
+                <SortTh v-if="cols.show('grade')" :sort="sort" field="grade" class="d-none d-md-table-cell">等級</SortTh>
+                <SortTh v-if="cols.show('manufacturer')" :sort="sort" field="manufacturer_name" class="d-none d-lg-table-cell">廠商</SortTh>
                 <!-- 拆解回收欄只有用「拆解材料」或「只看可拆解」篩選時才出現，依所選材料的回收量（SCU 加總）排序 -->
-                <SortTh v-if="showDismantle" :sort="sort" field="dismantle_scu" class="text-end">拆解回收</SortTh>
-                <th class="text-end pe-3 text-nowrap">最低價</th>
+                <SortTh v-if="cols.show('dismantle') && (showDismantle)" :sort="sort" field="dismantle_scu" class="text-end">拆解回收</SortTh>
+                <th v-if="cols.show('price')" class="text-end pe-3 text-nowrap">最低價</th>
               </tr>
             </thead>
             <tbody>
@@ -64,12 +64,12 @@
                         </span>
                       </span>
                     </td>
-                    <td data-label="類型">{{ itemTypeLabel(it.type, it.sub_type) || '—' }}</td>
-                    <td class="d-none d-md-table-cell" data-label="尺寸">{{ it.size !== null && it.size !== undefined ? `S${it.size}` : '—' }}</td>
-                    <td class="d-none d-md-table-cell" data-label="等級">{{ it.grade ?? '—' }}</td>
-                    <td class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="it.manufacturer_name" :code="it.manufacturer_code" /></td>
-                    <td v-if="showDismantle" class="text-end text-nowrap" data-label="拆解回收">{{ fmtScu(dismantleScu(it)) }}</td>
-                    <td class="text-end text-nowrap pe-3" data-label="最低價">
+                    <td v-if="cols.show('type')" data-label="類型">{{ itemTypeLabel(it.type, it.sub_type) || '—' }}</td>
+                    <td v-if="cols.show('size')" class="d-none d-md-table-cell" data-label="尺寸">{{ it.size !== null && it.size !== undefined ? `S${it.size}` : '—' }}</td>
+                    <td v-if="cols.show('grade')" class="d-none d-md-table-cell" data-label="等級">{{ it.grade ?? '—' }}</td>
+                    <td v-if="cols.show('manufacturer')" class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="it.manufacturer_name" :code="it.manufacturer_code" /></td>
+                    <td v-if="cols.show('dismantle') && (showDismantle)" class="text-end text-nowrap" data-label="拆解回收">{{ fmtScu(dismantleScu(it)) }}</td>
+                    <td v-if="cols.show('price')" class="text-end text-nowrap pe-3" data-label="最低價">
                       <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }} 起</template>
                       <template v-else>—</template>
                     </td>
@@ -100,6 +100,7 @@ import { sameNameHint } from '@/utils/itemSameName'
 import MfrTag from '@/components/MfrTag.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useColumns } from '@/composables/useColumns'
 import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
@@ -172,6 +173,12 @@ const sortOptions = computed(() => [
   { field: 'grade', label: '等級' },
   { field: 'manufacturer_name', label: '廠商' },
   ...(showDismantle.value ? [{ field: 'dismantle_scu', label: '拆解回收' }] : []),
+])
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js）
+const cols = useColumns(props.urlPrefix, [
+  { key: 'name', label: '物品', locked: true }, { key: 'type', label: '類型' }, { key: 'size', label: '尺寸' },
+  { key: 'grade', label: '等級' }, { key: 'manufacturer', label: '廠商' }, { key: 'dismantle', label: '拆解回收' },
+  { key: 'price', label: '最低價' },
 ])
 const colCount = computed(() => (showDismantle.value ? 7 : 6))
 const { isPhone } = useBreakpoint()

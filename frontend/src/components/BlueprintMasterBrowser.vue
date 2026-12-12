@@ -86,13 +86,13 @@
                 </th>
                 <SortTh :sort="sort" :field="player ? 'name_zh' : 'name'" :class="{ 'ps-3': !registerable }">{{ player ? '名稱' : '藍圖（英文）' }}</SortTh>
                 <SortTh v-if="!player" :sort="sort" field="name_zh">中文</SortTh>
-                <SortTh :sort="sort" field="type">類型</SortTh>
+                <SortTh v-if="cols.show('type')" :sort="sort" field="type">類型</SortTh>
                 <!-- 玩家頁在手機／平板藏次要欄位（點一列展開的配方明細看得到） -->
-                <SortTh :sort="sort" field="grade" :class="{ 'd-none d-md-table-cell': player }">等級</SortTh>
-                <SortTh :sort="sort" field="craft_time" :class="{ 'd-none d-lg-table-cell': player }">製作時間</SortTh>
-                <SortTh :sort="sort" field="ingredients" class="text-end" :class="{ 'd-none d-md-table-cell': player }">材料數</SortTh>
-                <SortTh :sort="sort" field="available" :class="{ 'd-none d-lg-table-cell': player }">預設可用</SortTh>
-                <th class="text-end" :class="{ 'pe-3': player && !registerable, 'd-none d-md-table-cell': player }">解鎖任務</th>
+                <SortTh v-if="cols.show('grade')" :sort="sort" field="grade" :class="{ 'd-none d-md-table-cell': player }">等級</SortTh>
+                <SortTh v-if="cols.show('craft_time')" :sort="sort" field="craft_time" :class="{ 'd-none d-lg-table-cell': player }">製作時間</SortTh>
+                <SortTh v-if="cols.show('ingredients')" :sort="sort" field="ingredients" class="text-end" :class="{ 'd-none d-md-table-cell': player }">材料數</SortTh>
+                <SortTh v-if="cols.show('available')" :sort="sort" field="available" :class="{ 'd-none d-lg-table-cell': player }">預設可用</SortTh>
+                <th v-if="cols.show('missions')" class="text-end" :class="{ 'pe-3': player && !registerable, 'd-none d-md-table-cell': player }">解鎖任務</th>
                 <th v-if="registerable" class="pe-3"></th>
                 <SortTh v-if="!player" :sort="sort" field="player_visible" class="pe-3">玩家頁面</SortTh>
               </tr>
@@ -146,12 +146,12 @@
                       <span v-if="bp.name_zh">{{ bp.name_zh }}</span>
                       <span v-else class="text-muted">—</span>
                     </td>
-                    <td :class="{ small: !player }" data-label="類型">{{ bp.output_type ? blueprintTypeLabel(bp.output_type) : (bp.output_type_label || '—') }}</td>
-                    <td :class="player ? 'd-none d-md-table-cell' : 'small'" data-label="等級">{{ bp.output_grade || '—' }}</td>
-                    <td :class="player ? 'd-none d-lg-table-cell' : 'small'" data-label="製作時間">{{ bp.craft_time_label || fmtSeconds(bp.craft_time_seconds) }}</td>
-                    <td class="text-end" :class="player ? 'd-none d-md-table-cell' : 'small'" data-label="材料數">{{ bp.ingredient_count ?? '—' }}</td>
-                    <td :class="player ? 'd-none d-lg-table-cell' : 'small'">{{ bp.is_available_by_default ? '是' : '否' }}</td>
-                    <td class="text-end" :class="{ small: !player, 'pe-3': player && !registerable, 'd-none d-md-table-cell': player }" data-label="解鎖任務">
+                    <td v-if="cols.show('type')" :class="{ small: !player }" data-label="類型">{{ bp.output_type ? blueprintTypeLabel(bp.output_type) : (bp.output_type_label || '—') }}</td>
+                    <td v-if="cols.show('grade')" :class="player ? 'd-none d-md-table-cell' : 'small'" data-label="等級">{{ bp.output_grade || '—' }}</td>
+                    <td v-if="cols.show('craft_time')" :class="player ? 'd-none d-lg-table-cell' : 'small'" data-label="製作時間">{{ bp.craft_time_label || fmtSeconds(bp.craft_time_seconds) }}</td>
+                    <td v-if="cols.show('ingredients')" class="text-end" :class="player ? 'd-none d-md-table-cell' : 'small'" data-label="材料數">{{ bp.ingredient_count ?? '—' }}</td>
+                    <td v-if="cols.show('available')" :class="player ? 'd-none d-lg-table-cell' : 'small'">{{ bp.is_available_by_default ? '是' : '否' }}</td>
+                    <td v-if="cols.show('missions')" class="text-end" :class="{ small: !player, 'pe-3': player && !registerable, 'd-none d-md-table-cell': player }" data-label="解鎖任務">
                       <span v-if="bp.mission_count">{{ bp.mission_count }} 個</span>
                       <span v-else class="text-muted">—</span>
                     </td>
@@ -274,6 +274,7 @@
 import WikeloButton from '@/components/WikeloButton.vue'
 import { getJson as fetchJson } from '@/utils/getJson'
 import { registerBlueprints } from '@/utils/myBlueprints'
+import { useColumns } from '@/composables/useColumns'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import { apiFetch } from '@/api'
@@ -431,6 +432,12 @@ function query(params) {
 
 // 點表頭排序（後端，見 src/models/item.py 的 BlueprintMaster.list_all）
 const sort = useTableSort(null, { onChange: () => reload(0) })
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js；後台沒有網址前綴就全部顯示）
+const cols = useColumns(props.player ? props.urlPrefix : '', [
+  { key: 'name', label: '名稱', locked: true }, { key: 'type', label: '類型' }, { key: 'grade', label: '等級' },
+  { key: 'craft_time', label: '製作時間' }, { key: 'ingredients', label: '材料數' }, { key: 'available', label: '預設可用' },
+  { key: 'missions', label: '解鎖任務' },
+])
 // 資料庫的分享連結：排序、頁碼、展開的那一筆記在網址上（composables/useUrlSync.js）
 const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId: expandedId, limit })
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）

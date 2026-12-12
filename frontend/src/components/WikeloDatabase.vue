@@ -36,10 +36,10 @@
               <thead class="table-light">
                 <tr>
                   <SortTh :sort="sort" field="title" class="ps-3">交易</SortTh>
-                  <SortTh :sort="sort" field="reward">獎勵</SortTh>
-                  <SortTh :sort="sort" field="reqs" class="text-end">需要</SortTh>
-                  <SortTh v-if="hasInventory" :sort="sort" field="ready" class="text-end">我的倉庫</SortTh>
-                  <SortTh :sort="sort" field="rep" class="text-end pe-3">維克洛聲望</SortTh>
+                  <SortTh v-if="cols.show('reward')" :sort="sort" field="reward">獎勵</SortTh>
+                  <SortTh v-if="cols.show('reqs')" :sort="sort" field="reqs" class="text-end">需要</SortTh>
+                  <SortTh v-if="cols.show('ready') && (hasInventory)" :sort="sort" field="ready" class="text-end">我的倉庫</SortTh>
+                  <SortTh v-if="cols.show('rep')" :sort="sort" field="rep" class="text-end pe-3">維克洛聲望</SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -50,7 +50,7 @@
                       <span v-if="t.title_zh" class="sf-name__en">{{ t.title }}</span>
                     </span>
                   </td>
-                  <td data-label="獎勵">
+                  <td v-if="cols.show('reward')" data-label="獎勵">
                     <div v-for="(r, i) in t.rewards" :key="r.item_uuid || i" class="wk-reward">
                       <span class="sf-chip wk-kind" :class="`wk-kind--${rewardKind(r)}`">{{ KIND_LABEL[rewardKind(r)] }}</span>
                       <button v-if="findSub(r)" type="button" class="btn btn-sm btn-info text-start wk-reward__btn"
@@ -60,16 +60,16 @@
                     </div>
                     <span v-if="!t.rewards?.length">—</span>
                   </td>
-                  <td class="text-end text-nowrap" data-label="需要">
+                  <td v-if="cols.show('reqs')" class="text-end text-nowrap" data-label="需要">
                     <button v-if="t.requirements?.length" type="button" class="btn btn-sm btn-info" aria-haspopup="dialog"
                       :aria-label="`${t.title_zh || t.title} 需要的物品`" @click="openTrade(t)">{{ t.requirements.length }} 項</button>
                     <span v-else>—</span>
                   </td>
-                  <td v-if="hasInventory" class="text-end text-nowrap" data-label="我的倉庫">
+                  <td v-if="cols.show('ready') && (hasInventory)" class="text-end text-nowrap" data-label="我的倉庫">
                     <span v-if="progress(t).missing === 0" class="sf-chip sf-chip--ok">可以換</span>
                     <span v-else class="sf-chip sf-chip--todo">還差 {{ progress(t).missing }} 項</span>
                   </td>
-                  <td class="text-end text-nowrap pe-3" data-label="維克洛聲望">{{ t.reputation_amount ? `+${fmtInt(t.reputation_amount)}` : '—' }}</td>
+                  <td v-if="cols.show('rep')" class="text-end text-nowrap pe-3" data-label="維克洛聲望">{{ t.reputation_amount ? `+${fmtInt(t.reputation_amount)}` : '—' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -87,6 +87,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useColumns } from '@/composables/useColumns'
 import { useRouter } from 'vue-router'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfModal from '@/components/SfModal.vue'
@@ -186,6 +187,11 @@ const shown = computed(() => {
   })
 })
 let pendingOpen = ''
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js）
+const cols = useColumns(props.urlPrefix, [
+  { key: 'title', label: '交易', locked: true }, { key: 'reward', label: '獎勵' }, { key: 'reqs', label: '需要' },
+  { key: 'ready', label: '我的倉庫' }, { key: 'rep', label: '維克洛聲望' },
+])
 const sort = useTableSort(shown, { accessors: {
   title: t => t.title_zh || t.title,
   reward: t => (t.rewards?.[0] ? t.rewards[0].name_zh || t.rewards[0].name : ''),

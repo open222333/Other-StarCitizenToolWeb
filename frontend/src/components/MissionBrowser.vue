@@ -21,13 +21,13 @@
             <thead class="table-light">
               <tr>
                 <SortTh :sort="sort" field="title_zh" class="ps-3">任務</SortTh>
-                <SortTh :sort="sort" field="reward_scope">類型</SortTh>
-                <SortTh :sort="sort" field="giver" class="d-none d-md-table-cell">勢力</SortTh>
-                <SortTh :sort="sort" field="star_systems" class="d-none d-lg-table-cell">星系</SortTh>
-                <SortTh :sort="sort" field="reward" class="text-end">報酬</SortTh>
-                <SortTh :sort="sort" field="reputation" class="text-end">聲望</SortTh>
-                <SortTh :sort="sort" field="cooldown" class="text-end">冷卻</SortTh>
-                <th class="text-end pe-3 text-nowrap">藍圖</th>
+                <SortTh v-if="cols.show('type')" :sort="sort" field="reward_scope">類型</SortTh>
+                <SortTh v-if="cols.show('faction')" :sort="sort" field="giver" class="d-none d-md-table-cell">勢力</SortTh>
+                <SortTh v-if="cols.show('systems')" :sort="sort" field="star_systems" class="d-none d-lg-table-cell">星系</SortTh>
+                <SortTh v-if="cols.show('reward')" :sort="sort" field="reward" class="text-end">報酬</SortTh>
+                <SortTh v-if="cols.show('reputation')" :sort="sort" field="reputation" class="text-end">聲望</SortTh>
+                <SortTh v-if="cols.show('cooldown')" :sort="sort" field="cooldown" class="text-end">冷卻</SortTh>
+                <th v-if="cols.show('blueprints')" class="text-end pe-3 text-nowrap">藍圖</th>
               </tr>
             </thead>
             <tbody>
@@ -57,25 +57,25 @@
                         <span v-if="m.title_zh" class="sf-name__en">{{ m.title }}</span>
                       </span>
                     </td>
-                    <td data-label="類型">{{ m.reward_scope ? typeLabel(m.reward_scope) : '—' }}</td>
+                    <td v-if="cols.show('type')" data-label="類型">{{ m.reward_scope ? typeLabel(m.reward_scope) : '—' }}</td>
                     <!-- 勢力：點名稱跳出那個勢力的聲望階級（MyPlayerView 的「勢力聲望」視窗） -->
-                    <td class="d-none d-md-table-cell" data-label="勢力">
+                    <td v-if="cols.show('faction')" class="d-none d-md-table-cell" data-label="勢力">
                       <button v-if="m.faction_uuid" type="button" class="btn btn-sm btn-info ms-faction"
                         :aria-label="`${factionLabel(m)} 勢力聲望`" @click.stop="$emit('faction', { id: m.faction_uuid, name: factionLabel(m) })"
                         @keydown.stop>{{ factionLabel(m) }}</button>
                       <template v-else>{{ factionLabel(m) }}</template>
                     </td>
-                    <td class="d-none d-lg-table-cell" data-label="星系">{{ (m.star_systems || []).map(systemLabel).join('、') || '—' }}</td>
-                    <td class="text-end text-nowrap" data-label="報酬">{{ rewardLabel(m) }}</td>
-                    <td class="text-end" data-label="聲望">
+                    <td v-if="cols.show('systems')" class="d-none d-lg-table-cell" data-label="星系">{{ (m.star_systems || []).map(systemLabel).join('、') || '—' }}</td>
+                    <td v-if="cols.show('reward')" class="text-end text-nowrap" data-label="報酬">{{ rewardLabel(m) }}</td>
+                    <td v-if="cols.show('reputation')" class="text-end" data-label="聲望">
                       <div v-for="(r, i) in m.reputation_gained || []" :key="i" class="text-nowrap">
                         <span class="fw-semibold" :class="Number(r.amount) < 0 ? 'sf-bad' : 'sf-good'">{{ fmtRep(r.amount) }}</span>
                         <span v-if="r.faction" class="small text-muted ms-1">{{ factionName(r.faction) }}</span>
                       </div>
                       <span v-if="!m.reputation_gained?.length" class="text-muted">—</span>
                     </td>
-                    <td class="text-end text-nowrap" data-label="冷卻">{{ fmtCooldown(m.cooldown_seconds) }}</td>
-                    <td class="text-end pe-3 text-nowrap" data-label="藍圖">
+                    <td v-if="cols.show('cooldown')" class="text-end text-nowrap" data-label="冷卻">{{ fmtCooldown(m.cooldown_seconds) }}</td>
+                    <td v-if="cols.show('blueprints')" class="text-end pe-3 text-nowrap" data-label="藍圖">
                       <span v-if="poolSize && registeredUuids === null">{{ poolSize }} 種</span>
                       <span v-else-if="poolSize" class="fw-semibold"
                         :class="regCount === poolSize ? 'text-success' : 'ms-count'">
@@ -107,6 +107,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useColumns } from '@/composables/useColumns'
 import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
@@ -175,6 +176,12 @@ function query(params) {
 
 // 點表頭排序（後端，見 src/models/mission.py 的 SORT_FIELDS）
 const sort = useTableSort(null, { onChange: () => reload(0) })
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js）
+const cols = useColumns(props.urlPrefix, [
+  { key: 'title', label: '任務', locked: true }, { key: 'type', label: '類型' }, { key: 'faction', label: '勢力' },
+  { key: 'systems', label: '星系' }, { key: 'reward', label: '報酬' }, { key: 'reputation', label: '聲望' },
+  { key: 'cooldown', label: '冷卻' }, { key: 'blueprints', label: '藍圖' },
+])
 const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId: expandedId, limit })
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）
 const looseMatch = ref(false)

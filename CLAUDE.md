@@ -73,6 +73,11 @@ Star Citizen 公會工具網站：玩家頁（艦長室、資料庫、規劃工�
     小按鈕 `btn btn-sm btn-* sf-chip__btn`）；正負數值文字 `.sf-good`／`.sf-bad`；「標籤：值」清單 `<dl class="sf-facts">`。
   - 篩選的選項、開關、級距一律用膠囊 `.sf-pill`（不用勾選框、不用 `.form-switch`；詳見下面「搜尋欄位與列表的通用格式」）。
     只有列表每一列前面沒有文字的「加入規劃」開關（航線站點、合約）維持 `.form-switch`。
+  - 資料庫列表的欄位開關：`composables/useColumns.js`（`useColumns(urlPrefix, [{ key, label, locked?, hidden? }])`，
+    th／td 加 `v-if="cols.show('key')"`），工具列的「欄位」按鈕（`ColumnPicker`）自動控制目前分頁的列表；沒給網址前綴
+    （例如登記視窗裡的同一個元件）就全部顯示。新的資料庫列表照這樣做。
+  - 藍圖的「登記」一律用 `BlueprintRegisterButton`（已登記狀態全站共用 `utils/myBlueprints.js`，登記走
+    `registerBlueprints`）：任何顯示單張藍圖的地方（視窗、任務獎勵膠囊、列表）都要能直接登記，不要另寫一套。
   - 自訂下拉／浮出面板用 `.sf-popover`（項目 `.sf-popover__item`，作用中加 `.is-active`）。會同時用在後台的共用元件
     （AutocompleteField、MultiSelectFilter）底色／邊框／文字改用 `--bs-body-bg`／`--bs-border-color`／
     `--bs-body-color`（`.scifi-page` 已對到 `--sf-*`），hover／陰影用 `var(--sf-popover-hover, …)`／`var(--sf-popover-shadow, …)`

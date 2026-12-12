@@ -44,11 +44,11 @@
               <thead class="table-light">
                 <tr>
                   <SortTh :sort="sort" field="name" class="ps-3">勢力</SortTh>
-                  <SortTh :sort="sort" field="lawful" class="d-none d-md-table-cell">合法性</SortTh>
-                  <th>聲望種類</th>
-                  <th class="d-none d-lg-table-cell">任務類型</th>
-                  <SortTh :sort="sort" field="mission_count" class="text-end">任務數</SortTh>
-                  <SortTh :sort="sort" field="blueprint_mission_count" class="text-end d-none d-md-table-cell">有藍圖的任務</SortTh>
+                  <SortTh v-if="cols.show('lawful')" :sort="sort" field="lawful" class="d-none d-md-table-cell">合法性</SortTh>
+                  <th v-if="cols.show('scopes')">聲望種類</th>
+                  <th v-if="cols.show('mission_types')" class="d-none d-lg-table-cell">任務類型</th>
+                  <SortTh v-if="cols.show('mission_count')" :sort="sort" field="mission_count" class="text-end">任務數</SortTh>
+                  <SortTh v-if="cols.show('bp_missions')" :sort="sort" field="blueprint_mission_count" class="text-end d-none d-md-table-cell">有藍圖的任務</SortTh>
                   <th class="pe-3"></th>
                 </tr>
               </thead>
@@ -61,21 +61,21 @@
                         <span v-if="zhName(f)" class="sf-name__en">{{ f.name }}</span>
                       </span>
                     </td>
-                    <td class="d-none d-md-table-cell" data-label="合法性">
+                    <td v-if="cols.show('lawful')" class="d-none d-md-table-cell" data-label="合法性">
                       <span v-if="f.lawful === true" class="sf-chip sf-chip--ok mb-0">合法</span>
                       <span v-else-if="f.lawful === false" class="sf-chip sf-chip--warn mb-0">非法</span>
                       <template v-else>—</template>
                     </td>
-                    <td data-label="聲望種類">
+                    <td v-if="cols.show('scopes')" data-label="聲望種類">
                       <span v-for="sc in f.scopes" :key="sc" class="sf-chip sf-chip--accent me-1 mb-1">{{ scopeLabel(sc) }}</span>
                       <span v-if="!f.scopes?.length" class="text-muted">—</span>
                     </td>
-                    <td class="d-none d-lg-table-cell" data-label="任務類型">
+                    <td v-if="cols.show('mission_types')" class="d-none d-lg-table-cell" data-label="任務類型">
                       <span v-for="t in f.mission_types" :key="t" class="sf-chip me-1 mb-1">{{ typeLabel(t) }}</span>
                       <span v-if="!f.mission_types?.length" class="text-muted">—</span>
                     </td>
-                    <td class="text-end" data-label="任務數">{{ f.mission_count }}</td>
-                    <td class="text-end d-none d-md-table-cell" data-label="有藍圖的任務">{{ f.blueprint_mission_count || 0 }}</td>
+                    <td v-if="cols.show('mission_count')" class="text-end" data-label="任務數">{{ f.mission_count }}</td>
+                    <td v-if="cols.show('bp_missions')" class="text-end d-none d-md-table-cell" data-label="有藍圖的任務">{{ f.blueprint_mission_count || 0 }}</td>
                     <td class="text-end pe-3 sf-stack__actions">
                       <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-expanded="openId === f._id ? 'true' : 'false'"
                         @click="openId = openId === f._id ? '' : f._id">
@@ -105,6 +105,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useColumns } from '@/composables/useColumns'
 import FactionReputation from '@/components/FactionReputation.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfState from '@/components/SfState.vue'
@@ -185,6 +186,11 @@ const rows = computed(() => {
 const SORT_OPTIONS = [{ field: 'name', label: '勢力' }, { field: 'mission_count', label: '任務數' },
   { field: 'blueprint_mission_count', label: '有藍圖的任務' }]
 const sort = useTableSort(rows, { key: 'name', accessors: { name: f => zhName(f) || f.name, lawful: f => (f.lawful === true ? 0 : f.lawful === false ? 1 : 2) } })
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js）
+const cols = useColumns(props.urlPrefix, [
+  { key: 'name', label: '勢力', locked: true }, { key: 'lawful', label: '合法性' }, { key: 'scopes', label: '聲望種類' },
+  { key: 'mission_types', label: '任務類型' }, { key: 'mission_count', label: '任務數' }, { key: 'bp_missions', label: '有藍圖的任務' },
+])
 const openId = ref('')
 const { isPhone } = useBreakpoint()
 

@@ -62,11 +62,11 @@
               <thead class="table-light">
                 <tr>
                   <SortTh :sort="sort" field="name" class="ps-3">礦物</SortTh>
-                  <th>採集方式</th>
-                  <SortTh :sort="sort" field="places" class="text-end">地點數</SortTh>
-                  <SortTh :sort="sort" field="content" class="text-end">最高含量</SortTh>
-                  <SortTh :sort="sort" field="chance" class="text-end">最高出現率</SortTh>
-                  <th class="d-none d-lg-table-cell">主要地點</th>
+                  <th v-if="cols.show('methods')">採集方式</th>
+                  <SortTh v-if="cols.show('places')" :sort="sort" field="places" class="text-end">地點數</SortTh>
+                  <SortTh v-if="cols.show('content')" :sort="sort" field="content" class="text-end">最高含量</SortTh>
+                  <SortTh v-if="cols.show('chance')" :sort="sort" field="chance" class="text-end">最高出現率</SortTh>
+                  <th v-if="cols.show('top')" class="d-none d-lg-table-cell">主要地點</th>
                   <th class="pe-3"></th>
                 </tr>
               </thead>
@@ -80,16 +80,16 @@
                         <span v-if="m.name_zh" class="sf-name__en">{{ m.name }}</span>
                       </span>
                     </td>
-                    <td data-label="採集方式">
+                    <td v-if="cols.show('methods')" data-label="採集方式">
                       <span v-for="k in m.methods" :key="k" class="sf-chip me-1">{{ methodLabel(k) }}</span>
                       <!-- 後台補的取得方式（特殊行動、任務獎勵…） -->
                       <span v-for="k in (sources[m.key]?.methods || [])" :key="`s-${k}`" class="sf-chip sf-chip--warn me-1">{{ sourceLabel(k) }}</span>
                       <span v-if="!m.methods.length && !sources[m.key]?.methods?.length" class="small text-muted">—</span>
                     </td>
-                    <td class="text-end" data-label="地點數">{{ m.places }}</td>
-                    <td class="text-end text-nowrap" data-label="最高含量">{{ pct(m.content) }}</td>
-                    <td class="text-end text-nowrap" data-label="最高出現率">{{ m.chance == null ? '—' : pct(m.chance * 100, 2) }}</td>
-                    <td class="d-none d-lg-table-cell small" data-label="主要地點">
+                    <td v-if="cols.show('places')" class="text-end" data-label="地點數">{{ m.places }}</td>
+                    <td v-if="cols.show('content')" class="text-end text-nowrap" data-label="最高含量">{{ pct(m.content) }}</td>
+                    <td v-if="cols.show('chance')" class="text-end text-nowrap" data-label="最高出現率">{{ m.chance == null ? '—' : pct(m.chance * 100, 2) }}</td>
+                    <td v-if="cols.show('top')" class="d-none d-lg-table-cell small" data-label="主要地點">
                       <template v-if="m.places">{{ m.top.map(o => placeLabel(o)).join('、') }}<template v-if="m.places > m.top.length"> …</template></template>
                       <span v-else-if="sources[m.key]" class="text-muted">{{ sourceSummary(sources[m.key]) }}</span>
                       <span v-else class="text-muted">遊戲資料未標出產地</span>
@@ -178,7 +178,9 @@
                                 <span v-else-if="b.mission_count" class="sf-chip">任務 {{ b.mission_count }} 個</span>
                                 <span v-else class="small text-muted">—</span>
                               </td>
-                              <td class="text-end">
+                              <td class="text-end text-nowrap">
+                                <span v-if="!b.is_available_by_default" class="d-inline-block me-1">
+                                  <BlueprintRegisterButton :uuid="b._id" :name="b.name_zh || b.name" /></span>
                                 <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-label="`${b.name_zh || b.name} 藍圖詳細`"
                                   @click="openBlueprint(b, m)"><i class="bi bi-hammer me-1"></i>詳細</button>
                               </td>
@@ -236,6 +238,8 @@
 <script setup>
 import { filterByName } from '@/utils/nameSearch'
 import { computed, reactive, ref, watch } from 'vue'
+import { useColumns } from '@/composables/useColumns'
+import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import SfState from '@/components/SfState.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
@@ -442,6 +446,11 @@ const rows = computed(() => {
 // ── 排序、展開 ──
 const SORT_OPTIONS = [{ field: 'name', label: '礦物' }, { field: 'places', label: '地點數' },
   { field: 'content', label: '最高含量' }, { field: 'chance', label: '最高出現率' }]
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js；focus 視窗沒有網址前綴就全部顯示）
+const cols = useColumns(props.urlPrefix, [
+  { key: 'name', label: '礦物', locked: true }, { key: 'methods', label: '採集方式' }, { key: 'places', label: '地點數' },
+  { key: 'content', label: '最高含量' }, { key: 'chance', label: '最高出現率' }, { key: 'top', label: '主要地點' },
+])
 const sort = useTableSort(rows, { key: 'name', accessors: { name: m => m.name_zh || m.name } })
 const openKey = ref('')
 function toggle(m) {

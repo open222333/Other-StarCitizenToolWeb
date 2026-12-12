@@ -42,12 +42,12 @@
               <thead class="table-light">
                 <tr>
                   <SortTh :sort="sort" field="name" class="ps-3">名稱</SortTh>
-                  <SortTh :sort="sort" field="manufacturer" class="d-none d-md-table-cell">廠商</SortTh>
-                  <SortTh :sort="sort" field="msrp" class="text-end">標準價</SortTh>
-                  <SortTh :sort="sort" field="state">販售狀態</SortTh>
-                  <SortTh :sort="sort" field="last_warbond" class="text-end">上次 Warbond</SortTh>
-                  <SortTh :sort="sort" field="avail" class="d-none d-lg-table-cell">出現頻率</SortTh>
-                  <SortTh :sort="sort" field="period_count" class="text-end d-none d-lg-table-cell">上架次數</SortTh>
+                  <SortTh v-if="cols.show('manufacturer')" :sort="sort" field="manufacturer" class="d-none d-md-table-cell">廠商</SortTh>
+                  <SortTh v-if="cols.show('msrp')" :sort="sort" field="msrp" class="text-end">標準價</SortTh>
+                  <SortTh v-if="cols.show('state')" :sort="sort" field="state">販售狀態</SortTh>
+                  <SortTh v-if="cols.show('last_warbond')" :sort="sort" field="last_warbond" class="text-end">上次 Warbond</SortTh>
+                  <SortTh v-if="cols.show('avail')" :sort="sort" field="avail" class="d-none d-lg-table-cell">出現頻率</SortTh>
+                  <SortTh v-if="cols.show('period_count')" :sort="sort" field="period_count" class="text-end d-none d-lg-table-cell">上架次數</SortTh>
                   <th class="pe-3 text-end">詳細</th>
                 </tr>
               </thead>
@@ -59,21 +59,21 @@
                       <span v-if="r.name_zh && r.name_zh !== r.name" class="sf-name__en">{{ r.name }}</span>
                     </span>
                   </td>
-                  <td class="d-none d-md-table-cell" data-label="廠商">
+                  <td v-if="cols.show('manufacturer')" class="d-none d-md-table-cell" data-label="廠商">
                     <MfrTag v-if="r.manufacturer" :name="r.manufacturer" /></td>
-                  <td class="text-end text-nowrap" data-label="標準價">{{ usd(r.msrp) }}</td>
-                  <td class="spd-state" data-label="販售狀態">
+                  <td v-if="cols.show('msrp')" class="text-end text-nowrap" data-label="標準價">{{ usd(r.msrp) }}</td>
+                  <td v-if="cols.show('state')" class="spd-state" data-label="販售狀態">
                     <span v-if="r.warbond_now" class="sf-chip sf-chip--accent mb-0"><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Warbond {{ usd(r.price_now) }}</span>
                     <span v-else-if="r.on_sale" class="sf-chip sf-chip--ok mb-0"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>販售中</span>
                     <span v-else class="sf-chip mb-0">未販售</span>
                   </td>
-                  <td class="text-end text-nowrap" data-label="上次 Warbond">
+                  <td v-if="cols.show('last_warbond')" class="text-end text-nowrap" data-label="上次 Warbond">
                     <template v-if="r.last_warbond">{{ usd(r.last_warbond.price) }}
                       <span class="spd-sub">{{ r.last_warbond.end ? day(r.last_warbond.end) : '進行中' }}</span></template>
                     <template v-else>—</template>
                   </td>
-                  <td class="d-none d-lg-table-cell" data-label="出現頻率">{{ AVAIL[r.avail] || '—' }}</td>
-                  <td class="text-end d-none d-lg-table-cell" data-label="上架次數">{{ r.period_count || 0 }}</td>
+                  <td v-if="cols.show('avail')" class="d-none d-lg-table-cell" data-label="出現頻率">{{ AVAIL[r.avail] || '—' }}</td>
+                  <td v-if="cols.show('period_count')" class="text-end d-none d-lg-table-cell" data-label="上架次數">{{ r.period_count || 0 }}</td>
                   <td class="pe-3 text-end sf-stack__actions" data-label="詳細">
                     <ShipPriceButton :fetcher="fetcher" :price-key="r.key" :name="r.name_zh || r.name" />
                   </td>
@@ -101,6 +101,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { useColumns } from '@/composables/useColumns'
 import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { loadShipPrices, priceAttribution, priceByKey } from '@/utils/shipPrices'
 
@@ -184,6 +185,12 @@ const shown = computed(() => {
   })
 })
 
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js）
+const cols = useColumns(props.urlPrefix, [
+  { key: 'name', label: '名稱', locked: true }, { key: 'manufacturer', label: '廠商' }, { key: 'msrp', label: '標準價' },
+  { key: 'state', label: '販售狀態' }, { key: 'last_warbond', label: '上次 Warbond' }, { key: 'avail', label: '出現頻率' },
+  { key: 'period_count', label: '上架次數' },
+])
 const sort = useTableSort(shown, { accessors: {
   name: r => r.name_zh || r.name,
   state: r => ({ wb: 0, on: 1, off: 2 })[stateOf(r)],

@@ -448,6 +448,8 @@
       <button type="button" class="btn btn-sm btn-primary" aria-label="複製這一頁的連結" @click="copyDbLink">
         <i class="bi bi-link-45deg me-1"></i><span class="sf-btn-text">複製連結</span>
       </button>
+      <!-- 列表要顯示哪些欄位（各列表用 composables/useColumns.js 登記，key＝網址前綴） -->
+      <ColumnPicker :list-key="DB_URL_PREFIX[activePane] || ''" />
     </div>
 
     <!-- ══════════ 物品 › 物品資料：瀏覽物品主檔（唯讀），自己的搜尋卡（不含地點） ══════════ -->
@@ -1169,6 +1171,7 @@ import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfBackToTop from '@/components/SfBackToTop.vue'
 import SfCommandPalette from '@/components/SfCommandPalette.vue'
+import ColumnPicker from '@/components/ColumnPicker.vue'
 import MfrTag from '@/components/MfrTag.vue'
 import GameLogReader from '@/components/GameLogReader.vue'
 import PayoutCalculator from '@/components/PayoutCalculator.vue'

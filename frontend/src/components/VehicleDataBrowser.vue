@@ -53,15 +53,15 @@
                 :disabled="!selectableRows.length" @change="togglePage($event.target.checked)">
             </th>
             <SortTh :sort="sort" field="name" :class="{ 'ps-3': !canRegister }">船艦</SortTh>
-            <th class="d-none d-md-table-cell">類型</th>
-            <SortTh :sort="sort" field="size_class" class="d-none d-lg-table-cell">尺寸</SortTh>
-            <th class="d-none d-lg-table-cell">廠商</th>
-            <th class="d-none d-xl-table-cell">角色</th>
-            <SortTh :sort="sort" field="cargo_capacity_scu" class="text-end">載貨</SortTh>
-            <SortTh :sort="sort" field="msrp" class="text-end">美金</SortTh>
-            <SortTh :sort="sort" field="auec" class="text-end">遊戲幣</SortTh>
-            <SortTh :sort="sort" field="rent" class="text-end d-none d-xl-table-cell">租用</SortTh>
-            <SortTh :sort="sort" field="auec_per_usd" class="text-end d-none d-xxl-table-cell">aUEC／美金</SortTh>
+            <th v-if="cols.show('type')" class="d-none d-md-table-cell">類型</th>
+            <SortTh v-if="cols.show('size')" :sort="sort" field="size_class" class="d-none d-lg-table-cell">尺寸</SortTh>
+            <th v-if="cols.show('manufacturer')" class="d-none d-lg-table-cell">廠商</th>
+            <th v-if="cols.show('role')" class="d-none d-xl-table-cell">角色</th>
+            <SortTh v-if="cols.show('cargo')" :sort="sort" field="cargo_capacity_scu" class="text-end">載貨</SortTh>
+            <SortTh v-if="cols.show('msrp')" :sort="sort" field="msrp" class="text-end">美金</SortTh>
+            <SortTh v-if="cols.show('auec')" :sort="sort" field="auec" class="text-end">遊戲幣</SortTh>
+            <SortTh v-if="cols.show('rent')" :sort="sort" field="rent" class="text-end d-none d-xl-table-cell">租用</SortTh>
+            <SortTh v-if="cols.show('auec_per_usd')" :sort="sort" field="auec_per_usd" class="text-end d-none d-xxl-table-cell">aUEC／美金</SortTh>
             <th class="pe-3"></th>
           </tr>
         </thead>
@@ -94,15 +94,15 @@
               </div>
             </td>
             <!-- 手機／平板藏次要欄位（「詳細」裡都看得到；手機卡片照樣顯示） -->
-            <td class="d-none d-md-table-cell text-nowrap" data-label="類型">{{ vehicleTypeLabel(v.vehicle_type) || '—' }}</td>
-            <td class="d-none d-lg-table-cell" data-label="尺寸">{{ vehicleSizeLabel(v.size_class) || '—' }}</td>
-            <td class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="v.manufacturer_name" :code="v.manufacturer_code" /></td>
-            <td class="d-none d-xl-table-cell" data-label="角色">{{ vehicleRoleLabel(v.role, v.role_zh) || '—' }}</td>
-            <td class="text-end text-nowrap" data-label="載貨">{{ v.cargo_capacity_scu ? `${fmtNum(v.cargo_capacity_scu)} SCU` : '—' }}</td>
-            <td class="text-end text-nowrap" data-label="美金">{{ fmtUsd(v.msrp) }}</td>
-            <td class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(v.uex_price?.buy_min) }}</td>
-            <td class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(v.uex_price?.rent_min) }}</td>
-            <td class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(v)) }}</td>
+            <td v-if="cols.show('type')" class="d-none d-md-table-cell text-nowrap" data-label="類型">{{ vehicleTypeLabel(v.vehicle_type) || '—' }}</td>
+            <td v-if="cols.show('size')" class="d-none d-lg-table-cell" data-label="尺寸">{{ vehicleSizeLabel(v.size_class) || '—' }}</td>
+            <td v-if="cols.show('manufacturer')" class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="v.manufacturer_name" :code="v.manufacturer_code" /></td>
+            <td v-if="cols.show('role')" class="d-none d-xl-table-cell" data-label="角色">{{ vehicleRoleLabel(v.role, v.role_zh) || '—' }}</td>
+            <td v-if="cols.show('cargo')" class="text-end text-nowrap" data-label="載貨">{{ v.cargo_capacity_scu ? `${fmtNum(v.cargo_capacity_scu)} SCU` : '—' }}</td>
+            <td v-if="cols.show('msrp')" class="text-end text-nowrap" data-label="美金">{{ fmtUsd(v.msrp) }}</td>
+            <td v-if="cols.show('auec')" class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(v.uex_price?.buy_min) }}</td>
+            <td v-if="cols.show('rent')" class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(v.uex_price?.rent_min) }}</td>
+            <td v-if="cols.show('auec_per_usd')" class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(v)) }}</td>
             <td v-if="v.is_concept" class="text-end text-nowrap pe-3 sf-stack__actions">
               <ShipPriceButton :fetcher="fetcher" :price-key="v.price_key" :name="v.name_zh || v.name" />
             </td>
@@ -248,6 +248,7 @@
 import MfrTag from '@/components/MfrTag.vue'
 import { toast } from '@/utils/toast'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useColumns } from '@/composables/useColumns'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
@@ -405,6 +406,13 @@ const SORT_OPTIONS = [
 ]
 const { isPhone } = useBreakpoint()
 const sort = useTableSort(null, { onChange: () => reload(0) })
+// 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js；登記視窗沒有網址前綴就全部顯示）
+const cols = useColumns(props.urlPrefix, [
+  { key: 'name', label: '船艦', locked: true }, { key: 'type', label: '類型' }, { key: 'size', label: '尺寸' },
+  { key: 'manufacturer', label: '廠商' }, { key: 'role', label: '角色' }, { key: 'cargo', label: '載貨' },
+  { key: 'msrp', label: '美金' }, { key: 'auec', label: '遊戲幣' }, { key: 'rent', label: '租用' },
+  { key: 'auec_per_usd', label: 'aUEC／美金' },
+])
 // 資料庫的分享連結：展開的那一筆＝資料列模式展開的、或卡片模式打開「詳細」的
 const openedId = computed(() => cardDetail.value?._id || openId.value)
 const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId: openedId, limit })

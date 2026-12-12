@@ -135,6 +135,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { useColumns } from '@/composables/useColumns'
 import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { baseColumns, componentColumns, visibleColumns } from '@/utils/componentColumns'
 import { getJson } from '@/utils/getJson'
@@ -285,13 +286,16 @@ const shown = computed(() => {
       .some(v => (v || '').toLowerCase().includes(q))))
 })
 
-// 欄位：基本欄＋這個種類有值的參數欄
-const cols = computed(() => [
+// 欄位：基本欄＋這個種類有值的參數欄；再扣掉玩家在工具列「欄位」藏起來的（composables/useColumns.js，第一欄名稱固定顯示）
+const allCols = computed(() => [
   ...baseColumns(classLabel, manufacturerShort),
   ...visibleColumns(componentColumns(type.value), items.value),
 ])
+const colPrefs = useColumns(props.urlPrefix, computed(() => allCols.value.map((c, i) => ({
+  key: c.key, label: c.unit ? `${c.label}（${c.unit}）` : c.label, locked: i === 0 }))))
+const cols = computed(() => allCols.value.filter(c => colPrefs.show(c.key)))
 const accessors = {}
-watch(cols, (list) => {
+watch(allCols, (list) => {
   for (const k of Object.keys(accessors)) delete accessors[k]
   for (const c of list) accessors[c.key] = c.get
 }, { immediate: true })
