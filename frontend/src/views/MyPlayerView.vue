@@ -140,14 +140,18 @@
             <div class="mb-3">
               <label class="form-label small fw-semibold" for="pw-new">新密碼</label>
               <input id="pw-new" v-model="pwForm.new_password" type="password" class="form-control" minlength="6"
+                :class="{ 'is-invalid': pwShort }" :aria-invalid="pwShort ? 'true' : undefined" aria-describedby="pw-new-err"
                 placeholder="至少 6 個字元" autocomplete="new-password">
+              <div id="pw-new-err" class="invalid-feedback">新密碼至少需要 6 個字元</div>
             </div>
             <div class="mb-3">
               <label class="form-label small fw-semibold" for="pw-confirm">確認新密碼</label>
               <input id="pw-confirm" v-model="pwForm.confirm_password" type="password" class="form-control" minlength="6"
+                :class="{ 'is-invalid': pwMismatch }" :aria-invalid="pwMismatch ? 'true' : undefined" aria-describedby="pw-confirm-err"
                 placeholder="再輸入一次新密碼" autocomplete="new-password">
+              <div id="pw-confirm-err" class="invalid-feedback">兩次輸入的新密碼不一致</div>
             </div>
-            <button type="submit" class="btn btn-primary" :disabled="changingPassword">
+            <button type="submit" class="btn btn-primary" :disabled="changingPassword || pwShort || pwMismatch">
               <span v-if="changingPassword" class="spinner-border spinner-border-sm me-1"></span>
               更改密碼
             </button>
@@ -360,6 +364,10 @@
       </div>
 
       <div class="scifi-topbar__side scifi-topbar__actions">
+        <!-- 前往分頁（Ctrl+K／⌘K 也能開，components/SfCommandPalette.vue） -->
+        <button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" aria-label="前往分頁" title="前往分頁（Ctrl+K）"
+          aria-keyshortcuts="Control+K Meta+K" @click="paletteOpen = true">
+          <i class="bi bi-command"></i></button>
         <!-- 使用說明（公開頁面 /player/help） -->
         <RouterLink :to="PLAYER_HELP_PATH" class="btn btn-info btn-sm" aria-label="使用說明" title="使用說明">
           <i class="bi bi-question-circle"></i><span class="d-none d-lg-inline ms-1">說明</span></RouterLink>
@@ -507,7 +515,7 @@
          舊網址 ?tab=warehouse&sub=history 直接展開）══════════ -->
     <div v-show="!isGuest && activePane === 'warehouse' && historyOpen" class="sf-drawer">
       <h3 class="sf-drawer__title"><i class="bi bi-clock-history me-1"></i>庫存紀錄</h3>
-      <SfState :loading="loadingHistory" :empty="!filteredHistory.length"
+      <SfState :skeleton="6" :loading="loadingHistory" :empty="!filteredHistory.length"
         :empty-text="history.length ? '沒有符合篩選條件的紀錄。' : '目前沒有任何紀錄。'">
       <div class="card scifi-card">
       <div class="card-body p-0">
@@ -550,7 +558,7 @@
     <!-- 有展開工具時隱藏列表（工具一次只開一個，見 exclusiveDrawers） -->
     <div v-show="!isGuest && activePane === 'warehouse' && !warehouseDrawerOpen" role="tabpanel"
          id="panel-warehouse" :aria-labelledby="'tab-warehouse'">
-      <SfState :loading="loadingInventory" :empty="!filteredInventory.length"
+      <SfState :skeleton="6" :loading="loadingInventory" :empty="!filteredInventory.length"
         :empty-text="myInventory.length ? '沒有符合篩選條件的物品。' : '目前沒有登記任何物品。'">
       <SortSelect v-if="isPhone" class="mb-2" :sort="inventorySort" :options="INVENTORY_SORT_OPTIONS" />
       <div class="card scifi-card">
@@ -645,7 +653,7 @@
       </Transition>
 
       <!-- 列表外觀：卡片＋一般字級的 hover 表格；手機上每列變卡片（sf-stack） -->
-      <SfState :loading="loadingBlueprints" :empty="!filteredBlueprints.length"
+      <SfState :skeleton="6" :loading="loadingBlueprints" :empty="!filteredBlueprints.length"
         :empty-text="visibleBlueprints.length ? '沒有符合篩選條件的藍圖。' : '目前沒有登記任何藍圖。'">
       <SortSelect v-if="isPhone" class="mb-2" :sort="myBpSort" :options="MY_BP_SORT_OPTIONS" />
       <div class="card scifi-card">
@@ -1113,11 +1121,13 @@
 
   <!-- 回到頂部（右下角；往下捲超過一個畫面才出現，手機避開底部導覽列） -->
   <SfBackToTop />
+  <SfCommandPalette v-model:open="paletteOpen" :items="paletteItems" @select="goPalette" />
   </div>
 </template>
 
 <script setup>
 import { toast } from '@/utils/toast'
+import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import NewsBoard from '@/components/NewsBoard.vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -1152,6 +1162,7 @@ import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CU
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfBackToTop from '@/components/SfBackToTop.vue'
+import SfCommandPalette from '@/components/SfCommandPalette.vue'
 import MfrTag from '@/components/MfrTag.vue'
 import GameLogReader from '@/components/GameLogReader.vue'
 import PayoutCalculator from '@/components/PayoutCalculator.vue'
@@ -1481,6 +1492,27 @@ function setSub(key) {
   syncUrl()
 }
 
+// ── 指令面板（Ctrl+K／⌘K）：看得到的主分頁與下層分頁，選了就切過去 ──
+const paletteOpen = ref(false)
+const paletteItems = computed(() => visibleTabs.value.flatMap(t => {
+  const subs = subTabsOf(t.key)
+  if (!subs.length) return [{ id: t.key, tab: t.key, sub: '', label: t.label, icon: t.icon, current: activeTab.value === t.key }]
+  return subs.map(s => ({ id: `${t.key}.${s.key}`, tab: t.key, sub: s.key, label: s.label, group: t.label, icon: t.icon,
+    current: activeTab.value === t.key && activeSub.value === s.key }))
+}))
+function goPalette(it) {
+  if (activeTab.value !== it.tab) setTab(it.tab)
+  if (it.sub) setSub(it.sub)
+}
+function onPaletteKey(e) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    paletteOpen.value = !paletteOpen.value
+  }
+}
+window.addEventListener('keydown', onPaletteKey)
+onBeforeUnmount(() => window.removeEventListener('keydown', onPaletteKey))
+
 // 某些分頁的資料是進去才載入的，刻意不在 onMounted 全部預載 ——
 // 多數玩家不會用到這些分頁，沒必要每次開頁都多打幾次 API。
 //
@@ -1565,6 +1597,8 @@ const profileError   = ref('')
 // 這樣密碼打錯不會連帶蓋掉「暱稱／Discord 已經存好了」的成功訊息，
 // 反之亦然。
 const pwForm = reactive({ current_password: '', new_password: '', confirm_password: '' })
+const pwShort = computed(() => passwordTooShort(pwForm.new_password))
+const pwMismatch = computed(() => passwordMismatch(pwForm.new_password, pwForm.confirm_password))
 const changingPassword = ref(false)
 const pwError   = ref('')
 

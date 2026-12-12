@@ -56,14 +56,18 @@
           <div class="mb-3">
             <label class="form-label small fw-semibold" for="pam-rpw">密碼 <span class="text-danger">*</span></label>
             <input id="pam-rpw" v-model="regForm.password" type="password" class="form-control" required minlength="6"
+              :class="{ 'is-invalid': regPwShort }" :aria-invalid="regPwShort ? 'true' : undefined" aria-describedby="pam-rpw-err"
               autocomplete="new-password" placeholder="至少 6 個字元" :disabled="submitting">
+            <div id="pam-rpw-err" class="invalid-feedback">密碼至少需要 6 個字元</div>
           </div>
           <div class="mb-3">
             <label class="form-label small fw-semibold" for="pam-rpw2">確認密碼 <span class="text-danger">*</span></label>
             <input id="pam-rpw2" v-model="regForm.password_confirm" type="password" class="form-control" required minlength="6"
+              :class="{ 'is-invalid': regPwMismatch }" :aria-invalid="regPwMismatch ? 'true' : undefined" aria-describedby="pam-rpw2-err"
               autocomplete="new-password" :disabled="submitting">
+            <div id="pam-rpw2-err" class="invalid-feedback">兩次輸入的密碼不一致</div>
           </div>
-          <button type="submit" class="btn btn-scifi w-100" :disabled="submitting">
+          <button type="submit" class="btn btn-scifi w-100" :disabled="submitting || regPwShort || regPwMismatch">
             <span v-if="submitting" class="spinner-border spinner-border-sm me-1"></span>註冊</button>
         </form>
       </SfModal>
@@ -72,9 +76,10 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import { loginPlayer, registerPlayer } from '@/api'
+import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
 
 const props = defineProps({
@@ -86,6 +91,9 @@ const playerAuth = usePlayerAuthStore()
 
 const loginForm = reactive({ star_citizen_id: '', password: '', remember_me: true })   // 預設記住 30 天
 const regForm = reactive({ nickname: '', star_citizen_id: '', password: '', password_confirm: '' })
+// 打字時就標出來（欄位旁的 invalid-feedback），不用等按下註冊
+const regPwShort = computed(() => passwordTooShort(regForm.password))
+const regPwMismatch = computed(() => passwordMismatch(regForm.password, regForm.password_confirm))
 const submitting = ref(false)
 const error = ref('')
 const notice = ref('')
