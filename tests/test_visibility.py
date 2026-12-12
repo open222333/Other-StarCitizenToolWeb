@@ -28,7 +28,9 @@ def test_auto_reason_uses_codes_and_flags():
     assert V.auto_reason('items', {**low, 'class_name': 'BEHR_LaserCannon_S7'}) == '主力艦武器（S7）'
     assert V.auto_reason('items', {**low, 'class_name': 'BEHR_LaserCannon_S6', 'size': 6}) is None
     assert V.auto_reason('items', {**low, 'class_name': 'KLWE_Shield_S7', 'type': 'Shield'}) is None
-    assert V.auto_reason('missions', {'title': 'Bounty', 'not_for_release': True}) == '上游標記不公開'
+    # not_for_release 標得很亂（很多是接得到的任務），不當作不顯示的理由；佔位標題照樣擋
+    assert V.auto_reason('missions', {'title': 'Bounty', 'not_for_release': True}) is None
+    assert V.auto_reason('missions', {'title': '<= UNINITIALIZED =>', 'not_for_release': True}) == '佔位文字'
     assert V.auto_reason('missions', {'title': 'Bounty', 'released': False}) is None
 
 

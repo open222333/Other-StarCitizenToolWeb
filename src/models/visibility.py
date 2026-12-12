@@ -180,12 +180,13 @@ def items_context(docs, vehicles=None) -> dict:
 
 def auto_reason(dataset: str, doc: dict, ctx: Optional[dict] = None) -> Optional[str]:
     """自動判斷「不顯示」的原因（None = 顯示）。除了名稱，任務另外看上游的開發中旗標。
-    ctx：物品用的整體資訊（items_context()），船專用版的判斷要用；沒給就不判斷船專用版。"""
-    if dataset == 'missions':
-        if doc.get('work_in_progress') is True:
-            return '上游標記開發中'
-        if doc.get('not_for_release') is True:
-            return '上游標記不公開'
+    ctx：物品用的整體資訊（items_context()），船專用版的判斷要用；沒給就不判斷船專用版。
+
+    任務的 not_for_release 不當作不顯示的理由：遊戲資料裡這個旗標標得很亂，Wiki 任務列表約 18% 有標，
+    其中大多是遊戲裡接得到的任務（Headhunters／CFP 的派送、Foxwell 銷毀毒品…；2026-12 對照 scunpacked
+    contracts 與 Wiki API 確認）。真的沒做完的任務標題多半是佔位文字，由下面的名稱規則擋掉。"""
+    if dataset == 'missions' and doc.get('work_in_progress') is True:
+        return '上游標記開發中'
     reason = unfinished_reason(doc.get(DATASETS[dataset][2]))
     if reason:
         return reason
