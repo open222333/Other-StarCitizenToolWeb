@@ -2,7 +2,8 @@
   玩家頁任務展開的細節（任務列表 MissionBrowser、勢力聲望 FactionReputation 共用）：
   標籤、說明、條件、聲望門檻、接取地點、（full 時）報酬／聲望異動／冷卻，以及每個獎勵池的藍圖
   （標已登記／未登記／預設可用、掉落機率）。
-  有傳 fetcher 時，未登記的藍圖旁有「登記」按鈕（也可一次登記全部未登記的），取得方式記「任務」。
+  有傳 fetcher 時，未登記的藍圖旁有「登記」按鈕（也可一次登記全部未登記的），取得方式記「任務」；
+  按鈕與已登記狀態全站共用（components/BlueprintRegisterButton.vue、utils/myBlueprints.js）。
   ladders＝{faction_uuid: [{name, min_reputation}]}，用來把任務的 min_standing_name 換成門檻分數。
 -->
 <template>
@@ -80,7 +81,6 @@
           <i class="bi bi-plus-lg me-1"></i>登記全部未登記（{{ unregistered.length }}）
         </button>
       </div>
-      <div v-if="message" class="md-sub mb-1" :class="messageOk ? 'text-success' : 'text-warning'">{{ message }}</div>
       <div v-if="!m.blueprint_pools?.length" class="md-sub text-muted">—</div>
       <div v-for="(p, i) in m.blueprint_pools || []" :key="p.pool_uuid || i" class="mb-2">
         <div v-if="p.drop_chance !== null && p.drop_chance !== undefined" class="md-sub md-chance">
@@ -91,8 +91,8 @@
           :class="tracking ? (isRegistered(it) ? 'sf-chip--ok' : 'sf-chip--todo') : ''">
           <i v-if="tracking" class="bi me-1" :class="isRegistered(it) ? 'bi-check-circle-fill' : 'bi-circle'"></i>{{ it.name_zh || it.name }}
           <span v-if="tracking" class="sf-chip__state">{{ bpStateLabel(it, registered) }}</span>
-          <button v-if="fetcher && !isRegistered(it)" type="button" class="btn btn-sm btn-success sf-chip__btn"
-            :disabled="registering" :aria-label="`登記 ${it.name_zh || it.name}`" @click="register([bpUuid(it)])">登記</button>
+          <BlueprintRegisterButton v-if="fetcher && !isRegistered(it)" chip :uuid="bpUuid(it)" :name="it.name_zh || it.name"
+            method="任務" @registered="$emit('registered')" />
         </span>
       </div>
     </div>
@@ -119,6 +119,9 @@ import { getJson } from '@/utils/getJson'
 import { factionLabel, fmtChance, fmtCooldown, fmtInt, fmtRep, missionConditions, rewardLabel } from '@/utils/mission'
 import { loadTranslations, translate } from '@/utils/translations'
 import { bpStateLabel, bpUuid, isBpRegistered, missionPool, registeredInPool } from '@/utils/missionBlueprints'
+import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
+import { usePlayerAuthStore } from '@/stores/playerAuth'
+import { myBlueprintUuids, myBlueprintsLoaded, registerBlueprints } from '@/utils/myBlueprints'
 
 const props = defineProps({
   mission: { type: Object, required: true },
@@ -137,38 +140,23 @@ const emit = defineEmits(['registered', 'open'])
 
 const m = computed(() => props.mission)
 const tracking = computed(() => props.registeredUuids !== null)
-const registered = computed(() => new Set(props.registeredUuids || []))
+// 登入時用全站共用的已登記清單（utils/myBlueprints.js），在別處登記完這裡也跟著變
+const playerAuth = usePlayerAuthStore()
+const registered = computed(() => (playerAuth.isLoggedIn && myBlueprintsLoaded.value
+  ? new Set([...(props.registeredUuids || []), ...myBlueprintUuids.value]) : new Set(props.registeredUuids || [])))
 const isRegistered = it => isBpRegistered(it, registered.value)
 const pool = computed(() => missionPool(m.value))
 const registeredCount = computed(() => registeredInPool(m.value, registered.value))
 const unregistered = computed(() => pool.value.filter(it => !isRegistered(it)))
 
-// 直接在任務細節登記沒登記的藍圖（取得方式記「任務」）
+// 一次登記全部沒登記的（取得方式記「任務」）；單張的按鈕是 BlueprintRegisterButton
 const registering = ref(false)
-const message = ref('')
-const messageOk = ref(true)
 async function register(uuids) {
-  const ids = uuids.filter(Boolean)
-  if (!ids.length || registering.value || !props.fetcher) return
+  if (registering.value || !props.fetcher) return
   registering.value = true
-  message.value = ''
-  try {
-    const res = await props.fetcher('/player/blueprints/bulk', {
-      method: 'POST',
-      body: JSON.stringify({ blueprint_uuids: ids, acquisition_method: '任務' }),
-    })
-    const data = res ? await res.json().catch(() => null) : null
-    if (!res?.ok || !data?.success) {
-      messageOk.value = false
-      message.value = data?.message || '登記失敗，請稍後再試'
-      return
-    }
-    messageOk.value = !!data.added
-    message.value = `已登記 ${data.added} 張${data.skipped ? `，跳過 ${data.skipped} 張（已登記過）` : ''}`
-    emit('registered')
-  } finally {
-    registering.value = false
-  }
+  const data = await registerBlueprints(props.fetcher, uuids, '任務')
+  registering.value = false
+  if (data) emit('registered')
 }
 
 function typeLabel(s) { return translate('mission_type', s) || s }

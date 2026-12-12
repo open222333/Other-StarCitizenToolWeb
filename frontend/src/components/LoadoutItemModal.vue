@@ -1,7 +1,7 @@
 <!--
   配裝模擬的配件詳細（跳出視窗，LoadoutSimulator 打開）：三個分頁
   - 購買：UEX 購買地點與價格（components/ItemPriceDetail.vue）
-  - 藍圖：可製作的配件，列配方材料、是否預設可用、解鎖任務（點開 BlueprintMissionsModal）
+  - 藍圖：可製作的配件，列配方材料、是否預設可用、登記（BlueprintRegisterButton）、解鎖任務（點開 BlueprintMissionsModal）
   - 品質：可製作的配件調每個部位的材料品質（0–1000，拉條共用 QualitySlider），列配方、各部位加成與實際數值；
     底部一次設定全部部位（MIN＝各部位能用的最低品質）；不可製作的固定 Q500
     （配件主檔的數值就是 Q500，見 utils/loadoutCraft.js）
@@ -49,6 +49,7 @@
               <span class="fw-semibold">{{ bp.name_zh || bp.name }}</span>
               <span v-if="bp.is_available_by_default" class="lim-tag lim-tag--buy">預設可用</span>
               <span v-if="bp.craft_time_label" class="lim-tag"><i class="bi bi-clock me-1"></i>{{ bp.craft_time_label }}</span>
+              <BlueprintRegisterButton v-if="!bp.is_available_by_default" :uuid="bp._id" :name="bp.name_zh || bp.name" />
               <button v-if="bp.unlocking_missions_count" type="button" class="btn btn-sm btn-info ms-auto" @click="openMissions">
                 <i class="bi bi-flag me-1"></i>解鎖任務 {{ bp.unlocking_missions_count }} 個</button>
             </div>
@@ -132,6 +133,7 @@
 import { computed, inject, ref, watch } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
+import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
 import QualitySlider from '@/components/QualitySlider.vue'
 import { QUALITY_MAX, QUALITY_MID, combine, fmtModifier, fmtPercent, fmtStat, improves, isAdditive, minQualityOf, modifierAt } from '@/utils/craftQuality'

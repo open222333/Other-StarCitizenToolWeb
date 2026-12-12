@@ -1,6 +1,6 @@
 <!--
   藍圖詳細（跳出視窗）：配方（材料、用量、最低品質、製作時間、是否預設可用）與品質試算兩個分頁，
-  有解鎖任務的另外點開 BlueprintMissionsModal。礦物資料庫「用在哪些藍圖」點開用，其他列表也可以共用。
+  有解鎖任務的另外點開 BlueprintMissionsModal。登入時有「登記」按鈕（components/BlueprintRegisterButton.vue）。礦物資料庫「用在哪些藍圖」點開用，其他列表也可以共用。
   資料：GET /blueprint/master/<uuid>（配方）、品質試算見 components/BlueprintQuality.vue。
   用法：<BlueprintDetailModal ref="d" :fetcher="..." /> → d.value.open({ uuid, name, name_zh, output_type })
 -->
@@ -17,6 +17,7 @@
             <span v-if="typeText" class="sf-chip">{{ typeText }}</span>
             <span v-if="bp.is_available_by_default" class="sf-chip sf-chip--accent">預設可用</span>
             <span v-if="bp.craft_time_label" class="sf-chip"><i class="bi bi-clock me-1"></i>{{ bp.craft_time_label }}</span>
+            <BlueprintRegisterButton v-if="!bp.is_available_by_default" :uuid="bp._id || uuid" :name="bp.name_zh || bp.name" />
             <button v-if="bp.unlocking_missions_count" type="button" class="btn btn-sm btn-info ms-auto" @click="openMissions">
               <i class="bi bi-flag me-1"></i>解鎖任務 {{ bp.unlocking_missions_count }} 個</button>
           </div>
@@ -38,6 +39,7 @@
 import { computed, ref } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
+import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import BlueprintQuality from '@/components/BlueprintQuality.vue'
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'

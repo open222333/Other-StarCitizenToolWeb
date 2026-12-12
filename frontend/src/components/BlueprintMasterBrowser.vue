@@ -273,7 +273,7 @@
 <script setup>
 import WikeloButton from '@/components/WikeloButton.vue'
 import { getJson as fetchJson } from '@/utils/getJson'
-import { toast } from '@/utils/toast'
+import { registerBlueprints } from '@/utils/myBlueprints'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import { apiFetch } from '@/api'
@@ -384,28 +384,14 @@ watch(registeredSet, (set) => {
   }
 })
 
-// 登記結果用全站的 toast（utils/toast.js）
-const flash = (text, type = 'success') => toast(text, type)
 
 async function register(uuids, method = '') {
   if (!uuids.length || submitting.value) return
   submitting.value = true
   try {
-    const res = await props.fetcher('/player/blueprints/bulk', {
-      method: 'POST',
-      body: JSON.stringify({ blueprint_uuids: uuids, acquisition_method: (method || '').trim() }),
-    })
-    if (!res) { flash('網路錯誤，請稍後再試', 'alert-warning'); return }
-    const data = await res.json().catch(() => null)
-    if (!res.ok || !data?.success) {
-      flash(data?.message || '登記失敗，請稍後再試', 'alert-warning')
-      return
-    }
-    // 誠實回報：跳過與查不到的也要講，不然使用者會以為全部都登記進去了
-    const parts = [`新增 ${data.added} 張`]
-    if (data.skipped) parts.push(`跳過 ${data.skipped} 張（已登記過）`)
-    if (data.not_found) parts.push(`${data.not_found} 張在主檔查不到`)
-    flash(parts.join('，'), data.added ? 'alert-success' : 'alert-warning')
+    // 共用的登記流程（utils/myBlueprints.js）：結果用 toast 回報（跳過、查不到的也講），全站的已登記狀態一起更新
+    const data = await registerBlueprints(props.fetcher, uuids, method)
+    if (!data) return
     uuids.forEach(id => selected.delete(id))
     emit('registered', data)
   } finally {

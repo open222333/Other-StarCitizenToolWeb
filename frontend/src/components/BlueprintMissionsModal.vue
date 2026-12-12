@@ -7,6 +7,8 @@
 
   用法：<BlueprintMissionsModal ref="m" :fetcher="..." /> → m.value.open({ uuid, name, name_zh, output_type })
   藍圖名稱要不要做成可以點，看後端給的 mission_count（> 0 才有任務可看）。
+  登入時：標題旁有這張藍圖的「登記」按鈕，每個任務的獎勵藍圖膠囊上未登記的也有「登記」（取得方式記「任務」）；
+  已登記狀態全站共用一份（utils/myBlueprints.js、components/BlueprintRegisterButton.vue）。
 -->
 <template>
   <div v-if="visible" class="bpm-backdrop" @click.self="close" @keydown.esc="close">
@@ -16,6 +18,9 @@
         <div class="min-w-0">
           <div class="fw-semibold text-truncate">{{ title }}</div>
           <div class="small text-muted text-truncate">{{ subtitle }}</div>
+        </div>
+        <div v-if="blueprint?.uuid" class="ms-auto">
+          <BlueprintRegisterButton :uuid="blueprint.uuid" :name="title" :default-available="currentDefault" method="任務" />
         </div>
         <button type="button" class="btn btn-sm btn-secondary" aria-label="關閉" @click="close">
           <i class="bi bi-x-lg"></i>
@@ -57,6 +62,7 @@
               :class="[registered ? (isRegistered(b) ? 'sf-chip--ok' : 'sf-chip--todo') : '', { 'bpm-current': b.uuid === blueprint?.uuid }]">
               <i v-if="registered" class="bi me-1" :class="isRegistered(b) ? 'bi-check-circle-fill' : 'bi-circle'"></i>{{ b.name_zh || b.name }}
               <span v-if="registered" class="sf-chip__state">{{ bpStateLabel(b, registered) }}</span>
+              <BlueprintRegisterButton v-if="registered && !isRegistered(b)" chip :uuid="b.uuid" :name="b.name_zh || b.name" method="任務" />
             </span>
           </div>
           <details v-if="m.description_zh || m.description" class="mt-2">
@@ -78,6 +84,9 @@ import { factionLabel, fmtChance, reputationLabel, rewardLabel } from '@/utils/m
 import { bpStateLabel, isBpRegistered, registeredInPool } from '@/utils/missionBlueprints'
 import { loadTranslations, translate } from '@/utils/translations'
 import SfState from '@/components/SfState.vue'
+import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
+import { usePlayerAuthStore } from '@/stores/playerAuth'
+import { ensureMyBlueprints, myBlueprintUuids } from '@/utils/myBlueprints'
 
 const props = defineProps({
   /** 帶身分的 fetch（玩家頁用 playerFetch），回傳 Response 或 null */
@@ -86,7 +95,10 @@ const props = defineProps({
   registeredUuids: { type: Array, default: null },
 })
 
-const registered = computed(() => (props.registeredUuids ? new Set(props.registeredUuids) : null))
+// 登入時一律用全站共用的已登記清單（在任何地方登記完這裡也跟著變）；沒登入但有給 registeredUuids 的照舊
+const playerAuth = usePlayerAuthStore()
+const registered = computed(() => (playerAuth.isLoggedIn ? myBlueprintUuids.value
+  : props.registeredUuids ? new Set(props.registeredUuids) : null))
 const isRegistered = b => isBpRegistered(b, registered.value)
 const poolRegisteredCount = m => registeredInPool(m, registered.value)
 
@@ -109,8 +121,13 @@ const subtitle = computed(() => {
   return parts.join(' · ')
 })
 
+/** 目前這張藍圖是不是預設可用：任務的獎勵池裡有它就看那筆的 is_available_by_default */
+const currentDefault = computed(() => !!blueprint.value?.is_available_by_default
+  || missions.value.some(m => (m.pool_blueprints || []).some(b => b.uuid === blueprint.value?.uuid && b.is_available_by_default)))
+
 async function open(bp) {
   if (!bp?.uuid) return
+  if (playerAuth.isLoggedIn) ensureMyBlueprints(playerAuth.playerFetch)
   heading.value = '解鎖任務'
   blueprint.value = bp
   visible.value = true

@@ -3,7 +3,8 @@
   資料跟配裝模擬同一份（後端 src/models/loadout.py：/item/loadout/item-types、/item/loadout/items，@public_api，不用登入）。
   篩選：尺寸／等級／分類是直接列出來的選項按鈕（依目前種類實際有的值，可複選），取得是「可購買」「可製作」開關。
   欄位見 utils/componentColumns.js：名稱／尺寸／等級／分類／廠商＋那個種類的全部參數＋電力、冷卻、訊號、耐久、質量、售價；
-  整欄都沒有值的不顯示。「取得」欄與篩選：可購買（UEX 買得到）、可製作（有藍圖）；買得到的列有「購買地點」按鈕跳出視窗。
+  整欄都沒有值的不顯示。「取得」欄與篩選：可購買（UEX 買得到）、可製作（有藍圖）；買得到的列有「購買地點」按鈕跳出視窗，
+  可製作的列有「藍圖」按鈕（BlueprintDetailModal：配方、品質試算、解鎖任務、登記）。
 -->
 <template>
   <div class="sf-split">
@@ -92,8 +93,10 @@
                       <button v-if="it.buyable" type="button" class="btn btn-sm btn-success text-nowrap scd-buy"
                         :aria-label="`${it.name_zh || it.name} 購買地點`" @click="openBuy(it)">
                         購買地點</button>
-                      <span v-if="it.blueprint" class="sf-chip scd-craft" :class="{ 'ms-1': it.buyable }">
-                        可製作</span>
+                      <!-- 可製作：打開藍圖詳細（配方、品質試算、解鎖任務、登記） -->
+                      <button v-if="it.blueprint" type="button" class="btn btn-sm btn-info text-nowrap scd-craft" :class="{ 'ms-1': it.buyable }"
+                        :aria-label="`${it.name_zh || it.name} 的藍圖`" @click="openBlueprint(it)">
+                        <i class="bi bi-hammer me-1" aria-hidden="true"></i>可製作</button>
                       <template v-if="!it.buyable && !it.blueprint">—</template>
                     </template>
                     <MfrTag v-else-if="c.key === 'manufacturer' && (it.manufacturer_name || it.manufacturer)" :name="it.manufacturer_name" :code="it.manufacturer" />
@@ -106,6 +109,9 @@
         </div>
       </div>
     </SfState>
+
+    <!-- 藍圖（配方、品質試算、解鎖任務、登記，components/BlueprintDetailModal.vue） -->
+    <BlueprintDetailModal ref="bpDetailRef" :fetcher="fetcher" />
 
     <!-- 購買地點（UEX 玩家回報的價格，components/ItemPriceDetail.vue） -->
     <SfModal id="scd-buy" v-model:open="buyOpen" :title="buyItem ? (buyItem.name_zh || buyItem.name) : '購買地點'"
@@ -120,6 +126,7 @@ import MfrTag from '@/components/MfrTag.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import { computed, ref, watch } from 'vue'
 import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
+import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfModal from '@/components/SfModal.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
@@ -162,6 +169,10 @@ const buyItem = ref(null)
 function openBuy(it) {
   buyItem.value = it
   buyOpen.value = true
+}
+const bpDetailRef = ref(null)
+function openBlueprint(it) {
+  bpDetailRef.value?.open({ uuid: it.blueprint, name: it.name, name_zh: it.name_zh })
 }
 
 // 種類按鈕的順序：常查的核心組件在前，其他照數量
@@ -355,8 +366,9 @@ useUrlSync(props.urlPrefix, {
 }
 .scifi-page .btn.scd-buy:hover { background: rgba(var(--bs-success-rgb), .6); }
 .scd-buy .bi { color: rgb(var(--bs-success-rgb)); }
-/* 可製作：跟配裝模擬的「可製作」同一個顏色（次要強調色），實心底、粗體，跟綠色的購買地點按鈕一眼分得出來 */
-.scifi-page .sf-chip.scd-craft {
+/* 可製作（按鈕，打開藍圖）：跟配裝模擬的「可製作」同一個顏色（次要強調色），粗體，跟綠色的購買地點按鈕一眼分得出來 */
+.scifi-page .btn.scd-craft:hover { background: rgba(var(--sf-accent-2-rgb), .55); }
+.scifi-page .btn.scd-craft {
   white-space: nowrap; font-weight: 700; color: var(--sf-text-strong);
   background: rgba(var(--sf-accent-2-rgb), .35); border-color: rgb(var(--sf-accent-2-rgb));
 }

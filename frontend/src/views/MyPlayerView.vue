@@ -1133,6 +1133,7 @@
 <script setup>
 import { toast } from '@/utils/toast'
 import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
+import { clearMyBlueprints, onBlueprintsChanged, setMyBlueprints } from '@/utils/myBlueprints'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import NewsBoard from '@/components/NewsBoard.vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -1689,8 +1690,11 @@ async function changePassword() {
 const myBlueprintUuids = computed(() => blueprints.value.map(bp => bp.blueprint_uuid).filter(Boolean))
 
 /** 批量登記完成後，把「我的藍圖」那一頁的清單也更新（否則要手動重新整理）。 */
-async function onBulkRegistered() {
-  await loadBlueprints()
+// 登記完會同時收到元件的 @registered 與 utils/myBlueprints 的通知：同一輪只重新載入一次
+let bpReload = null
+function onBulkRegistered() {
+  if (!bpReload) bpReload = Promise.resolve().then(loadBlueprints).finally(() => { bpReload = null })
+  return bpReload
 }
 
 // ── Discord 綁定碼 ────────────────────────────────────────────
@@ -1734,6 +1738,7 @@ let loggingOut = false
 function logout() {
   loggingOut = true
   playerAuth.clearAuth()
+  clearMyBlueprints()
   const tab = activeTabMeta.value?.member ? undefined : activeTab.value
   window.location.replace(router.resolve({ path: PLAYER_HOME, query: tab ? { tab } : {} }).href)
 }
@@ -2114,8 +2119,14 @@ async function loadBlueprints() {
   loadingBlueprints.value = false
   if (!res) return
   const data = await res.json().catch(() => null)
-  if (res.ok && data?.success) blueprints.value = data.data || []
+  if (res.ok && data?.success) {
+    blueprints.value = data.data || []
+    setMyBlueprints(blueprints.value)   // 全站共用的「已登記」狀態（utils/myBlueprints.js）
+  }
 }
+// 在別的地方（任務、解鎖任務視窗、藍圖詳細、配裝…）按了「登記」：重新載入我的藍圖
+const offBlueprintsChanged = onBlueprintsChanged(() => { if (!isGuest.value) onBulkRegistered() })
+onBeforeUnmount(offBlueprintsChanged)
 
 // ── 展開某張藍圖的完整配方（點「N 種」材料時才抓，不預載）──────────
 const recipeFor     = ref(null)

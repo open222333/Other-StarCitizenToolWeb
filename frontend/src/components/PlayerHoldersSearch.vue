@@ -127,6 +127,9 @@
             <td class="text-end text-nowrap pe-3 sf-stack__actions">
               <CargoGridButton v-if="row.kind === 'fleet'" :fetcher="fetcher" :vehicle-uuid="row.src._id"
                 :name="row.name_zh || row.name" button-class="me-2" />
+              <!-- 藍圖：自己還沒登記的直接登記（components/BlueprintRegisterButton.vue） -->
+              <span v-if="row.kind === 'blueprints' && row.src.blueprint_uuid" class="d-inline-block me-2">
+                <BlueprintRegisterButton :uuid="row.src.blueprint_uuid" :name="row.name_zh || row.name" /></span>
               <button type="button" class="btn btn-sm btn-info" :aria-expanded="openTree.has(row.key) ? 'true' : 'false'"
                 @click="toggleTree(row.key)">
                 <i class="bi me-1" :class="openTree.has(row.key) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
@@ -219,6 +222,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AutocompleteField from '@/components/AutocompleteField.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
+import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
