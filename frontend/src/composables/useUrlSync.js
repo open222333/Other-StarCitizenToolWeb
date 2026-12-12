@@ -21,7 +21,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 /** 資料庫各分頁的網址前綴（pane → prefix） */
 export const DB_URL_PREFIX = {
-  data: 'di_', bpdata: 'db_', vehicles: 'dv_', components: 'dc_', missions: 'dm_',
+  data: 'di_', bpdata: 'db_', vehicles: 'dv_', shipprices: 'dp_', components: 'dc_', missions: 'dm_',
   factions: 'df_', wikelo: 'dw_', minerals: 'dn_', commodities: 'dk_',
 }
 const ALL_PREFIXES = Object.values(DB_URL_PREFIX)

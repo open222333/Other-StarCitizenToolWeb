@@ -488,6 +488,11 @@
       <WikeloDatabase url-prefix="dw_" :fetcher="playerAuth.playerFetch" :active="activePane === 'wikelo'" :inventory="isGuest ? null : myInventory" :find="wikeloFind" />
     </div>
 
+    <!-- ══════════ 資料庫 › 船價：RSI 商店美金價與上架紀錄（components/ShipPriceDatabase.vue）══════════ -->
+    <div v-if="paneOnce('shipprices')" v-show="activePane === 'shipprices'" id="panel-items-shipprices">
+      <ShipPriceDatabase url-prefix="dp_" :fetcher="playerAuth.playerFetch" :active="activePane === 'shipprices'" />
+    </div>
+
     <!-- ══════════ 資料庫 › 飛船組件：選種類列出全部組件與參數（components/ShipComponentDatabase.vue）══════════ -->
     <div v-if="paneOnce('components')" v-show="activePane === 'components'" id="panel-items-components">
       <ShipComponentDatabase url-prefix="dc_" :fetcher="playerAuth.playerFetch" :active="activePane === 'components'" />
@@ -1178,6 +1183,7 @@ const ContractPlanner = defineAsyncComponent(() => import('@/components/Contract
 const LoadoutSimulator = defineAsyncComponent(() => import('@/components/LoadoutSimulator.vue'))
 const FactionDatabase = defineAsyncComponent(() => import('@/components/FactionDatabase.vue'))
 const ShipComponentDatabase = defineAsyncComponent(() => import('@/components/ShipComponentDatabase.vue'))
+const ShipPriceDatabase = defineAsyncComponent(() => import('@/components/ShipPriceDatabase.vue'))
 const WikeloDatabase = defineAsyncComponent(() => import('@/components/WikeloDatabase.vue'))
 const CrateCalculator = defineAsyncComponent(() => import('@/components/CrateCalculator.vue'))
 const ToolLinksBoard = defineAsyncComponent(() => import('@/components/ToolLinksBoard.vue'))
