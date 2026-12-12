@@ -113,6 +113,14 @@
                 </div>
               </div>
 
+              <!-- 手機：捲到下面換配件時，頂部黏一行 DPS／護盾／電力摘要（寬一點的畫面不顯示，見 .lo-pin） -->
+              <div class="lo-pin" role="status" aria-label="配裝摘要">
+                <span class="lo-pin__i"><i class="bi bi-crosshair" aria-hidden="true"></i><b>{{ fmtNum(summary.total.sustained) }}</b><small>DPS</small></span>
+                <span class="lo-pin__i"><i class="bi bi-shield-shaded" aria-hidden="true"></i><b>{{ fmtNum(summary.shield.hp) }}</b><small>護盾</small></span>
+                <span v-if="powerSum.gen" class="lo-pin__i" :class="{ 'sf-bad': powerSum.over }">
+                  <i class="bi bi-lightning-charge" aria-hidden="true"></i><b>{{ fmtNum(powerSum.used) }}/{{ fmtNum(powerSum.gen) }}</b><small>電力</small></span>
+              </div>
+
               <div class="lo-grid">
                 <!-- 傷害 -->
                 <div :class="[cardClass, 'lo-card']">
@@ -981,6 +989,17 @@ provide('loadout', { itemOf, open: openPicker, primary, secondary, itemLabel, ty
 .lo-table th { font-size: var(--sf-fs-xs); color: var(--sf-text-muted); font-weight: 700; letter-spacing: .08em; }
 .lo-table td { font-size: var(--sf-fs-base); padding-top: .55rem; padding-bottom: .55rem; }
 .lo-table td.text-end { font-weight: 700; color: var(--sf-text-strong); font-variant-numeric: tabular-nums; }
+/* 手機頂部摘要列（DPS／護盾／電力），黏在分頁列下面 */
+.lo-pin { display: none; }
+@media (max-width: 767.98px) {
+  .lo-pin { display: flex; position: sticky; top: var(--sf-sticky-top, 0); z-index: 5; gap: .75rem; justify-content: space-around;
+    padding: .4rem .75rem; border: 1px solid var(--sf-border); border-radius: .5rem; background: var(--sf-panel-2);
+    color: var(--sf-text); font-size: var(--sf-fs-sm); box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .25); }
+  .lo-pin__i { display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; }
+  .lo-pin__i b { color: var(--sf-text-strong); font-size: var(--sf-fs-base); }
+  .lo-pin__i i { color: var(--sf-accent); }
+  .lo-pin__i small { color: var(--sf-text-muted); font-size: var(--sf-fs-xs); }
+}
 .lo-sec { container: lo-sec / inline-size; }
 .lo-sec__head { display: flex; align-items: center; gap: .5rem; width: 100%; padding: 0; border: 0; background: none;
   text-align: left; color: inherit; }

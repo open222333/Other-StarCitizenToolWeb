@@ -167,15 +167,25 @@ export function clampPips(c, p) {
   return Math.max(c.min || 1, Math.min(c.max, Math.round(p)))
 }
 
-/** 發電格數：預設發電機的總格數 × 目前發電量 ÷ 預設發電量 */
+/** 發電格數：預設發電機的總格數 × 目前發電量 ÷ 預設發電量。
+ *  發電機的物品資料查不到時退回船的預設格數：預設發電機都查不到就直接用 ship.power.gen；
+ *  某一格換上的發電機查不到，那一格當成還是預設發電機（不會因為資料缺漏變成 0 格）。 */
 export function generation(ship, slots, defaults, itemOf) {
-  const sumGen = ids => ids.reduce((a, id) => a + (itemOf(id)?.type === 'PowerPlant' ? itemOf(id).stats?.power_gen || 0 : 0), 0)
-  const now = []
-  walk(slots, n => { if (n.item) now.push(n.item) })
-  const base = sumGen(Object.values(defaults || {}).filter(Boolean))
-  const cur = sumGen(now)
   const gen = ship?.power?.gen || 0
-  return base ? Math.round(gen * cur / base) : cur
+  const genOf = id => {
+    const it = id ? itemOf(id) : null
+    return it?.type === 'PowerPlant' ? it.stats?.power_gen || 0 : 0
+  }
+  const base = Object.values(defaults || {}).reduce((a, id) => a + genOf(id), 0)
+  if (!base) return gen
+  let cur = 0
+  walk(slots, n => {
+    if (!n.item) return
+    const def = defaults?.[n.id]
+    // 查不到的物品：如果這一格預設是發電機，用預設發電機的發電量
+    cur += itemOf(n.item) ? genOf(n.item) : genOf(def)
+  })
+  return Math.round(gen * cur / base)
 }
 
 /** 自動分配：固定耗電者開滿，其餘先給最小值，剩下的格數輪流加（護盾 → 武器 → 冷卻 → 雷達 → 其他） */

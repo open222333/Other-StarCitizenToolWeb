@@ -1,6 +1,6 @@
 // 電源分配不超出發電量：node src/utils/loadoutPower.test.mjs
 import assert from 'node:assert/strict'
-import { autoAllocate, consumerLoad, consumers, maxAllocate, setWithinGen, usedPower } from './loadoutPower.js'
+import { autoAllocate, consumerLoad, consumers, generation, maxAllocate, setWithinGen, usedPower } from './loadoutPower.js'
 
 const item = max => ({ stats: { power_use: [1, max], power_ranges: [] } })
 const list = [
@@ -53,4 +53,17 @@ console.log('loadoutPower ok')
   const one = consumers({}, sl, id => its[id], 'scm', new Set(['w1'])).find(c => c.kind === 'weapons')
   assert.equal(one.draw, 2)
   assert.equal(consumers({}, sl, id => its[id], 'scm', new Set(['w1', 'w2'])).find(c => c.kind === 'weapons'), undefined)
+}
+
+// 發電格數：依發電量比例換算；發電機查不到時退回船的預設格數
+{
+  const pp = (id, g) => ({ id, type: 'PowerPlant', stats: { power_gen: g } })
+  const known = { p1: pp('p1', 100), p2: pp('p2', 150) }
+  const ship = { power: { gen: 20 } }
+  const sl = item => [{ id: 'pwr', item }]
+  assert.equal(generation(ship, sl('p1'), { pwr: 'p1' }, id => known[id]), 20, '預設發電機')
+  assert.equal(generation(ship, sl('p2'), { pwr: 'p1' }, id => known[id]), 30, '換成較大的發電機')
+  assert.equal(generation(ship, sl('x'), { pwr: 'p1' }, id => known[id]), 20, '換上的發電機查不到：當成預設')
+  assert.equal(generation(ship, sl('x'), { pwr: 'y' }, id => known[id]), 20, '預設發電機也查不到：用船的預設格數')
+  assert.equal(generation(ship, sl(null), { pwr: 'p1' }, id => known[id]), 0, '拆掉發電機：0 格')
 }
