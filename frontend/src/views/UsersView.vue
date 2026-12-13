@@ -186,6 +186,7 @@
 
 <script setup>
 import { toast } from '@/utils/toast'
+import { dateTime } from '@/utils/format'
 import { ref, computed, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { userApi } from '@/api'
@@ -229,7 +230,8 @@ const templatesMap = computed(() =>
   Object.fromEntries(templates.value.map(t => [t._id, t]))
 )
 const templateName = (id) => id ? (templatesMap.value[id]?.name ?? '') : ''
-const fmtDate = (d) => d ? new Date(d).toLocaleString('zh-TW') : '—'
+// 跟全站一樣 24 小時制（utils/format.js）
+const fmtDate = (d) => dateTime(d, { empty: '—' })
 
 // ── 使用者：篩選／排序（帳號跟模板都是後台一次性載入的小清單，不像操作紀錄
 // 那樣會一路長大，所以這裡直接在前端 computed 裡篩跟排，不用另外改後端

@@ -92,6 +92,7 @@
 </template>
 
 <script setup>
+import { dateTime } from '@/utils/format'
 import { computed, onMounted, ref } from 'vue'
 import { logApi } from '@/api'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
@@ -128,7 +129,8 @@ const hasActiveFilters = computed(() => !!(
   selectedUsernames.value.length || selectedActions.value.length ||
   selectedResults.value.length || since.value || until.value))
 
-const fmtDate = (d) => d ? new Date(d).toLocaleString('zh-TW') : '—'
+// 跟全站一樣 24 小時制（utils/format.js）
+const fmtDate = (d) => dateTime(d, { empty: '—' })
 
 // datetime-local 給的是「使用者瀏覽器當地時間、沒有時區資訊」的字串，直接送給
 // 後端會被誤判成 UTC（見 app/log/view.py 的 _parse_dt）。用 Date 物件轉一次

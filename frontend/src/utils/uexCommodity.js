@@ -3,6 +3,7 @@
 // 地點名稱查 location。查不到就顯示英文。
 import { inRange, rangeActive } from '@/utils/rangeScale'
 import { loadTranslations, translate } from '@/utils/translations'
+import { dateTime } from '@/utils/format'
 
 /** UEX 的庫存狀態 status_buy／status_sell（1～7） */
 export const UEX_STATUS = {
@@ -103,7 +104,7 @@ export function vehicleInRanges(v, f) {
 export function fmtUexTime(value) {
   const n = Number(value)
   if (!n) return '—'
-  return new Date(n * 1000).toLocaleString('zh-TW', { hour12: false })
+  return dateTime(n * 1000, { empty: '—' })
 }
 
 export function commodityZh(name) {
