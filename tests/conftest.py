@@ -22,6 +22,20 @@ from flask_limiter.util import get_remote_address
 # 1. MongoDB → mongomock（記憶體模式，不需要真實連線）
 import src.mongo as _mongo_mod
 
+# pymongo 4.11 起 UpdateOne／ReplaceOne 交給 bulk 時會多帶 sort 參數（預設 None），mongomock 4.3（目前最新版）
+# 不認得這個參數就丟 TypeError。我們的程式沒用到 sort，這裡把它拿掉再交給 mongomock。
+from mongomock.collection import BulkOperationBuilder as _MockBulk
+
+
+def _drop_sort(fn):
+    def wrapper(self, *args, sort=None, **kwargs):
+        return fn(self, *args, **kwargs)
+    return wrapper
+
+
+for _name in ('add_update', 'add_replace'):
+    setattr(_MockBulk, _name, _drop_sort(getattr(_MockBulk, _name)))
+
 _MONGO_CLIENT = mongomock.MongoClient()
 _MONGO_DB = _MONGO_CLIENT['flask_app_test']
 _mongo_mod.get_db = lambda: _MONGO_DB

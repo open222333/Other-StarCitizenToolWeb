@@ -147,3 +147,6 @@ Claude outputs/
 
 # 艦船圖片（排程「艦船圖片」下載，src/ship_images.py；可以重新產生，不進版控）
 /data/ship_images/
+
+# macOS Finder 產生的檔案
+.DS_Store
