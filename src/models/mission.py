@@ -17,6 +17,7 @@ from pymongo import ASCENDING
 
 from src.models import name_search
 from src.models.item import BlueprintMaster
+from src.sync_version import VersionedTtlCache, run_ids
 from src.mongo import get_db
 from src.models.visibility import add_filter as add_visibility_filter
 
@@ -212,6 +213,13 @@ class Mission:
 
     @classmethod
     def facets(cls, visible_only: bool = False) -> dict:
+        """篩選下拉的選項（快取：任務同步版本＋翻譯版本，最多 60 秒；內容見 _facets）。"""
+        from src.models import translation as _T
+        return _mission_facets_cache.get(visible_only, (run_ids('missions'), _T.cache_version()),
+                                         lambda: cls._facets(visible_only=visible_only))
+
+    @classmethod
+    def _facets(cls, visible_only: bool = False) -> dict:
         """篩選下拉用：類型、星系、勢力（含任務數）、聲望種類、聲望門檻（含任務數；none＝沒有門檻的任務數）、
         得到的聲望最大值（拉條上限）、rep_by_faction（{勢力 uuid: {scopes: {種類: 任務數}, standings: {門檻: 任務數},
         none: 沒門檻的任務數}}，選了勢力時聲望種類／門檻只列那幾個勢力有的）；visible_only＝只算玩家頁面顯示的任務。"""
@@ -593,6 +601,13 @@ class Faction:
 
     @classmethod
     def list_all(cls, visible_only: bool = False) -> list:
+        """全部勢力（快取：勢力與任務的同步版本＋翻譯版本，最多 60 秒；內容見 _list_all）。"""
+        from src.models import translation as _T
+        return _faction_list_cache.get(visible_only, (run_ids('factions', 'missions'), _T.cache_version()),
+                                       lambda: cls._list_all(visible_only=visible_only))
+
+    @classmethod
+    def _list_all(cls, visible_only: bool = False) -> list:
         """全部勢力（約 64 筆，不分頁，篩選在前端做），附任務數（玩家只算玩家頁面顯示的任務）、
         任務類型 mission_types、聲望種類 scopes（階級表裡的種類＋任務會給的聲望種類）。"""
         counts = cls._mission_counts(visible_only=visible_only)
@@ -716,3 +731,8 @@ class Faction:
     @classmethod
     def count_current(cls) -> int:
         return cls._col().count_documents({'is_current': True})
+
+
+# 篩選選項、勢力列表：跟「玩家頁面顯示」有關（後台會改），用 60 秒上限的快取（見 src/sync_version.py）
+_mission_facets_cache = VersionedTtlCache(60)
+_faction_list_cache = VersionedTtlCache(60)

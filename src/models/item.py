@@ -15,7 +15,7 @@ from pymongo import ASCENDING, UpdateOne
 
 from src.mongo import get_db
 from src.models import name_search
-from src.sync_version import LatestCache, run_ids
+from src.sync_version import LatestCache, VersionedTtlCache, run_ids
 from src.models.visibility import STATE_FIELDS as _VIS_FIELDS
 from src.models.visibility import add_filter as add_visibility_filter
 
@@ -258,6 +258,13 @@ class ItemMaster(_MasterBase):
 
     @classmethod
     def facets(cls, visible_only: bool = False, source: str = '') -> dict:
+        """篩選選單的選項（快取：物品同步版本＋翻譯版本，最多 60 秒，見 src/sync_version.py 的 VersionedTtlCache）。"""
+        from src.models import translation as _T
+        return _item_facets_cache.get((visible_only, source), (run_ids('items'), _T.cache_version()),
+                                      lambda: cls._facets(visible_only=visible_only, source=source))
+
+    @classmethod
+    def _facets(cls, visible_only: bool = False, source: str = '') -> dict:
         """篩選選單的選項：類型、子類型、製造商、尺寸、等級（source：只算飛船組件／其他物品）。"""
         filt = add_visibility_filter({'is_current': True}, visible_only=visible_only)
         if source in SOURCE_FILTERS:
@@ -842,6 +849,8 @@ class VehicleMaster(_MasterBase):
 
 #: VehicleMaster.facets() 的快取（只留最新一份，見 src/sync_version.py）
 _vehicle_facets_cache = LatestCache(lambda: VehicleMaster._facets())
+# 物品篩選選項：跟「玩家頁面顯示」有關（後台會改），用 60 秒上限的快取（ItemMaster.facets）
+_item_facets_cache = VersionedTtlCache(60)
 
 
 class CommodityMaster(_MasterBase):
