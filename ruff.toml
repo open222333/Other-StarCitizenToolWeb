@@ -1,0 +1,5 @@
+# 後端 lint（CI 的 backend job 跑 `ruff check`）：只抓會出錯的規則（沒用到或沒定義的名稱、語法錯誤），不管程式碼風格。
+extend-exclude = ["src/common_tool", "frontend", "web-admin", "docker"]
+
+[lint]
+select = ["F", "E9"]

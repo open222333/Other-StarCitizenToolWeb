@@ -1,4 +1,4 @@
-# 推上 main 或開 PR 時跑：後端 pytest、前端單元測試＋ESLint＋兩份 build（後台、玩家站）。
+# 推上 main 或開 PR 時跑：後端 ruff＋pytest、前端單元測試＋ESLint＋兩份 build（後台、玩家站）。
 # 測試用 mongomock／fakeredis，不需要真的資料庫。
 name: CI
 
@@ -24,6 +24,8 @@ jobs:
             requirements.txt
             requirements-test.txt
       - run: pip install -r requirements.txt -r requirements-test.txt
+      - name: ruff（只抓錯誤，規則見 ruff.toml）
+        run: ruff check .
       - name: 準備設定檔
         run: |
           cp conf/config.ini.default conf/config.ini

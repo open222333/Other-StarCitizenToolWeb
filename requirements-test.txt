@@ -4,3 +4,4 @@ mongomock>=4.1
 fakeredis>=2.20
 flask-limiter[redis]>=3.5.0
 pytest-xdist>=3.5
+ruff>=0.8
