@@ -6,6 +6,10 @@ import { makeProxy } from './vite.api-prefixes.mjs'
 export default defineConfig({
   plugins: [vue()],
 
+  // Bootstrap 的 SCSS（src/assets/bootstrap-subset.scss）還在用 @import 等舊寫法，新版 sass 會印一大堆棄用警告：
+  // quietDeps 只關掉 node_modules 裡的警告，自己寫的 SCSS 照樣會提醒
+  css: { preprocessorOptions: { scss: { quietDeps: true, silenceDeprecations: ['import'] } } },
+
   // 讓打包後的所有資源路徑都以 /admin/ 為基底
   base: '/admin/',
 

@@ -35,6 +35,10 @@ function siteMeta() {
 export default defineConfig({
   plugins: [vue(), siteMeta()],
 
+  // Bootstrap 的 SCSS（src/assets/bootstrap-subset.scss）還在用 @import 等舊寫法，新版 sass 會印一大堆棄用警告：
+  // quietDeps 只關掉 node_modules 裡的警告，自己寫的 SCSS 照樣會提醒
+  css: { preprocessorOptions: { scss: { quietDeps: true, silenceDeprecations: ['import'] } } },
+
   base: '/',
 
   // 讓 router/index.js 讀到 import.meta.env.VITE_ROUTER_BASE 後改用 '/' 而不是 '/admin/'；

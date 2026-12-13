@@ -4,7 +4,8 @@ import App from './App.vue'
 import router from './router'
 import { useScifiThemeStore } from './stores/scifiTheme'
 
-import 'bootstrap/dist/css/bootstrap.min.css'
+// Bootstrap 的 CSS 只編譯用到的元件（src/assets/bootstrap-subset.scss）
+import './assets/bootstrap-subset.scss'
 // 圖示只載入用到的子集（待辦 2-5）；新增圖示後跑 npm run icons 重新產生
 import '@/assets/icons/bootstrap-icons-subset.css'
 // Bootstrap 的 JS 只在用到的元件裡 import { Modal } from 'bootstrap'（全站沒有 data-bs-* 自動綁定），不再整包載入 bundle
