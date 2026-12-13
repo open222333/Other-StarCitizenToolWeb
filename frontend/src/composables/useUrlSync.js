@@ -79,21 +79,28 @@ function flush() {
   timer = null
   if (!routerRef || !routeRef) return
   const query = { ...routeRef.query }
-  // 同一個前綴的（父層的搜尋條件＋列表的排序／頁碼）合在一起：這個前綴底下只留它們現在要寫的 key
+  // 同一個前綴的（父層的搜尋條件＋列表的排序／頁碼）合在一起寫。
+  // 只拿掉「有登記的 syncer 管、但現在是空值」的 key：還沒建立的元件（延遲載入的列表）的 key 先留著，
+  // 不然父層搜尋卡先寫一次網址，分享連結裡列表的排序／頁碼就在列表讀到之前被清掉了。
   const byPrefix = new Map()
+  const owned = new Map()
   for (const s of syncers) {
     if (!s.active()) continue
     const next = byPrefix.get(s.prefix) || {}
+    const keys = owned.get(s.prefix) || new Set()
     for (const [k, v] of Object.entries(s.write() || {})) {
+      keys.add(s.prefix + k)
       if (isEmpty(v)) continue
       next[s.prefix + k] = Array.isArray(v) ? v.map(String) : String(v === true ? 1 : v)
     }
     byPrefix.set(s.prefix, next)
+    owned.set(s.prefix, keys)
   }
   let changed = false
   for (const [prefix, next] of byPrefix) {
     saveLast(prefix, next)
-    for (const k of Object.keys(query)) if (k.startsWith(prefix) && !(k in next)) { delete query[k]; changed = true }
+    const keys = owned.get(prefix)
+    for (const k of Object.keys(query)) if (keys.has(k) && !(k in next)) { delete query[k]; changed = true }
     for (const [k, v] of Object.entries(next)) {
       if (JSON.stringify(query[k]) !== JSON.stringify(v)) { query[k] = v; changed = true }
     }

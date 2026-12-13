@@ -230,7 +230,7 @@
          上方是藍圖分頁的共用搜尋卡（開視窗時用 Teleport 移進來），舊網址 ?tab=blueprints&sub=data|bulk 一進來就打開 -->
     <SfModal id="bp-data" v-model:open="bpDataOpen" title="登記藍圖資料" icon="bi bi-journal-text" width="1440px">
       <div id="bp-modal-filters"></div>
-      <BlueprintMasterBrowser player :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
+      <BlueprintMasterBrowser v-if="bpDataOnce('open')" player :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
         :active="activePane === 'blueprints' && bpDataOpen" :shared-filters="bpFilters"
         :registered-uuids="myBlueprintUuids" @registered="onBulkRegistered" />
     </SfModal>
@@ -238,7 +238,7 @@
     <!-- 任務列表點勢力名稱打開（repFaction＝那個勢力，直接顯示、不出現搜尋卡）；舊網址 ?open=reputation 沒指定勢力時照舊可以搜尋 -->
     <SfModal id="faction-rep" v-model:open="factionRepOpen" :title="repFaction.name ? `勢力聲望 · ${repFaction.name}` : '勢力聲望'"
       icon="bi bi-award" width="1100px">
-      <FactionReputation :key="repFaction.id" :faction-id="repFaction.id" :fetcher="playerAuth.playerFetch"
+      <FactionReputation v-if="factionRepOnce('open')" :key="repFaction.id" :faction-id="repFaction.id" :fetcher="playerAuth.playerFetch"
         :active="activePane === 'missions' && factionRepOpen"
         :registered-uuids="isGuest ? null : myBlueprintUuids" :can-register="!isGuest" @registered="onBulkRegistered" />
     </SfModal>
@@ -332,7 +332,7 @@
          components/VehicleDataBrowser.vue）；上方是艦隊分頁的共用搜尋卡（Teleport 移進來）；舊網址 ?tab=fleet&sub=data|bulk 直接打開 -->
     <SfModal id="fleet-data" v-model:open="fleetDataOpen" title="登記船艦資料" icon="bi bi-info-circle" width="1440px">
       <div id="fleet-modal-filters"></div>
-      <VehicleDataBrowser :fetcher="playerAuth.playerFetch" :filters="fleetFilters"
+      <VehicleDataBrowser v-if="fleetDataOnce('open')" :fetcher="playerAuth.playerFetch" :filters="fleetFilters"
         :registered-uuids="fleetVehicleUuids" :active="activePane === 'fleet' && fleetDataOpen"
         @registered="loadFleet" />
     </SfModal>
@@ -458,7 +458,7 @@
         v-model:q="itemDataFilter.q" v-model:types="itemDataFilter.types" v-model:buyable="itemDataFilter.buyable"
         v-model:dismantlable="itemDataFilter.dismantlable" v-model:dismantle="itemDataFilter.dismantle"
         :dismantle-options="dismantleOptions" />
-      <ItemDataBrowser url-prefix="di_" :fetcher="playerAuth.playerFetch" :filters="itemDataFilters"
+      <ItemDataBrowser v-if="paneOnce('data')" url-prefix="di_" :fetcher="playerAuth.playerFetch" :filters="itemDataFilters"
         :active="activeTab === 'items' && activeSub === 'data'" />
     </div>
 
@@ -466,7 +466,7 @@
          搜尋卡跟「艦長室 › 藍圖」共用（Teleport 移進來）══════════ -->
     <div v-show="itemsBpActive" id="panel-items-bpdata" class="sf-split">
       <div id="items-bp-filters" class="sf-split__side"></div>
-      <BlueprintMasterBrowser url-prefix="db_" player :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
+      <BlueprintMasterBrowser v-if="paneOnce('bpdata')" url-prefix="db_" player :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
         :active="itemsBpActive" :shared-filters="itemsBpFilters"
         :registered-uuids="isGuest ? null : myBlueprintUuids" @registered="onBulkRegistered" />
     </div>
@@ -475,7 +475,7 @@
          搜尋卡跟「艦長室 › 艦隊」共用（Teleport 移進來）══════════ -->
     <div v-show="itemsVehActive" id="panel-items-vehicles" class="sf-split">
       <div id="items-veh-filters" class="sf-split__side"></div>
-      <VehicleDataBrowser url-prefix="dv_" :fetcher="playerAuth.playerFetch" :filters="fleetFilters" :can-register="!isGuest"
+      <VehicleDataBrowser v-if="paneOnce('vehicles')" url-prefix="dv_" :fetcher="playerAuth.playerFetch" :filters="fleetFilters" :can-register="!isGuest"
         :registered-uuids="fleetVehicleUuids" :active="itemsVehActive" @registered="loadFleet" />
     </div>
 
@@ -508,7 +508,7 @@
 
     <!-- ══════════ 資料庫 › 商品購買地點：勾選多種商品，列出全部都買得到的交易終端（UEX 價格表）══════════ -->
     <div v-show="activeTab === 'items' && activeSub === 'commodities'" id="panel-items-commodities">
-      <CommodityBuyFinder url-prefix="dk_" :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
+      <CommodityBuyFinder v-if="paneOnce('commodities')" url-prefix="dk_" :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
         :active="activeTab === 'items' && activeSub === 'commodities'" />
     </div>
 
@@ -801,7 +801,7 @@
       </div>
     </div>
     <div v-show="activePane === 'missions'" role="tabpanel" id="panel-missions" :aria-labelledby="'tab-missions'">
-      <MissionBrowser url-prefix="dm_" :fetcher="playerAuth.playerFetch" :active="activePane === 'missions'"
+      <MissionBrowser v-if="paneOnce('missions')" url-prefix="dm_" :fetcher="playerAuth.playerFetch" :active="activePane === 'missions'"
         :filters="msFilter" :registered-uuids="isGuest ? null : myBlueprintUuids" :can-register="!isGuest"
         @registered="onBulkRegistered" @faction="openFactionRep" />
     </div>
@@ -1153,14 +1153,10 @@ import { useSheet } from '@/composables/useSheet'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { loadLocationAreas, matchArea } from '@/utils/locationArea'
-import BlueprintCalculator from '@/components/BlueprintCalculator.vue'
 import BlueprintQualityModal from '@/components/BlueprintQualityModal.vue'
-import CommodityBuyFinder from '@/components/CommodityBuyFinder.vue'
-import ItemDataBrowser from '@/components/ItemDataBrowser.vue'
 import StockWizard from '@/components/StockWizard.vue'
 import SfModal from '@/components/SfModal.vue'
 import { itemTypeOption, itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
-import VehicleDataBrowser from '@/components/VehicleDataBrowser.vue'
 import ShipImage from '@/components/ShipImage.vue'
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { copyText } from '@/utils/clipboard'
@@ -1192,11 +1188,18 @@ const CargoLoader = defineAsyncComponent(() => import('@/components/CargoLoader.
 const PayoutCalculator = defineAsyncComponent(() => import('@/components/PayoutCalculator.vue'))
 const GameLogReader = defineAsyncComponent(() => import('@/components/GameLogReader.vue'))
 const ChatCodeTranslator = defineAsyncComponent(() => import('@/components/ChatCodeTranslator.vue'))
+// 資料庫各分頁、查詢持有資訊、登記視窗、勢力聲望視窗、JSON 匯入、藍圖配方試算：同上，第一次用到才下載、建立
+// （分頁用 paneOnce／tabOnce，視窗用下面的 *Once；網址條件在元件建立時才讀，進到那個分頁時就會建立，不影響分享連結）
+const ItemDataBrowser = defineAsyncComponent(() => import('@/components/ItemDataBrowser.vue'))
+const BlueprintMasterBrowser = defineAsyncComponent(() => import('@/components/BlueprintMasterBrowser.vue'))
+const VehicleDataBrowser = defineAsyncComponent(() => import('@/components/VehicleDataBrowser.vue'))
+const MissionBrowser = defineAsyncComponent(() => import('@/components/MissionBrowser.vue'))
+const CommodityBuyFinder = defineAsyncComponent(() => import('@/components/CommodityBuyFinder.vue'))
+const FactionReputation = defineAsyncComponent(() => import('@/components/FactionReputation.vue'))
+const PlayerHoldersSearch = defineAsyncComponent(() => import('@/components/PlayerHoldersSearch.vue'))
+const FleetImport = defineAsyncComponent(() => import('@/components/FleetImport.vue'))
+const BlueprintCalculator = defineAsyncComponent(() => import('@/components/BlueprintCalculator.vue'))
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
-import MissionBrowser from '@/components/MissionBrowser.vue'
-import FactionReputation from '@/components/FactionReputation.vue'
-import BlueprintMasterBrowser from '@/components/BlueprintMasterBrowser.vue'
-import FleetImport from '@/components/FleetImport.vue'
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
 import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
@@ -1208,7 +1211,6 @@ import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicl
 // 地點中文：跟全站一樣查資料庫的翻譯（utils/translations.js），不在前端放對照表
 import { loadKnownLocations, loadStorageLocations, loadTranslations, translate } from '@/utils/translations'
 import { nameLabel, searchBlueprintNames } from '@/utils/nameLookup'
-import PlayerHoldersSearch from '@/components/PlayerHoldersSearch.vue'
 import { useMountOnce } from '@/composables/useMountOnce'
 import { dateTime as formatTs } from '@/utils/format'
 
@@ -1449,10 +1451,13 @@ function onStockDone() {
 }
 // 艦隊的「登記船艦資料」（open=data；原本的批量登記已併進來，bulk 也展開它）
 const fleetDataOpen = ref(initPane === 'fleet' && ['data', 'bulk'].includes(openOnMount))
+// 視窗第一次打開才建立裡面的列表（之後留著，關掉再開不會重新載入）
+const fleetDataOnce = useMountOnce(() => fleetDataOpen.value && 'open')
 // 倉庫的庫存紀錄（open=history）
 const historyOpen = ref(initPane === 'warehouse' && openOnMount === 'history')
 // 藍圖的「登記藍圖資料」（open=data|bulk）
 const bpDataOpen = ref(initPane === 'blueprints' && ['data', 'bulk'].includes(openOnMount))
+const bpDataOnce = useMountOnce(() => bpDataOpen.value && 'open')
 const fleetImportOpen = ref(false)
 
 
@@ -2037,6 +2042,7 @@ function clearBpFilter() {
 // ── 任務分頁：共用搜尋卡（條件直接傳給 MissionBrowser）；「只看有藍圖」預設勾選 ──
 // 任務 › 勢力聲望（?tab=missions&sub=reputation 直接展開）
 const factionRepOpen = ref(initPane === 'missions' && openOnMount === 'reputation')
+const factionRepOnce = useMountOnce(() => factionRepOpen.value && 'open')
 const repFaction = ref({ id: '', name: '' })
 function openFactionRep(f) {
   repFaction.value = { id: f?.id || '', name: f?.name || '' }
