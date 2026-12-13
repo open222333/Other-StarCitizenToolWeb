@@ -46,7 +46,7 @@ function pick(v) {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; padding: .25rem .5rem; cursor: pointer;
   border: 1px solid var(--sf-border); border-radius: .375rem; background: var(--sf-chip-bg); min-height: calc(1.5em + .5rem + 2px);
 }
-.ps-show:hover, .ps-show:focus-visible { border-color: var(--sf-accent); outline: none; }
+.ps-show:hover, .ps-show:focus-visible { border-color: var(--sf-accent); }
 .ps-path { color: var(--sf-text-muted); }
 .ps-edit { color: var(--sf-text-muted); align-self: center; }
 </style>

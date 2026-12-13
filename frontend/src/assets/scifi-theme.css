@@ -969,6 +969,9 @@ html:has(.scifi-page) { color-scheme: dark; }
   .scifi-page table.sf-stack td.sf-stack__actions > .btn { margin: 0 !important; }
   .scifi-page table.sf-stack tr:not(.sf-stack__detail) > td.sf-stack__check { flex: 0 0 auto; padding-right: .75rem !important; }
   .scifi-page table.sf-stack tr:not(.sf-stack__detail) > td.sf-stack__check + td.sf-stack__title { flex: 1 1 calc(100% - 3rem); }
+  /* 卡片是兩欄：儲存格裡的膠囊要能換行，不然 text-nowrap 的欄位會蓋到隔壁欄。
+   * 用 :where() 壓低權重，元件自己指定 nowrap 的短膠囊（例如查詢持有資訊的種類）照舊。 */
+  .scifi-page :where(table.sf-stack tr:not(.sf-stack__detail) > td) .sf-chip { white-space: normal; max-width: 100%; }
   /* 列內展開 → 底部面板（外圈陰影當遮罩） */
   .scifi-page table.sf-stack tr.sf-stack__detail {
     display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1070;

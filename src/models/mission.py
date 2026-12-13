@@ -16,7 +16,7 @@ from typing import Optional
 from pymongo import ASCENDING
 
 from src.models import name_search
-from src.models.item import BlueprintMaster, escape_regex
+from src.models.item import BlueprintMaster
 from src.mongo import get_db
 from src.models.visibility import add_filter as add_visibility_filter
 

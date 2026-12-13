@@ -379,6 +379,7 @@ import SfChoice from '@/components/SfChoice.vue'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, ref, watch } from 'vue'
 import { apiFetch } from '@/api'
+import { dateTime } from '@/utils/format'
 
 const cfg = ref(null)
 const form = ref(null)
@@ -492,7 +493,7 @@ function quotaLines(quota) {
       kind, label, done, reset: resetText, pct, barClass: barClass(pct),
       text: `${fmtNum(q.remaining)}／${fmtNum(q.limit)}`,
       low: !done && q.limit && q.remaining !== null && q.remaining / q.limit < 0.1,
-      title: reset !== null ? `重置時間：${new Date(reset).toLocaleString('zh-TW', { hour12: false })}` : '',
+      title: reset !== null ? `重置時間：${dateTime(reset)}` : '',
     }
   })
 }
@@ -641,13 +642,8 @@ function toggleLogs() {
   if (logsOpen.value) loadLogs()
 }
 
-function fmtTime(v) {
-  if (!v) return '—'
-  // 後端的時間是 UTC；ISO 格式沒帶時區時補 Z，其他格式（例如 HTTP 日期）直接交給 Date 解析
-  const iso = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(v)
-  const d = new Date(iso ? `${v}Z` : v)
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('zh-TW', { hour12: false })
-}
+/** 後端的時間是 UTC：ISO 沒帶時區時補 Z */
+const fmtTime = v => dateTime(v, { empty: '—', utc: true })
 
 onMounted(() => { load(); loadModels() })
 </script>

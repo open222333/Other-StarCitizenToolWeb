@@ -20,7 +20,7 @@
         <SfToggle v-model="mineOnly" class="ms-2">只看我建立的</SfToggle>
         <input v-model="listQuery" type="search" class="form-control form-control-sm sqb-search ms-auto"
           placeholder="搜尋名稱、建立者" aria-label="搜尋分配表">
-        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="listLoading" aria-label="重新整理"
+        <button type="button" class="btn btn-sm btn-primary" :disabled="listLoading" aria-label="重新整理"
           @click="loadList"><i class="bi bi-arrow-clockwise"></i></button>
       </div>
       <SfState :loading="listLoading && !boards.length" :error="listError" :empty="listLoaded && !shownBoards.length"
@@ -55,7 +55,7 @@
                     <td data-label="更新時間" class="text-nowrap small">{{ fmtTs(b.updated_at) }}</td>
                     <td class="pe-3 text-end text-nowrap sf-stack__actions">
                       <button type="button" class="btn btn-sm btn-primary me-1" @click="openBoard(b.id)">開啟</button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary me-1" :disabled="creating"
+                      <button type="button" class="btn btn-sm btn-success me-1" :disabled="creating"
                         @click="createBoard(b.id)">複製</button>
                       <button v-if="b.owner_scid === me" type="button" class="btn btn-sm btn-danger"
                         :aria-label="`刪除${b.title}`" @click="deleteBoard(b)"><i class="bi bi-trash"></i></button>
@@ -72,7 +72,7 @@
     <!-- ══════════ 開啟一張表 ══════════ -->
     <template v-else>
       <div class="sf-toolbar sqb-sticky">
-        <button type="button" class="btn btn-sm btn-outline-secondary" @click="closeBoard"><i class="bi bi-arrow-left me-1"></i>列表</button>
+        <button type="button" class="btn btn-sm btn-primary" @click="closeBoard"><i class="bi bi-arrow-left me-1"></i>列表</button>
         <template v-if="board.can_edit">
           <button type="button" class="btn btn-sm btn-success" :disabled="!dirty || saving" @click="save">
             <i class="bi bi-save me-1"></i>{{ saving ? '儲存中…' : '儲存' }}</button>
@@ -80,7 +80,7 @@
           <span v-else class="small text-muted">已儲存</span>
         </template>
         <span v-else class="small text-muted"><i class="bi bi-eye me-1"></i>唯讀（{{ board.owner_name }} 建立）</span>
-        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" :disabled="creating" @click="createBoard(board.id)">
+        <button type="button" class="btn btn-sm btn-success ms-auto" :disabled="creating" @click="createBoard(board.id)">
           <i class="bi bi-files me-1"></i>複製成我的</button>
       </div>
       <div v-if="conflict" class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2">
@@ -123,7 +123,7 @@
                   @focus="$event.target.select()">
                 <button type="button" class="btn btn-sm btn-primary" @click="copyShare">
                   <i class="bi bi-clipboard me-1"></i>複製連結</button>
-                <a class="btn btn-sm btn-outline-secondary" :href="shareUrl" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>預覽</a>
+                <a class="btn btn-sm btn-primary" :href="shareUrl" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>預覽</a>
                 <button type="button" class="btn btn-sm btn-warning" :disabled="sharing" @click="regenerateShare">
                   <i class="bi bi-arrow-repeat me-1"></i>重新產生（舊連結失效）</button>
               </div>
@@ -145,9 +145,9 @@
               :aria-label="`艦隊 ${fi + 1} 名稱`">
             <FleetStatChips :fleet="f" />
             <div class="btn-group btn-group-sm ms-auto">
-              <button type="button" class="btn btn-outline-secondary" :disabled="fi === 0" aria-label="艦隊上移"
+              <button type="button" class="btn btn-secondary" :disabled="fi === 0" aria-label="艦隊上移"
                 @click="moveItem(board.fleets, fi, -1)"><i class="bi bi-arrow-up"></i></button>
-              <button type="button" class="btn btn-outline-secondary" :disabled="fi === board.fleets.length - 1"
+              <button type="button" class="btn btn-secondary" :disabled="fi === board.fleets.length - 1"
                 aria-label="艦隊下移" @click="moveItem(board.fleets, fi, 1)"><i class="bi bi-arrow-down"></i></button>
             </div>
             <button type="button" class="btn btn-sm btn-danger" :aria-label="`刪除${f.name}`" @click="removeFleet(fi)">
@@ -171,9 +171,9 @@
                       <option v-for="x in board.fleets" :key="x.id" :value="x.id">{{ x.name }}</option>
                     </select>
                     <div class="btn-group btn-group-sm ms-auto">
-                      <button type="button" class="btn btn-outline-secondary" :disabled="si === 0" aria-label="小隊上移"
+                      <button type="button" class="btn btn-secondary" :disabled="si === 0" aria-label="小隊上移"
                         @click="moveItem(f.squads, si, -1)"><i class="bi bi-arrow-up"></i></button>
-                      <button type="button" class="btn btn-outline-secondary" :disabled="si === f.squads.length - 1"
+                      <button type="button" class="btn btn-secondary" :disabled="si === f.squads.length - 1"
                         aria-label="小隊下移" @click="moveItem(f.squads, si, 1)"><i class="bi bi-arrow-down"></i></button>
                     </div>
                     <button type="button" class="btn btn-sm btn-danger" :aria-label="`刪除${s.name}`" @click="removeSquad(f, si)">
@@ -210,9 +210,9 @@
                         <option v-for="t in squadTargets(board)" :key="t.key" :value="t.key">{{ t.label }}</option>
                       </select>
                       <div class="btn-group btn-group-sm ms-auto">
-                        <button type="button" class="btn btn-outline-secondary" :disabled="vi === 0" aria-label="艦船上移"
+                        <button type="button" class="btn btn-secondary" :disabled="vi === 0" aria-label="艦船上移"
                           @click="moveItem(s.ships, vi, -1)"><i class="bi bi-arrow-up"></i></button>
-                        <button type="button" class="btn btn-outline-secondary" :disabled="vi === s.ships.length - 1"
+                        <button type="button" class="btn btn-secondary" :disabled="vi === s.ships.length - 1"
                           aria-label="艦船下移" @click="moveItem(s.ships, vi, 1)"><i class="bi bi-arrow-down"></i></button>
                       </div>
                       <button type="button" class="btn btn-sm btn-danger" :aria-label="`移除${v.vehicle_name}`" @click="removeShip(s, vi)">
@@ -287,6 +287,7 @@ import {
   duplicateScids, emptyFleet, emptySquad, fmtEventAt, moveItem, movePerson, moveShip, moveSquad, newId, normalizeBoard,
   personLocation, personTargets, roleSummary, shipTitle, squadPeople, squadTargets, toggleRole,
 } from '@/utils/squadBoard'
+import { dateTime as fmtTs } from '@/utils/format'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -310,12 +311,6 @@ async function api(path, options = {}) {
   if (!res) return { ok: false, status: 0, data: { message: '網路錯誤，請稍後再試' } }
   const data = await res.json().catch(() => null)
   return { ok: res.ok && !!data?.success, status: res.status, data: data || {} }
-}
-
-function fmtTs(ts) {
-  if (!ts) return ''
-  const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString('zh-TW', { hour12: false })
 }
 
 // ══════════ 列表 ══════════
@@ -664,12 +659,12 @@ const PeopleRows = defineComponent({
           onChange: e => movePerson(board.value, m.id, e.target.value),
         }, targets.map(t => h('option', { value: t.key }, t.label))),
         h('div', { class: 'btn-group btn-group-sm' }, [
-          h('button', { type: 'button', class: 'btn btn-outline-secondary', disabled: i === 0, 'aria-label': `${m.name} 上移`,
+          h('button', { type: 'button', class: 'btn btn-secondary', disabled: i === 0, 'aria-label': `${m.name} 上移`,
             onClick: () => moveItem(p.list, i, -1) }, [h('i', { class: 'bi bi-arrow-up' })]),
-          h('button', { type: 'button', class: 'btn btn-outline-secondary', disabled: i === p.list.length - 1,
+          h('button', { type: 'button', class: 'btn btn-secondary', disabled: i === p.list.length - 1,
             'aria-label': `${m.name} 下移`, onClick: () => moveItem(p.list, i, 1) }, [h('i', { class: 'bi bi-arrow-down' })]),
         ]),
-        h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', 'aria-label': `移除${m.name}`,
+        h('button', { type: 'button', class: 'btn btn-sm btn-danger', 'aria-label': `移除${m.name}`,
           // list／squad 是父層 reactive 看板資料的參照，直接改就是要改看板（跟其他按鈕一樣）
           // eslint-disable-next-line vue/no-mutating-props
           onClick: () => { p.list.splice(i, 1); if (p.squad.leader === m.id) p.squad.leader = null } },

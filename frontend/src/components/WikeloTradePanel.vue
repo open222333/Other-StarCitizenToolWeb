@@ -102,6 +102,7 @@ import ItemDetail from '@/components/ItemDetail.vue'
 import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
+import { int as fmtInt } from '@/utils/format'
 import { getJson } from '@/utils/getJson'
 import { KIND_LABEL, loadWikeloIndex, rewardKind, wikeloAmount, wikeloIndex } from '@/utils/wikelo'
 
@@ -117,7 +118,6 @@ const props = defineProps({
 const uid = `wtp-${Math.random().toString(36).slice(2, 8)}`
 onMounted(() => { loadWikeloIndex(props.fetcher) })
 
-const fmtInt = n => Number(n).toLocaleString('zh-TW')
 const isHit = r => !!r.item_uuid && props.highlight.includes(r.item_uuid)
 const pre = computed(() => [...new Set((props.trade.prerequisite_groups || [])
   .flatMap(g => [...(g.missions || []).map(m => m.title_zh || m.title), ...(g.required_tags || [])]))])

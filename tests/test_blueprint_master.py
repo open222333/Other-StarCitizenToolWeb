@@ -759,7 +759,6 @@ def test_holders_blueprint_uuids_none_means_no_filter(app, three_players_with_bl
 
 
 def test_holders_filters_by_player_scid(app, three_players_with_blueprints):
-    ids = three_players_with_blueprints
     groups = BlueprintModel.find_holders(player_scid='AliceSC')
     assert len(groups) == 1
     assert groups[0]['name'] == 'Omnisky III Cannon'

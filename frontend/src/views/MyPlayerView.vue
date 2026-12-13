@@ -1036,7 +1036,7 @@
 
     <!-- ══════════ 工具箱（原本各自是主分頁，見 utils/playerTabs.js 的 toolbox）══════════ -->
     <!-- 工具箱 › 礦物回波（元件跟後台「礦物參考查詢」頁共用，差別只在帶進去的身分） -->
-    <div v-show="activePane === 'mining'" role="tabpanel" id="panel-toolbox-mining" aria-labelledby="subtab-toolbox-mining">
+    <div v-if="paneOnce('mining')" v-show="activePane === 'mining'" role="tabpanel" id="panel-toolbox-mining" aria-labelledby="subtab-toolbox-mining">
       <MiningLookup :fetcher="playerAuth.playerFetch" :active="activePane === 'mining'"
         card-class="card scifi-card" />
     </div>
@@ -1055,7 +1055,7 @@
     </div>
 
     <!-- 工具箱 › 貨艙網格（見 components/CargoLoader.vue） -->
-    <div v-show="activePane === 'cargo'" role="tabpanel" id="panel-toolbox-cargo" aria-labelledby="subtab-toolbox-cargo">
+    <div v-if="paneOnce('cargo')" v-show="activePane === 'cargo'" role="tabpanel" id="panel-toolbox-cargo" aria-labelledby="subtab-toolbox-cargo">
       <CargoLoader :fetcher="playerAuth.playerFetch" :active="activePane === 'cargo'"
         :fleet-uuids="fleetVehicleUuids" card-class="card scifi-card" />
     </div>
@@ -1066,17 +1066,17 @@
     </div>
 
     <!-- 工具箱 › 酬勞分配（總金額依人數／成數分，扣稅前後；純前端，見 components/PayoutCalculator.vue） -->
-    <div v-show="activePane === 'payout'" role="tabpanel" id="panel-toolbox-payout" aria-labelledby="subtab-toolbox-payout">
+    <div v-if="paneOnce('payout')" v-show="activePane === 'payout'" role="tabpanel" id="panel-toolbox-payout" aria-labelledby="subtab-toolbox-payout">
       <PayoutCalculator card-class="card scifi-card" />
     </div>
 
     <!-- 工具箱 › LOG 解析（Game.log 在瀏覽器裡解析，不上傳；見 components/GameLogReader.vue） -->
-    <div v-show="activePane === 'gamelog'" role="tabpanel" id="panel-toolbox-gamelog" aria-labelledby="subtab-toolbox-gamelog">
+    <div v-if="paneOnce('gamelog')" v-show="activePane === 'gamelog'" role="tabpanel" id="panel-toolbox-gamelog" aria-labelledby="subtab-toolbox-gamelog">
       <GameLogReader card-class="card scifi-card" :player-name="playerAuth.starCitizenId" />
     </div>
 
     <!-- 工具箱 › 中文轉碼（遊戲聊天用的 中文 ↔ @代碼，見 components/ChatCodeTranslator.vue） -->
-    <div v-show="activePane === 'chatcode'" role="tabpanel" id="panel-toolbox-chatcode" aria-labelledby="subtab-toolbox-chatcode">
+    <div v-if="paneOnce('chatcode')" v-show="activePane === 'chatcode'" role="tabpanel" id="panel-toolbox-chatcode" aria-labelledby="subtab-toolbox-chatcode">
       <ChatCodeTranslator :fetcher="playerAuth.playerFetch" :active="activePane === 'chatcode'"
         card-class="card scifi-card" />
     </div>
@@ -1155,7 +1155,6 @@ import { useTableSort } from '@/composables/useTableSort'
 import { loadLocationAreas, matchArea } from '@/utils/locationArea'
 import BlueprintCalculator from '@/components/BlueprintCalculator.vue'
 import BlueprintQualityModal from '@/components/BlueprintQualityModal.vue'
-import MiningLookup from '@/components/MiningLookup.vue'
 import CommodityBuyFinder from '@/components/CommodityBuyFinder.vue'
 import ItemDataBrowser from '@/components/ItemDataBrowser.vue'
 import StockWizard from '@/components/StockWizard.vue'
@@ -1173,11 +1172,7 @@ import SfBackToTop from '@/components/SfBackToTop.vue'
 import SfCommandPalette from '@/components/SfCommandPalette.vue'
 import ColumnPicker from '@/components/ColumnPicker.vue'
 import MfrTag from '@/components/MfrTag.vue'
-import GameLogReader from '@/components/GameLogReader.vue'
-import PayoutCalculator from '@/components/PayoutCalculator.vue'
-import CargoLoader from '@/components/CargoLoader.vue'
 import { LEGACY_TABS, PLAYER_TABS, SEARCH_URL_KEYS, isTabClosed, normalizeHiddenTabs, normalizeTabAccess, normalizeTabKeys, openSubTabs, orderTabs } from '@/utils/playerTabs'
-import ChatCodeTranslator from '@/components/ChatCodeTranslator.vue'
 // 戰術小隊：多數人不會打開，拆成另一個檔案，用到才下載
 // 大元件按需載入（第一次打開那個分頁才下載，見待辦 A6／2-1）；新聞是所有人的首頁，同步載入（待辦 D6）
 const SquadBoards = defineAsyncComponent(() => import('@/components/SquadBoards.vue'))
@@ -1191,6 +1186,12 @@ const ShipPriceDatabase = defineAsyncComponent(() => import('@/components/ShipPr
 const WikeloDatabase = defineAsyncComponent(() => import('@/components/WikeloDatabase.vue'))
 const CrateCalculator = defineAsyncComponent(() => import('@/components/CrateCalculator.vue'))
 const ToolLinksBoard = defineAsyncComponent(() => import('@/components/ToolLinksBoard.vue'))
+// 工具箱的這幾個只在自己的分頁用到：第一次切到才下載、建立（面板用 paneOnce），不放進玩家頁的主 chunk（優化檢查 E1）
+const MiningLookup = defineAsyncComponent(() => import('@/components/MiningLookup.vue'))
+const CargoLoader = defineAsyncComponent(() => import('@/components/CargoLoader.vue'))
+const PayoutCalculator = defineAsyncComponent(() => import('@/components/PayoutCalculator.vue'))
+const GameLogReader = defineAsyncComponent(() => import('@/components/GameLogReader.vue'))
+const ChatCodeTranslator = defineAsyncComponent(() => import('@/components/ChatCodeTranslator.vue'))
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
 import MissionBrowser from '@/components/MissionBrowser.vue'
 import FactionReputation from '@/components/FactionReputation.vue'
@@ -1209,6 +1210,7 @@ import { loadKnownLocations, loadStorageLocations, loadTranslations, translate }
 import { nameLabel, searchBlueprintNames } from '@/utils/nameLookup'
 import PlayerHoldersSearch from '@/components/PlayerHoldersSearch.vue'
 import { useMountOnce } from '@/composables/useMountOnce'
+import { dateTime as formatTs } from '@/utils/format'
 
 const router     = useRouter()
 const playerAuth = usePlayerAuthStore()
@@ -1552,6 +1554,8 @@ function loadForTab(tab, sub) {
   // 倉庫搜尋卡的「物品類型」「拆解材料」選項
   if (pane === 'warehouse' && !itemTypes.value.length) loadItemTypes()
   if (pane === 'warehouse' && !dismantleMaterials.value.length) loadDismantleMaterials()
+  // 倉庫的庫存紀錄（紀錄區塊、篩選選項、新增視窗的「最近用過」都用它）：進倉庫才載
+  if (pane === 'warehouse' && !historyLoaded.value) loadHistory()
   // 藍圖、艦隊共用搜尋卡的選項
   if (pane === 'blueprints' && !blueprintOutputTypes.value.length) loadBlueprintOutputTypes()
   if (pane === 'fleet' && !vehicleFacetsLoaded) loadVehicleFacets()
@@ -1586,13 +1590,6 @@ watch(() => [route.query.tab, route.query.sub], ([tab, sub]) => {
     activeSub.value = sub
   }
 })
-
-function formatTs(ts) {
-  if (!ts) return ''
-  const d = new Date(ts)
-  if (Number.isNaN(d.getTime())) return ts
-  return d.toLocaleString('zh-TW', { hour12: false })
-}
 
 // ── 玩家名冊資料 ──────────────────────────────────────────────
 const player        = ref(null)
@@ -1875,6 +1872,7 @@ async function loadMyInventory() {
 // ── 庫存紀錄（增加／減少歷史） ────────────────────────────────
 const history        = ref([])
 const loadingHistory  = ref(false)
+const historyLoaded   = ref(false)   // 載過一次就不在切分頁時重抓（loadForTab）
 const filteredHistory = computed(() => applyFilter(history.value, stockFilter))
 const historySort = useTableSort(filteredHistory, { accessors: {
   ts: r => new Date(r.ts).getTime(), action: r => (r.delta > 0 ? 1 : 0), item: itemNameOf,
@@ -1976,7 +1974,10 @@ async function loadHistory() {
   loadingHistory.value = false
   if (!res) return
   const data = await res.json().catch(() => null)
-  if (res.ok && data?.success) history.value = data.data || []
+  if (res.ok && data?.success) {
+    history.value = data.data || []
+    historyLoaded.value = true
+  }
 }
 
 // ── 藍圖（規格書第 5 節，跟 inventory 分開的獨立名冊） ────────────
@@ -2554,7 +2555,6 @@ onMounted(() => {
     loadPlayer()
     loadLocations()
     loadMyInventory()
-    loadHistory()
     loadBlueprints()
   }
   // 直接以 ?tab=blueprints / ?tab=search&sub=blueprints 開場時補載

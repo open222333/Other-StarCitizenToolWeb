@@ -1,5 +1,4 @@
 """src/models/* 的單元測試。外部依賴由 conftest.py 的 mock 替換。"""
-import pytest
 from src.models.user import User
 from src.models.user_template import UserTemplate
 from src.models.log import Log

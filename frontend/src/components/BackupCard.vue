@@ -65,6 +65,7 @@ import { toast } from '@/utils/toast'
 import { onMounted, ref, watch } from 'vue'
 import { apiFetch } from '@/api'
 import { downloadBlob } from '@/utils/download'
+import { dateTime } from '@/utils/format'
 
 const sets = ref([])
 const loading = ref(true)
@@ -158,11 +159,7 @@ async function doRestore() {
   loadSets()
 }
 
-function fmtTime(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('zh-TW', { hour12: false })
-}
+const fmtTime = v => dateTime(v, { empty: '—' })
 
 onMounted(loadSets)
 </script>

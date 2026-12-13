@@ -122,7 +122,8 @@
 import { computed, onMounted, ref } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
-import { loadShipPrices, priceAttribution, priceByKey, priceByVehicle } from '@/utils/shipPrices'
+import { availLabel, loadShipPrices, priceAttribution, priceByKey, priceByVehicle, usd } from '@/utils/shipPrices'
+import { ymd } from '@/utils/format'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -139,19 +140,11 @@ const open = ref(false)
 const summary = computed(() => (props.vehicleUuid ? priceByVehicle.value.get(props.vehicleUuid) : null)
   || (props.priceKey ? priceByKey.value.get(props.priceKey) : null) || null)
 
-/** Open Hangar 的出現頻率 */
-const AVAIL = { always: '常駐', often: '常出現', sometimes: '偶爾', rarely: '少見', hardly: '極少見', events: '只在活動', new: '新船' }
-const availLabel = k => AVAIL[k] || '—'
 /** 時間軸的三條：代碼 U 的意義 Open Hangar 沒說明，先叫「其他」 */
 const TYPES = [{ key: 'standard', label: '單買' }, { key: 'warbond', label: 'Warbond' }, { key: 'code_u', label: '其他' }]
 const typeLabel = t => TYPES.find(x => x.key === t)?.label || t || '—'
 
-const usd = v => (v == null ? '—' : `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`)
-const pad = n => String(n).padStart(2, '0')
-function day(v) {
-  const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? '—' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+const day = v => ymd(v, '—')
 const off = p => (p.price != null && p.msrp && p.price < p.msrp ? `-${Math.round((1 - p.price / p.msrp) * 100)}%` : '—')
 const describe = p => `${typeLabel(p.sale_type)}　${day(p.start)} ～ ${p.end ? day(p.end) : '進行中'}　${usd(p.price)}`
   + (off(p) !== '—' ? `（${off(p)}）` : '')

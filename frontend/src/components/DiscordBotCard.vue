@@ -67,6 +67,7 @@ import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { toast } from '@/utils/toast'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiFetch } from '@/api'
+import { dateTime } from '@/utils/format'
 
 const STATE = {
   online: { label: '已連線', cls: 'text-bg-success' },
@@ -142,12 +143,8 @@ async function save() {
   toast('已儲存，機器人 30 秒內會用新設定重新連線。')
 }
 
-function fmtTime(v) {
-  if (!v) return '—'
-  const iso = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(v)
-  const d = new Date(iso ? `${v}Z` : v)
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('zh-TW', { hour12: false })
-}
+/** 後端的時間是 UTC：ISO 沒帶時區時補 Z */
+const fmtTime = v => dateTime(v, { empty: '—', utc: true })
 </script>
 
 <style scoped>

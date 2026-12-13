@@ -104,6 +104,7 @@ import { useAuthStore } from '@/stores/auth'
 import { escapeHtml } from '@/utils/html'
 import { fmtEventAt, normalizeBoard } from '@/utils/squadBoard'
 import { toast } from '@/utils/toast'
+import { dateTime as fmtTs } from '@/utils/format'
 
 const auth = useAuthStore()
 const canWrite = computed(() => auth.role === 'admin' || auth.role === 'operator')
@@ -148,12 +149,6 @@ const filtered = computed(() => {
   })
 })
 const sort = useTableSort(filtered)
-
-function fmtTs(ts) {
-  if (!ts) return ''
-  const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString('zh-TW', { hour12: false })
-}
 
 // ── 查看（列內展開唯讀版面）──
 const openId = ref('')

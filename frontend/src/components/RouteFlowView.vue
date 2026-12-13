@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
 .rfv-node {
   position: relative; display: flex; align-items: center; gap: .45rem; min-width: 0;
   padding: .15rem .45rem; border: 1px solid var(--sf-border); border-radius: .5rem;
-  background: var(--sf-chip-bg); cursor: default; outline: none;
+  background: var(--sf-chip-bg); cursor: default;
 }
 /* 箭頭放在格子外面、兩格之間的空隙（不佔格子內的位置） */
 .rfv-node:hover, .rfv-node:focus-visible, .rfv-node.is-active { border-color: var(--sf-accent); }

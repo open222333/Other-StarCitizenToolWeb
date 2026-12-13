@@ -9,6 +9,14 @@ export const priceByKey = ref(new Map())
 export const priceAttribution = ref('')
 let pending = null
 
+/** 出現頻率（Open Hangar 的 avail）→ 中文；順序即由常見到少見 */
+export const AVAIL = { always: '常駐', often: '常出現', sometimes: '偶爾', rarely: '少見', hardly: '極少見', events: '只在活動', new: '新船' }
+export const AVAIL_ORDER = Object.keys(AVAIL)
+export const availLabel = k => AVAIL[k] || '—'
+
+/** 美金價格顯示：$1,234.5；沒有值顯示 — */
+export const usd = v => (v == null ? '—' : `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`)
+
 export function loadShipPrices(fetcher) {
   if (pending) return pending
   pending = (async () => {

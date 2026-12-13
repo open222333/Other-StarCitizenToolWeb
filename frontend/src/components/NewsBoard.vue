@@ -206,7 +206,10 @@ async function loadFeatured() {
   if (r.ok) featured.value = r.data
 }
 let timer = null
-watch([query, tag, dateKey], () => { clearTimeout(timer); timer = setTimeout(reload, 250) })
+// 名稱搜尋打字停 300ms 才查（CLAUDE.md 搜尋欄位）；標籤、日期是點選，立刻查
+watch(query, () => { clearTimeout(timer); timer = setTimeout(reload, 300) })
+watch([tag, dateKey], () => { clearTimeout(timer); reload() })
+onBeforeUnmount(() => clearTimeout(timer))
 
 // ── 往下捲自動載入更舊的 ──
 // 底部哨兵進到畫面（提前 600px）就載下一頁；載完哨兵還在畫面裡（一頁不夠填滿）就再載

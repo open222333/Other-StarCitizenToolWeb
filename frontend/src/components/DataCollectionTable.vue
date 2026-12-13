@@ -94,12 +94,7 @@
       </div>
     </div>
 
-    <div class="d-flex justify-content-end mt-2">
-      <div class="btn-group btn-group-sm">
-        <button class="btn btn-outline-secondary" :disabled="offset === 0 || loading" @click="reload(Math.max(0, offset - limit))">上一頁</button>
-        <button class="btn btn-outline-secondary" :disabled="offset + limit >= total || loading" @click="reload(offset + limit)">下一頁</button>
-      </div>
-    </div>
+    <SfPager class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading" admin @page="reload" />
   </div>
 </template>
 
@@ -109,6 +104,7 @@ import { dataApi } from '@/api'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import SortTh from '@/components/SortTh.vue'
+import SfPager from '@/components/SfPager.vue'
 import { useTableSort } from '@/composables/useTableSort'
 
 const props = defineProps({

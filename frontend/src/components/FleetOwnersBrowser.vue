@@ -79,17 +79,7 @@
       </div>
     </div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-      <div class="small text-muted">
-        共 {{ total }} 筆<span v-if="total"> · 第 {{ offset + 1 }}–{{ Math.min(offset + limit, total) }} 筆</span>
-      </div>
-      <div class="btn-group btn-group-sm">
-        <button class="btn btn-outline-secondary" :disabled="offset === 0 || loading"
-          @click="reload(Math.max(0, offset - limit))">上一頁</button>
-        <button class="btn btn-outline-secondary" :disabled="offset + limit >= total || loading"
-          @click="reload(offset + limit)">下一頁</button>
-      </div>
-    </div>
+    <SfPager class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading" admin @page="reload" />
   </div>
 </template>
 
@@ -98,11 +88,13 @@ import { manufacturerLabel } from '@/utils/vehicle'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { vehicleApi } from '@/api'
 import SortTh from '@/components/SortTh.vue'
+import SfPager from '@/components/SfPager.vue'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
+import { dateTime } from '@/utils/format'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 
@@ -155,11 +147,7 @@ function playerLabel(p) {
   return name && name !== p.star_citizen_id ? `${name}（${p.star_citizen_id}）` : (p.star_citizen_id || '—')
 }
 
-function fmtTime(value) {
-  if (!value) return '—'
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('zh-TW', { hour12: false })
-}
+const fmtTime = v => dateTime(v, { empty: '—' })
 
 let queryTimer = null
 watch([query, player], () => {

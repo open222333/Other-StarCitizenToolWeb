@@ -2,7 +2,6 @@
 
 資料形狀取自 scunpacked-data 的 starmap.json（2026-10 快照）。
 """
-from datetime import datetime
 
 import pytest
 

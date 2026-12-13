@@ -125,6 +125,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { autoTranslate, parseDictionary } from '@/utils/chatCode'
 import SortTh from '@/components/SortTh.vue'
 import { copyText } from '@/utils/clipboard'
+import { dateTime } from '@/utils/format'
+import { getJson } from '@/utils/getJson'
 import { useTableSort } from '@/composables/useTableSort'
 
 const props = defineProps({
@@ -148,16 +150,14 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const res = await props.fetcher('/player/chat-code/dictionary')
-    const body = res ? await res.json().catch(() => null) : null
-    if (!res?.ok || !body?.success) {
-      error.value = body?.message || '字典載入失敗，請稍後再試'
+    const { ok, data, message } = await getJson(props.fetcher, '/player/chat-code/dictionary', undefined, '字典載入失敗，請稍後再試')
+    if (!ok) {
+      error.value = message
       return
     }
-    dict.value = parseDictionary(body.data.text)
-    stale.value = !!body.data.stale
-    fetchedAt.value = body.data.fetched_at
-      ? new Date(body.data.fetched_at).toLocaleString('zh-TW', { hour12: false }) : ''
+    dict.value = parseDictionary(data.text)
+    stale.value = !!data.stale
+    fetchedAt.value = dateTime(data.fetched_at)
   } finally {
     loading.value = false
   }
@@ -208,11 +208,10 @@ async function searchText() {
   textError.value = ''
   try {
     const params = new URLSearchParams({ q, mode: textMode.value })
-    const res = await props.fetcher(`/player/game-text?${params.toString()}`)
+    const { ok, body, message } = await getJson(props.fetcher, `/player/game-text?${params.toString()}`, undefined, '查詢失敗，請稍後再試')
     if (seq !== textSeq) return   // 已經有更新的查詢
-    const body = res ? await res.json().catch(() => null) : null
-    if (!res?.ok || !body?.success) {
-      textError.value = body?.message || '查詢失敗，請稍後再試'
+    if (!ok) {
+      textError.value = message
       textRows.value = null
       return
     }
@@ -223,10 +222,10 @@ async function searchText() {
   }
 }
 
-// 邊打邊查（停 350ms 才送出）
+// 邊打邊查（停 300ms 才送出）
 watch([textQuery, textMode], () => {
   clearTimeout(textTimer)
-  textTimer = setTimeout(searchText, 350)
+  textTimer = setTimeout(searchText, 300)
 })
 
 // 複製結果用 toast 告知（utils/clipboard.js），不再在按鈕上切換「已複製」

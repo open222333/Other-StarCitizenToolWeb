@@ -103,7 +103,8 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { useColumns } from '@/composables/useColumns'
 import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
-import { loadShipPrices, priceAttribution, priceByKey } from '@/utils/shipPrices'
+import { AVAIL, AVAIL_ORDER, loadShipPrices, priceAttribution, priceByKey, usd } from '@/utils/shipPrices'
+import { ymd } from '@/utils/format'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -113,9 +114,7 @@ const props = defineProps({
 
 const { isPhone } = useBreakpoint()
 
-/** Open Hangar 的出現頻率（跟 ShipPriceButton 同一組；排序照常見程度） */
-const AVAIL = { always: '常駐', often: '常出現', sometimes: '偶爾', rarely: '少見', hardly: '極少見', events: '只在活動', new: '新船' }
-const AVAIL_ORDER = Object.keys(AVAIL)
+/** 出現頻率對照（AVAIL／AVAIL_ORDER）在 utils/shipPrices.js */
 const MSRP_PRESETS = [
   { label: '100 以下', min: '', max: 100 }, { label: '100–300', min: 100, max: 300 },
   { label: '300–1000', min: 300, max: 1000 }, { label: '1000 以上', min: 1000, max: '' },
@@ -123,12 +122,7 @@ const MSRP_PRESETS = [
 const SORT_OPTIONS = [{ field: 'name', label: '名稱' }, { field: 'msrp', label: '標準價' }, { field: 'last_warbond', label: '上次 Warbond' },
   { field: 'period_count', label: '上架次數' }]
 
-const usd = v => (v == null ? '—' : `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`)
-const pad = n => String(n).padStart(2, '0')
-function day(ts) {
-  const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+const day = ymd
 
 // ── 資料 ──
 const loading = ref(false)
@@ -215,8 +209,6 @@ useUrlSync(props.urlPrefix, {
 </script>
 
 <style scoped>
-/* 手機卡片是兩欄，膠囊要能換行，不然會蓋到隔壁欄 */
-.spd-state .sf-chip { white-space: normal; max-width: 100%; }
 .spd-sub { display: block; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); }
 .spd-attr { margin-top: .5rem; text-align: end; font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
 </style>

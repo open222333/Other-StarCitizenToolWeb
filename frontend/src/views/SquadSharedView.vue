@@ -8,7 +8,7 @@
     <div class="sqs-wrap">
       <header class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <span class="sqs-brand"><i class="bi bi-people-fill me-2" style="color: var(--sf-accent)"></i>戰術小隊分配表</span>
-        <RouterLink :to="PLAYER_HOME" class="btn btn-sm btn-outline-secondary ms-auto">
+        <RouterLink :to="PLAYER_HOME" class="btn btn-sm btn-primary ms-auto">
           <i class="bi bi-house me-1"></i>前往玩家頁</RouterLink>
       </header>
       <SfState :loading="loading" :error="error" @retry="load">
@@ -27,18 +27,13 @@ import SquadBoardView from '@/components/SquadBoardView.vue'
 import { normalizeBoard } from '@/utils/squadBoard'
 import { PLAYER_HOME } from '@/router'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
+import { dateTime as fmtTs } from '@/utils/format'
 
 const route = useRoute()
 const playerAuth = usePlayerAuthStore()
 const board = ref(null)
 const loading = ref(true)
 const error = ref('')
-
-function fmtTs(ts) {
-  if (!ts) return ''
-  const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString('zh-TW', { hour12: false })
-}
 
 async function load() {
   loading.value = true

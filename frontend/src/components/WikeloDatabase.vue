@@ -99,6 +99,7 @@ import WikeloTradePanel from '@/components/WikeloTradePanel.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
+import { int as fmtInt } from '@/utils/format'
 import { getJson } from '@/utils/getJson'
 import { KIND_LABEL, rewardKind, WIKELO_KINDS as KINDS } from '@/utils/wikelo'
 
@@ -164,7 +165,6 @@ function progress(t) {
   return { missing }
 }
 const { isPhone } = useBreakpoint()
-const fmtInt = n => Number(n).toLocaleString('zh-TW')
 const SORT_OPTIONS = computed(() => [{ field: 'title', label: '交易' }, { field: 'reward', label: '獎勵' }, { field: 'reqs', label: '需要' },
   ...(hasInventory.value ? [{ field: 'ready', label: '我的倉庫' }] : []), { field: 'rep', label: '維克洛聲望' }])
 

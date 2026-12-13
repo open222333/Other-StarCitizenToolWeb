@@ -1,5 +1,4 @@
 import ipaddress
-import json
 import logging
 import time
 from os import environ
@@ -28,7 +27,7 @@ from app.loadout.view import app_loadout
 from app.links.view import app_links
 from app.news.view import app_news
 from app.api_key.view import app_api_key
-from src import ADMIN_TITLE, FLASK_JSON_PATH
+from src import ADMIN_TITLE
 from src.limiter import limiter
 
 app = Flask(__name__)

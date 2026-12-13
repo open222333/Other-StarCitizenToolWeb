@@ -317,6 +317,7 @@ import SortTh from '@/components/SortTh.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { useAuthStore } from '@/stores/auth'
 import { zhPair } from '@/utils/mission'
+import { dateTime as formatTime } from '@/utils/format'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
 const VISIBLE_CHOICES = [{ value: '1', label: '顯示' }, { value: '0', label: '不顯示' }]
 
@@ -562,12 +563,6 @@ function featureList(loc) {
     label: featureLabels.value[f.value] || f.value,
     sizes: (loc[SIZE_FIELDS[f.value]] || []).join('、'),
   }))
-}
-
-function formatTime(value) {
-  if (!value) return ''
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('zh-TW', { hour12: false })
 }
 
 const RESPAWN_LABELS = { Hospital: '醫院（重生點）', Prison: '監獄', PrisonExit: '監獄出口',

@@ -86,6 +86,8 @@ def clean_db():
     ccu._list_cache.clear()
     from src.models import loadout
     loadout._ships_cache.clear()
+    from src.models import item as item_model
+    item_model._vehicle_facets_cache.clear()
 
 
 @pytest.fixture(autouse=True)

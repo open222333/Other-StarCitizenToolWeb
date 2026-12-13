@@ -1199,6 +1199,8 @@ function locationsFor(group) {
   outline: none;
 }
 .mining-echo__search input::placeholder { color: var(--me-text-dim); }
+/* 輸入框本身沒有外框（outline: none），聚焦時改由外層搜尋框顯示全站同款 focus 外框 */
+.mining-echo__search:focus-within { outline: 2px solid var(--sf-accent); outline-offset: 1px; }
 .mining-echo__chevron { color: var(--me-text-dim); }
 /* 搜尋框右側的「清除」按鈕（btn-warning，配色由 scifi-theme.css 統一） */
 .mining-echo__clear {

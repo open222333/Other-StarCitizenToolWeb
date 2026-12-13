@@ -15,6 +15,7 @@ from pymongo import ASCENDING, UpdateOne
 
 from src.mongo import get_db
 from src.models import name_search
+from src.sync_version import LatestCache, run_ids
 from src.models.visibility import STATE_FIELDS as _VIS_FIELDS
 from src.models.visibility import add_filter as add_visibility_filter
 
@@ -760,7 +761,19 @@ class VehicleMaster(_MasterBase):
 
         roles 是 [{value, label}]（label 含中文），跟 /item/vehicles/roles 回的
         純字串清單不同。
+
+        結果快取一份（優化檢查 E4）：key＝載具同步的 run_id＋翻譯版本，載具重新同步或
+        翻譯更新才重算；用到的欄位（類型、尺寸、廠商、角色、career）後台不會改。
+        沒有同步紀錄（測試、剛裝好）時不快取。
         """
+        from src.models import translation as T
+        version = run_ids('vehicles')
+        if not version.strip('|'):
+            return cls._facets()
+        return _vehicle_facets_cache.get((version, T.cache_version()))
+
+    @classmethod
+    def _facets(cls) -> dict:
         return {
             'types': cls.types(),
             'size_classes': cls.size_classes(),
@@ -825,6 +838,10 @@ class VehicleMaster(_MasterBase):
         ]
         return [{'value': row['_id'], 'label': row.get('name') or row['_id']}
                 for row in cls._col().aggregate(pipeline)]
+
+
+#: VehicleMaster.facets() 的快取（只留最新一份，見 src/sync_version.py）
+_vehicle_facets_cache = LatestCache(lambda: VehicleMaster._facets())
 
 
 class CommodityMaster(_MasterBase):

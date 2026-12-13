@@ -50,8 +50,9 @@ from redis.exceptions import WatchError
 from src.models.app_setting import UexToken
 from src.celery_app import celery_app
 from src.mongo import get_db
-from src.models.sync_schedule import (FAILURE_BACKOFF_MIN, JOB_KEYS,  # noqa: F401（測試沿用）
-                                      MAX_CONSECUTIVE_FAILURES, SyncJobs, order_jobs)
+from src.models.sync_schedule import JOB_KEYS, SyncJobs, order_jobs
+# 測試透過本模組讀這兩個常數（tests/test_sync_lock.py 的 sync_mod.*），保留匯入
+from src.models.sync_schedule import FAILURE_BACKOFF_MIN, MAX_CONSECUTIVE_FAILURES  # noqa: F401
 from src.redis_client import get_redis
 from src import SCDATA_TRANSLATION_INI_URL
 from src.models import translation as translation_model

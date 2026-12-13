@@ -122,6 +122,19 @@ def test_facets(client, seed_vehicles):
     assert {'Racing', 'Interceptor'} <= {r['value'] for r in f['roles']}
 
 
+
+def test_facets_cached_by_sync_version(client, seed_vehicles):
+    """有同步紀錄時 facets 以載具同步的 run_id 快取；run_id 變了才重算（優化檢查 E4）。"""
+    db = get_db()
+    db.sync_jobs.insert_one({'_id': 'vehicles', 'last_run_id': 'v1'})
+    assert 'RSIX' not in {m['value'] for m in VehicleMaster.facets()['manufacturers']}
+    db.vehicle_master.insert_one(_vehicle('v-new', 'New Ship', size=4, mfr_code='RSIX',
+                                          mfr_name='Roberts Space Industries', role='Explorer'))
+    assert 'RSIX' not in {m['value'] for m in VehicleMaster.facets()['manufacturers']}, '版本沒變用快取'
+    db.sync_jobs.update_one({'_id': 'vehicles'}, {'$set': {'last_run_id': 'v2'}})
+    assert 'RSIX' in {m['value'] for m in VehicleMaster.facets()['manufacturers']}
+
+
 def test_ids_matching_filter_none_vs_empty(client, seed_vehicles):
     assert VehicleMaster.ids_matching_filter() is None
     assert VehicleMaster.ids_matching_filter(manufacturer_codes=['NOPE']) == []

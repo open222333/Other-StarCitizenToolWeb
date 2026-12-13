@@ -4,9 +4,9 @@
     <!-- ── Top Navbar ── -->
     <nav :class="['navbar', theme.isLight ? 'navbar-light' : 'navbar-dark', 'px-4', 'top-navbar']">
       <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-sm btn-outline-secondary hamburger-btn"
-          @click="sidebarOpen = !sidebarOpen" aria-label="選單">
-          <i class="bi bi-list fs-5"></i>
+        <button type="button" class="btn btn-sm btn-outline-secondary hamburger-btn"
+          @click="sidebarOpen = !sidebarOpen" aria-label="選單" :aria-expanded="sidebarOpen ? 'true' : 'false'">
+          <i class="bi bi-list fs-5" aria-hidden="true"></i>
         </button>
         <span class="navbar-brand fw-bold mb-0" style="color: var(--nb-brand)">
           <i :class="`bi ${appIcon} me-2`"></i>{{ appTitle }}
@@ -35,8 +35,8 @@
       <aside class="sidebar" :class="{ open: sidebarOpen }">
         <div class="d-flex align-items-center justify-content-between px-3 pt-3 pb-1 d-md-none">
           <span class="small fw-semibold" style="color: var(--sb-section)">選單</span>
-          <button class="btn btn-sm btn-outline-secondary" @click="sidebarOpen = false">
-            <i class="bi bi-x-lg"></i>
+          <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="關閉選單" @click="sidebarOpen = false">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
 
