@@ -103,7 +103,8 @@ Star Citizen 公會工具網站：玩家頁（艦長室、資料庫、規劃工�
   「我的」「資料庫」「工具箱」底下的內容在 `MyPlayerView.vue` 用 `activePane`（下層分頁 key）判斷，不要再寫 `activeTab === 'warehouse'`；
   分頁搬家時把舊 key 加進 `utils/playerTabs.js` 的 `LEGACY_TABS`（舊網址、後台存的順序、玩家隱藏的分頁都靠它轉）。
   新分頁要決定是哪一種：整頁要登入的在 `utils/playerTabs.js` 標 `member: true`，`MyPlayerView.vue` 的面板加 `!isGuest &&`；
-  公開分頁用到的後端端點掛 `@public_api`（唯讀、不含個人或公會私有資料，會耗運算的另加 `@limiter.limit`），
+  公開分頁用到的後端端點掛 `@public_api`（唯讀、不含個人或公會私有資料；每個 IP 預設每分鐘 600 次，會耗運算的另加
+  `@limiter.limit`，上限常數在 `src/limiter.py`：搜尋 `SEARCH_LIMIT`、彙整／試算 `HEAVY_LIMIT`），
   並在 `tests/test_permissions.py` 的 `UNGUARDED_ALLOWLIST` 註明。公開分頁裡的「登記」類按鈕只在登入時顯示。
 - 畫面上的範例值用通用的假資料（例如分享代碼寫 `abcd1234`），不要用真實的代碼或帳號。
 
@@ -171,6 +172,8 @@ Star Citizen 公會工具網站：玩家頁（艦長室、資料庫、規劃工�
   狀態不能只靠顏色：成功／警告／錯誤要同時有圖示或文字（例如「重複」「超過」「未註冊」）。
 - **鍵盤 focus**：全站有統一的 `:focus-visible` 外框（主強調色 2px，在 `scifi-theme.css` 最後一段），
   元件不要寫 `outline: none` 蓋掉；自訂的可點元素用 `<button>` 或加 `tabindex="0"`＋`role`。
+- **Bootstrap 只編譯用到的元件**（`frontend/src/assets/bootstrap-subset.scss`）：dropdown、accordion、pagination、
+  toasts、tooltip、popover、carousel、offcanvas 等沒有編譯進來；真的要用就在那個檔案加回對應的 `@import`。
 - **觸控 44px**：`pointer: coarse` 時按鈕、分頁、輸入框、工具列按鈕最小 44×44px（`scifi-theme.css` 最後一段）。
   新的可點元件如果不是 `.btn`／`.form-control`，自己在 coarse 斷點補 `min-height／min-width: 44px`。
 - **減少動態效果**：CSS 動畫與轉場在 `prefers-reduced-motion: reduce` 時統一關掉；
@@ -683,7 +686,6 @@ App 登出
 
 | 項目 | 位置 | 建議 |
 |------|------|------|
-| Swagger 端點無需驗證 | `/apidocs` | 生產環境建議用 nginx 限制 `/apidocs` 存取 IP |
 | `run.py` 使用 TestingConfig | `run.py` L34 | 新增 `FLASK_ENV` 判斷，自動切換 ProductionConfig |
 | 日誌無 IP / User-Agent | `src/models/log.py` | 可在 `Log.create()` 加入 `request` context 擷取 |
 | 無 CSP header | `app/__init__.py` | 加入後需測試 Swagger / Vue SPA 相容性再上線 |
