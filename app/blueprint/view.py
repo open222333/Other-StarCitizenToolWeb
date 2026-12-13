@@ -18,6 +18,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 
 from src.models.blueprint import Blueprint as BlueprintModel
+from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models.sorting import sort_args
 from src.models.item import BlueprintMaster
 from src.models.mission import Mission
@@ -267,6 +268,7 @@ def master_by_material():
 
 @app_blueprint.route('/master/search', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)
 def search_master():
     """藍圖名稱搜尋（給前端 autocomplete 用，中英文都比對）。
     ---
@@ -370,6 +372,7 @@ def blueprint_holders():
 
 @app_blueprint.route('/master/<blueprint_uuid>/quality', methods=['GET'])
 @public_api
+@limiter.limit(HEAVY_LIMIT)
 def get_master_quality(blueprint_uuid):
     """藍圖的品質試算資料：每個部位放什麼材料、最低品質、品質 0–1000 對哪些屬性加成多少。
     ---

@@ -108,9 +108,13 @@ def public_api(fn):
     沒帶就當訪客；端點裡用 get_jwt() 判斷身分的地方會拿到空 dict。
     只能掛在唯讀、不含個人或公會私有資料的端點上；會耗運算的端點另外加 @limiter.limit。
     新增時記得在 tests/test_permissions.py 的 UNGUARDED_ALLOWLIST 註明。
+    每個 IP 有預設上限（src/limiter.py 的 PUBLIC_API_LIMIT）；端點自己的 @limiter.limit 另外再算，兩個都要過。
     """
+    # 裝飾時才讀 src.limiter.limiter：測試會在載入藍圖前把它換成記憶體版本（tests/conftest.py）
+    import src.limiter as _lim
+
     @wraps(fn)
     @jwt_required(optional=True)
     def wrapper(*args, **kwargs):
         return fn(*args, **kwargs)
-    return wrapper
+    return _lim.limiter.limit(_lim.PUBLIC_API_LIMIT)(wrapper)

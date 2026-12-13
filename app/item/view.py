@@ -13,7 +13,7 @@ import hashlib
 from flask import Blueprint, jsonify, make_response, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
-from src.limiter import limiter
+from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models import name_search
 from src.models.item import BlueprintMaster, CommodityMaster, ItemMaster, SyncRun, VehicleMaster
 from src.models import uex_item_price, uex_vehicle_price
@@ -138,6 +138,7 @@ def list_items():
 
 @app_item.route('/facets', methods=['GET'])
 @public_api
+@limiter.limit(HEAVY_LIMIT)
 def item_facets():
     """物品篩選選單的選項一次拿齊：類型、子類型、製造商、尺寸、等級。
     ---
@@ -156,6 +157,7 @@ def item_facets():
 
 @app_item.route('/search', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)
 def search_items():
     """物品名稱搜尋（供前端 autocomplete 使用）。
     ---

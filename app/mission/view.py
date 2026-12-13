@@ -9,7 +9,7 @@ token 都可以）：玩家頁點藍圖名稱看「解鎖任務」要打 /missio
 
 from flask import Blueprint, jsonify, request
 
-from src.limiter import limiter
+from src.limiter import HEAVY_LIMIT, limiter
 from src.permissions import viewer_sees_hidden, visibility_arg, public_api
 
 from src.models.sorting import sort_args
@@ -94,6 +94,7 @@ def list_missions():
 
 @app_mission.route('/facets', methods=['GET'])
 @public_api
+@limiter.limit(HEAVY_LIMIT)
 def mission_facets():
     """任務篩選下拉的選項：類型、星系、勢力（含任務數）。
     ---
