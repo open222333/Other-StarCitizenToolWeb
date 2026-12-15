@@ -1135,7 +1135,7 @@
 <script setup>
 import { toast } from '@/utils/toast'
 import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
-import { clearMyBlueprints, onBlueprintsChanged, setMyBlueprints } from '@/utils/myBlueprints'
+import { clearMyBlueprints } from '@/utils/myBlueprints'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import NewsBoard from '@/components/NewsBoard.vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -1151,8 +1151,7 @@ import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SfState from '@/components/SfState.vue'
 import { useSheet } from '@/composables/useSheet'
 import { useBreakpoint } from '@/composables/useBreakpoint'
-import { useTableSort } from '@/composables/useTableSort'
-import { loadLocationAreas, matchArea } from '@/utils/locationArea'
+import { loadLocationAreas } from '@/utils/locationArea'
 import BlueprintQualityModal from '@/components/BlueprintQualityModal.vue'
 import StockWizard from '@/components/StockWizard.vue'
 import SfModal from '@/components/SfModal.vue'
@@ -1161,7 +1160,7 @@ import ShipImage from '@/components/ShipImage.vue'
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { copyText } from '@/utils/clipboard'
 import { REP_PRESETS, keepIn, repFacetFor, repMaxOf, repScopeOptions, standingOptions } from '@/utils/missionRepFilter'
-import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, SCU_RANGE, vehicleInRanges, vehicleRangeCount, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
+import { auecPerUsd, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfBackToTop from '@/components/SfBackToTop.vue'
@@ -1206,13 +1205,34 @@ import CargoGridButton from '@/components/CargoGridButton.vue'
 import AutocompleteField from '@/components/AutocompleteField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import { blueprintTypeLabel, blueprintTypeOptions as blueprintTypeOptionsOf } from '@/utils/blueprintOutputType'
-import { dismantleHits, materialLabel } from '@/utils/blueprintMaterial'
-import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
+import { dismantleHits } from '@/utils/blueprintMaterial'
+import { manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 // 地點中文：跟全站一樣查資料庫的翻譯（utils/translations.js），不在前端放對照表
 import { loadKnownLocations, loadStorageLocations, loadTranslations, translate } from '@/utils/translations'
 import { nameLabel, searchBlueprintNames } from '@/utils/nameLookup'
 import { useMountOnce } from '@/composables/useMountOnce'
 import { dateTime as formatTs } from '@/utils/format'
+import { useMyFleet } from '@/composables/useMyFleet'
+import { useMyInventory } from '@/composables/useMyInventory'
+import { useMyBlueprintList } from '@/composables/useMyBlueprintList'
+
+// 倉庫（共用篩選、物品庫存、庫存紀錄；composables/useMyInventory.js）
+const {
+  stockFilter, dismantleMap, myInventory, loadingInventory, filteredInventory, inventorySort, loadMyInventory, history, loadingHistory, historyLoaded, filteredHistory, historySort, warehouseFilterRows, warehouseFilterCounts, refreshWarehouse,
+} = useMyInventory({ get playerAuth() { return playerAuth }, get locLabel() { return locLabel }, get historyOpen() { return historyOpen }, get loadHistory() { return loadHistory } })
+
+
+// 我的藍圖（名冊、共用搜尋條件、批量登記後重新載入、配方展開、刪除；composables/useMyBlueprintList.js）
+const {
+  myBlueprintUuids, onBulkRegistered, loadingBlueprints, bpFilterQuery, myBpTypes, dismantleMaterials, dismantleOptions, loadDismantleMaterials, bpHasMissionsOnly, bpUnregisteredOnly, itemsBpUnregisteredOnly, itemsBpUnregShown, itemsBpFilters, bpCardTarget, fleetCardTarget, bpFilters, bpSheetCount, bpFilterActive, clearBpFilter, visibleBlueprints, blueprintNameMeta, filteredBlueprints, myBpSort, blueprintError, loadBlueprints, recipeFor, bpQualityRef, showRecipe, removeBlueprint,
+} = useMyBlueprintList({ get playerAuth() { return playerAuth }, get isGuest() { return isGuest }, get itemsBpActive() { return itemsBpActive }, get bpDataOpen() { return bpDataOpen }, get fleetDataOpen() { return fleetDataOpen }, get itemsVehActive() { return itemsVehActive }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
+
+
+// 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
+const {
+  fleet, loadingFleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, fleetShipCount, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, PRICE_CURRENCY_OPTIONS, fleetSheetCount, myFleetHasFilter, fleetFilters, myFleetTypeOptions, myFleetSizeOptions, myFleetMfrOptions, myFleetRoleOptions, filteredFleet, myFleetSort, filteredFleetShipCount, fleetScuOf, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetInfoFields, fleetUnitLoadouts, fleetEditRow, fleetEditOpen, openFleetEdit, openMyFleet, toggleMyFleet, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported, removeFleet,
+} = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
+
 
 const router     = useRouter()
 const playerAuth = usePlayerAuthStore()
@@ -1690,17 +1710,6 @@ async function changePassword() {
   }
 }
 
-// ── 藍圖批量登記 ──────────────────────────────────────────────
-// 我的藍圖已登記的主檔 uuid（登記藍圖資料標「已登記」、不能再勾）
-const myBlueprintUuids = computed(() => blueprints.value.map(bp => bp.blueprint_uuid).filter(Boolean))
-
-/** 批量登記完成後，把「我的藍圖」那一頁的清單也更新（否則要手動重新整理）。 */
-// 登記完會同時收到元件的 @registered 與 utils/myBlueprints 的通知：同一輪只重新載入一次
-let bpReload = null
-function onBulkRegistered() {
-  if (!bpReload) bpReload = Promise.resolve().then(loadBlueprints).finally(() => { bpReload = null })
-  return bpReload
-}
 
 // ── Discord 綁定碼 ────────────────────────────────────────────
 // 碼只在這一次回應裡出現（後端不會再回傳它，玩家名冊 API 也一律把它濾掉），
@@ -1821,82 +1830,19 @@ async function loadBlueprintOutputTypes() {
   if (res.ok && data?.success) blueprintOutputTypes.value = data.data || []
 }
 
-// ── 篩選區（倉庫分頁頂端共用一張：同一組條件同時篩物品庫存與庫存紀錄）──────
-// 庫存紀錄已經併成同一頁的展開區塊，上下兩份清單看同一個物品／地點才直覺。
-// '' = 全部。用 item_id 比對而不是名稱，見 InventoryFilterBar 的說明。
-// 地點是「星系／行星／地點」三段多選（utils/locationArea.js 的 matchArea）。
-// 物品名稱比對英文＋中文（含即符合）、物品類型比對 item_type；名稱＋類型也帶給「物品資料」。
-// buyable（只看買得到）只給物品資料用
-const stockFilter   = reactive({ q: '', types: [], systems: [], planets: [], locations: [], buyable: false, dismantlable: false, dismantle: [] })
 // 物品資料分頁自己的搜尋條件（名稱、類型、只看買得到、只看可拆解、拆解材料）
 const itemDataFilter = reactive({ q: '', types: [], buyable: false, dismantlable: false, dismantle: [] })
 const itemDataFilters = computed(() => ({
   q: itemDataFilter.q.trim(), types: itemDataFilter.types, buyable: itemDataFilter.buyable,
   dismantlable: itemDataFilter.dismantlable, dismantle: itemDataFilter.dismantle }))
 
-// 拆解材料：拆解後會回收所選材料的物品 {物品 uuid: [符合的拆解回收]}（後端從藍圖的拆解回收反查）。
-// 物品庫存、庫存紀錄在前端篩，物品資料把條件帶去後端
-const dismantleMap = ref({})
-let dismantleSeq = 0
-watch(() => [...stockFilter.dismantle], async (names) => {
-  const mine = ++dismantleSeq
-  if (!names.length) { dismantleMap.value = {}; return }
-  const qs = names.map(n => `material=${encodeURIComponent(n)}`).join('&')
-  const res = await playerAuth.playerFetch(`/blueprint/master/dismantle-items?${qs}`)
-  const data = res?.ok ? await res.json().catch(() => null) : null
-  if (mine === dismantleSeq) dismantleMap.value = data?.success ? (data.data || {}) : {}
-})
+// ── 篩選區（倉庫分頁頂端共用一張：同一組條件同時篩物品庫存與庫存紀錄）──────
+// 庫存紀錄已經併成同一頁的展開區塊，上下兩份清單看同一個物品／地點才直覺。
+// '' = 全部。用 item_id 比對而不是名稱，見 InventoryFilterBar 的說明。
+// 地點是「星系／行星／地點」三段多選（utils/locationArea.js 的 matchArea）。
+// 物品名稱比對英文＋中文（含即符合）、物品類型比對 item_type；名稱＋類型也帶給「物品資料」。
+// buyable（只看買得到）只給物品資料用
 
-function applyFilter(rows, f) {
-  const q = f.q.trim().toLowerCase()
-  return rows.filter(r =>
-    (!q || [r.item_name, r.item_name_zh].some(t => (t || '').toLowerCase().includes(q)))
-    && (!f.types.length || f.types.includes(r.item_type))
-    && (!f.dismantle?.length || !!dismantleMap.value[r.item_id])
-    && matchArea(r.location, f))
-}
-
-// ── 我的個人庫 ────────────────────────────────────────────────
-const myInventory      = ref([])
-const loadingInventory = ref(false)
-const filteredInventory = computed(() => applyFilter(myInventory.value, stockFilter))
-const itemNameOf = r => r.item_name_zh || r.item_name
-const inventorySort = useTableSort(filteredInventory, { accessors: {
-  item: itemNameOf, location: r => locLabel(r.location) + (r.container ? ` / ${r.container}` : ''),
-} })
-
-async function loadMyInventory() {
-  loadingInventory.value = true
-  const res = await playerAuth.playerFetch('/player/inventory')
-  loadingInventory.value = false
-  if (!res) return
-  const data = await res.json().catch(() => null)
-  if (res.ok && data?.success) myInventory.value = data.data || []
-}
-
-// ── 庫存紀錄（增加／減少歷史） ────────────────────────────────
-const history        = ref([])
-const loadingHistory  = ref(false)
-const historyLoaded   = ref(false)   // 載過一次就不在切分頁時重抓（loadForTab）
-const filteredHistory = computed(() => applyFilter(history.value, stockFilter))
-const historySort = useTableSort(filteredHistory, { accessors: {
-  ts: r => new Date(r.ts).getTime(), action: r => (r.delta > 0 ? 1 : 0), item: itemNameOf,
-  location: r => locLabel(r.location) + (r.container ? ` / ${r.container}` : ''),
-} })
-// 共用篩選的選項涵蓋兩份清單；紀錄區塊收起時只顯示庫存的筆數
-const warehouseFilterRows = computed(() => [...myInventory.value, ...history.value])
-const warehouseFilterCounts = computed(() => [
-  { label: '物品庫存', matched: filteredInventory.value.length, total: myInventory.value.length },
-  ...(historyOpen.value
-    ? [{ label: '庫存紀錄', matched: filteredHistory.value.length, total: history.value.length }]
-    : []),
-])
-
-// 倉庫工具列的「重新整理」：庫存一定重抓，紀錄有展開才一起重抓
-function refreshWarehouse() {
-  loadMyInventory()
-  if (historyOpen.value) loadHistory()
-}
 
 // ── 定居點（玩家自己設定，只能選可選居住地）＋全部物品轉移到定居點 ────────
 const homeOpen = ref(false)
@@ -1985,60 +1931,10 @@ async function loadHistory() {
   }
 }
 
-// ── 藍圖（規格書第 5 節，跟 inventory 分開的獨立名冊） ────────────
-// 玩家自助只填藍圖與備註。「狀態」「取得方式」「取得地點」不開放給玩家選，
-// 欄位還留在後端模型跟後台管理頁（BlueprintFormModal.vue）。
+// ── 藍圖批量登記 ──────────────────────────────────────────────
+// 我的藍圖已登記的主檔 uuid（登記藍圖資料標「已登記」、不能再勾）
 
-const blueprints           = ref([])
-const loadingBlueprints    = ref(false)
 
-// 「藍圖」分頁頂端的共用搜尋（名稱關鍵字＋類型可多選、取聯集）：
-// 「我的藍圖」整份已載入，直接在前端篩；「登記藍圖資料」把同一組條件帶去後端查主檔。
-// 類型選項用主檔的全部類型（/blueprint/master/types），三區才會一致。
-const bpFilterQuery = ref('')
-const myBpTypes = ref([])
-const dismantleMaterials = ref([])
-const dismantleOptions = computed(() => dismantleMaterials.value.map(name => ({
-  value: name, label: materialLabel({ name, resource_type_uuid: 'x' }),
-})))
-async function loadDismantleMaterials() {
-  const res = await playerAuth.playerFetch('/blueprint/master/dismantle-materials')
-  const data = res?.ok ? await res.json().catch(() => null) : null
-  if (!data?.success) return
-  dismantleMaterials.value = data.data || []
-  loadTranslations('mining_resource', dismantleMaterials.value)
-  loadTranslations('item', dismantleMaterials.value)
-}
-// 「只看需任務解鎖」預設勾選。預設可用的藍圖每個人本來就有，視同已登記：
-// 我的藍圖、登記藍圖資料都不列（登記藍圖資料傳 hideAvailable，後端 available=0）
-const bpHasMissionsOnly = ref(true)
-// 「只顯示未登記」只作用在展開的「登記藍圖資料」，預設勾選（自己已登記的不用再看到）
-const bpUnregisteredOnly = ref(true)
-// 資料庫 › 藍圖：同一張搜尋卡，但是列全部藍圖（含預設可用的、已登記的）；
-// 登入後多一個自己的「只顯示未登記」（預設不勾，跟登記視窗那個分開記）
-const itemsBpUnregisteredOnly = ref(false)
-const itemsBpUnregShown = computed(() => !isGuest.value && itemsBpActive.value && !bpDataOpen.value)
-const itemsBpFilters = computed(() => ({ ...bpFilters.value, hideAvailable: false,
-  unregistered: !isGuest.value && itemsBpUnregisteredOnly.value }))
-// 藍圖、艦隊的共用搜尋卡要移到哪裡：登記視窗開著就進視窗，在「資料庫 › 藍圖／艦船」就進那裡
-const bpCardTarget = computed(() => (bpDataOpen.value ? '#bp-modal-filters' : itemsBpActive.value ? '#items-bp-filters' : null))
-const fleetCardTarget = computed(() => (fleetDataOpen.value ? '#fleet-modal-filters' : itemsVehActive.value ? '#items-veh-filters' : null))
-const bpFilters = computed(() => ({
-  q: bpFilterQuery.value.trim(), types: myBpTypes.value,
-  hasMissions: bpHasMissionsOnly.value, hideAvailable: true, unregistered: bpUnregisteredOnly.value,
-}))
-// 手機「篩選」按鈕上的數字：收進面板的條件有幾個在作用
-const bpSheetCount = computed(() => myBpTypes.value.length + (bpHasMissionsOnly.value ? 1 : 0)
-  + (bpDataOpen.value && bpUnregisteredOnly.value ? 1 : 0)
-  + (itemsBpUnregShown.value && itemsBpUnregisteredOnly.value ? 1 : 0))
-const bpFilterActive = computed(() => !!(bpFilters.value.q || myBpTypes.value.length || bpHasMissionsOnly.value
-  || (itemsBpUnregShown.value && itemsBpUnregisteredOnly.value)))
-function clearBpFilter() {
-  bpFilterQuery.value = ''
-  myBpTypes.value = []
-  bpHasMissionsOnly.value = false
-  if (itemsBpUnregShown.value) itemsBpUnregisteredOnly.value = false
-}
 // ── 任務分頁：共用搜尋卡（條件直接傳給 MissionBrowser）；「只看有藍圖」預設勾選 ──
 // 任務 › 勢力聲望（?tab=missions&sub=reputation 直接展開）
 const factionRepOpen = ref(initPane === 'missions' && openOnMount === 'reputation')
@@ -2095,74 +1991,7 @@ watch(activePane, async (tab) => {
     loadTranslations('location', msFacets.value.star_systems)
   } else msFacetsLoaded = false
 }, { immediate: true })
-// 我的藍圖：預設可用的不列
-const visibleBlueprints = computed(() => blueprints.value.filter(bp => !bp.master?.is_available_by_default))
-// 藍圖名稱的候選用「查詢持有資訊」同一支 searchBlueprintNames（主檔，中英文都比對）；候選右邊顯示英文名與類型
-function blueprintNameMeta(bp) {
-  const parts = [bp.name_zh && bp.name !== bp.name_zh ? bp.name : '', bp.output_type ? blueprintTypeLabel(bp.output_type) : '']
-  return parts.filter(Boolean).join(' · ')
-}
-const filteredBlueprints = computed(() => {
-  const { q: rawQ, types, hasMissions } = bpFilters.value
-  const q = rawQ.toLowerCase()
-  if (!q && !types.length && !hasMissions) return visibleBlueprints.value
-  return visibleBlueprints.value.filter(bp => {
-    if (types.length && !types.includes(bp.master?.output_type)) return false
-    if (hasMissions && !bp.master?.mission_count) return false
-    if (!q) return true
-    return [bp.name, bp.master?.name, bp.master?.name_zh]
-      .some(t => (t || '').toLowerCase().includes(q))
-  })
-})
-const myBpSort = useTableSort(filteredBlueprints, { accessors: {
-  name: bp => bp.master?.name_zh || bp.name,
-  type: bp => (bp.master?.output_type ? blueprintTypeLabel(bp.master.output_type) : bp.master?.output_type_label),
-  craft_time: bp => bp.master?.craft_time_seconds,
-  ingredients: bp => bp.master?.ingredient_count,
-} })
-// 刪除藍圖的結果訊息（登記一律走「登記藍圖資料」，原本這裡的單張登記表單已拿掉）
-const blueprintError       = ref('')
 
-async function loadBlueprints() {
-  loadingBlueprints.value = true
-  const res = await playerAuth.playerFetch('/player/blueprints')
-  loadingBlueprints.value = false
-  if (!res) return
-  const data = await res.json().catch(() => null)
-  if (res.ok && data?.success) {
-    blueprints.value = data.data || []
-    setMyBlueprints(blueprints.value)   // 全站共用的「已登記」狀態（utils/myBlueprints.js）
-  }
-}
-// 在別的地方（任務、解鎖任務視窗、藍圖詳細、配裝…）按了「登記」：重新載入我的藍圖
-const offBlueprintsChanged = onBlueprintsChanged(() => { if (!isGuest.value) onBulkRegistered() })
-onBeforeUnmount(offBlueprintsChanged)
-
-// ── 展開某張藍圖的完整配方（點「N 種」材料時才抓，不預載）──────────
-const recipeFor     = ref(null)
-// 品質試算：跳出視窗（components/BlueprintQualityModal.vue）
-const bpQualityRef  = ref(null)
-
-function showRecipe(bp) {
-  // 再點一次收起來；配方與試算由 BlueprintCalculator 自己載入
-  recipeFor.value = recipeFor.value === bp._id ? null : bp._id
-}
-
-async function removeBlueprint(bp) {
-  const key = `bp:${bp._id}`
-  if (deletingKey.value) return
-  deletingKey.value = key
-  blueprintError.value = ''
-  const res = await playerAuth.playerFetch(`/player/blueprints/${bp._id}`, { method: 'DELETE' })
-  const data = res ? await res.json().catch(() => null) : null
-  deletingKey.value = ''
-  if (res?.ok && data?.success) {
-    if (confirmDeleteKey.value === key) confirmDeleteKey.value = ''
-    await loadBlueprints()
-  } else {
-    blueprintError.value = data?.message || '刪除失敗，請稍後再試'
-  }
-}
 
 // sticky 元素的 top 偏移必須等於上方固定元素的實際高度：
 //   主分頁列 top = 工具列高度
@@ -2233,313 +2062,7 @@ watch([locations, myInventory, history], () => {
 })
 
 // ── 艦隊 › 我的艦隊 ──────────────────────────────────────────
-const fleet            = ref([])
-const loadingFleet     = ref(false)
-const fleetLoaded      = ref(false)
-const fleetMaxQuantity = ref(99)
-const savingFleetId    = ref('')
-// 已經在我的艦隊裡的載具（登記船艦資料標「已登記」、不能再勾）
-const fleetVehicleUuids = computed(() => fleet.value.map(r => r.vehicle_uuid).filter(Boolean))
-const fleetShipCount   = computed(() => fleet.value.reduce((n, r) => n + (r.quantity || 0), 0))
 
-// 「艦隊」分頁頂端的共用搜尋（同一欄位取聯集、欄位之間 AND）：
-// 「我的艦隊」整份已載入，直接在前端篩；「批量登記」把同一組條件帶去後端查載具主檔。
-// 選項＝載具主檔的 facets（批量登記查得到的）再補上自己艦隊裡有、但主檔已下架的值。
-// 尺寸統一用字串比對（facets 跟後端 size_class 參數都是字串）。
-const myFleetQuery = ref('')
-// 取得方式：只看可用遊戲幣購買／可租船（UEX 價格 vehicle.uex_price，多選取聯集）
-const myFleetAcquire = ref([])
-// 只顯示概念船（資料庫 › 艦船才有這個開關）
-const myFleetConceptOnly = ref(false)
-const myFleetTypes = ref([])
-const myFleetSizes = ref([])
-const myFleetMfrs  = ref([])
-const myFleetRoles = ref([])
-// 價格（美金或遊戲幣）、貨物量（SCU）範圍；空字串＝不限
-const myFleetRange = reactive(emptyVehicleRange())
-const PRICE_CURRENCY_OPTIONS = PRICE_CURRENCIES.map(c => ({ value: c.key, label: c.label }))
-const fleetRangeCount = computed(() => vehicleRangeCount(myFleetRange))
-const fleetSheetCount = computed(() => myFleetAcquire.value.length + myFleetTypes.value.length
-  + myFleetSizes.value.length + myFleetMfrs.value.length + myFleetRoles.value.length + fleetRangeCount.value
-  + (itemsVehActive.value && myFleetConceptOnly.value ? 1 : 0))
-const myFleetHasFilter = computed(() => !!(myFleetQuery.value.trim() || myFleetAcquire.value.length
-  || myFleetTypes.value.length
-  || myFleetSizes.value.length || myFleetMfrs.value.length || myFleetRoles.value.length || fleetRangeCount.value
-  || (itemsVehActive.value && myFleetConceptOnly.value)))
-const fleetFilters = computed(() => ({
-  q: myFleetQuery.value.trim(), types: myFleetTypes.value, sizes: myFleetSizes.value,
-  manufacturers: myFleetMfrs.value, roles: myFleetRoles.value, acquire: myFleetAcquire.value,
-  conceptOnly: itemsVehActive.value && myFleetConceptOnly.value,
-  // 範圍條件整份複製（讀到每一層，拉條改了才會重新查）
-  priceOn: [...myFleetRange.priceOn],
-  price: Object.fromEntries(Object.entries(myFleetRange.price).map(([k, r]) => [k, { ...r }])),
-  scu: { ...myFleetRange.scu },
-}))
-
-function fleetOptions(pick, label, sortKey = o => o.label, base = []) {
-  const seen = new Map(base.map(o => [o.value, o]))
-  for (const row of fleet.value) {
-    const v = row.vehicle
-    if (!v) continue
-    const value = pick(v)
-    if (value === null || value === undefined || value === '' || seen.has(value)) continue
-    seen.set(value, { value, label: label(v) })
-  }
-  return [...seen.values()].sort((a, b) => {
-    const x = sortKey(a), y = sortKey(b)
-    return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'zh-Hant')
-  })
-}
-const TYPE_ORDER = ['ship', 'ground', 'gravlev']
-const myFleetTypeOptions = computed(() => fleetOptions(
-  v => v.vehicle_type, v => vehicleTypeLabel(v.vehicle_type), o => TYPE_ORDER.indexOf(o.value),
-  vehicleFacets.value.types))
-const myFleetSizeOptions = computed(() => fleetOptions(
-  v => (v.size_class === null || v.size_class === undefined ? '' : String(v.size_class)),
-  v => vehicleSizeLabel(v.size_class), o => Number(o.value), vehicleSizeOptions.value))
-const myFleetMfrOptions = computed(() => fleetOptions(
-  v => v.manufacturer_code, v => manufacturerLabel(v.manufacturer_name, v.manufacturer_code),
-  undefined, manufacturerOptions.value))
-const myFleetRoleOptions = computed(() => groupRoleOptions(fleetOptions(
-  v => v.role, v => vehicleRoleLabel(v.role, v.role_zh), undefined, vehicleFacets.value.roles)))
-
-const filteredFleet = computed(() => {
-  if (!myFleetHasFilter.value) return fleet.value
-  const match = (selected, value) => !selected.length || selected.includes(value)
-  const q = myFleetQuery.value.trim().toLowerCase()
-  return fleet.value.filter(row => {
-    const v = row.vehicle || {}
-    if (q && ![row.name, v.name, v.name_zh, ...(row.unit_names || [])]
-      .some(t => (t || '').toLowerCase().includes(q))) return false
-    if (myFleetAcquire.value.length && !myFleetAcquire.value.some(a =>
-      (a === 'buy' && v.uex_price?.buy_min) || (a === 'rent' && v.uex_price?.rent_min))) return false
-    if (!vehicleInRanges(v, myFleetRange)) return false
-    return match(myFleetTypes.value, v.vehicle_type)
-      && match(myFleetSizes.value, v.size_class === null || v.size_class === undefined ? '' : String(v.size_class))
-      && match(myFleetMfrs.value, v.manufacturer_code)
-      && match(myFleetRoles.value, v.role)
-  })
-})
-const myFleetSort = useTableSort(filteredFleet, { accessors: {
-  name: r => r.vehicle?.name_zh || r.name,
-  type: r => vehicleTypeLabel(r.vehicle?.vehicle_type) || null, size: r => r.vehicle?.size_class,
-  manufacturer: r => manufacturerLabel(r.vehicle?.manufacturer_name, r.vehicle?.manufacturer_code) || null,
-  role: r => vehicleRoleLabel(r.vehicle?.role, r.vehicle?.role_zh) || null,
-  loadouts: r => r.loadout_links?.length || 0,
-  cargo: r => r.vehicle?.cargo_capacity_scu || 0,
-  usd: r => r.vehicle?.msrp || null,
-  auec: r => r.vehicle?.uex_price?.buy_min || null,
-  rent: r => r.vehicle?.uex_price?.rent_min || null,
-  ratio: r => auecPerUsd(r.vehicle),
-} })
-const filteredFleetShipCount = computed(() =>
-  filteredFleet.value.reduce((n, r) => n + (r.quantity || 0), 0))
-// 載貨量合計（每款的貨艙 × 艘數）
-const fleetScuOf = rows => rows.reduce((n, r) => n + (r.vehicle?.cargo_capacity_scu || 0) * (r.quantity || 0), 0)
-
-function clearMyFleetFilters() {
-  myFleetQuery.value = ''
-  myFleetAcquire.value = []
-  myFleetConceptOnly.value = false
-  myFleetTypes.value = []
-  myFleetSizes.value = []
-  myFleetMfrs.value = []
-  myFleetRoles.value = []
-  Object.assign(myFleetRange, emptyVehicleRange())
-}
-
-// 艦隊操作失敗：一律走 toast（CLAUDE.md「結果訊息走 toast」）
-const showFleetError = text => toast(text, 'danger')
-
-async function loadFleet() {
-  loadingFleet.value = true
-  const res = await playerAuth.playerFetch('/player/fleet')
-  loadingFleet.value = false
-  if (!res) return
-  const data = await res.json().catch(() => null)
-  if (res.ok && data?.success) {
-    fleet.value = data.data || []
-    fleetMaxQuantity.value = data.max_quantity || 99
-    fleetLoaded.value = true
-  } else {
-    showFleetError(data?.message || '讀取艦隊失敗，請稍後再試')
-  }
-}
-
-async function updateFleetQuantity(row, event) {
-  const input = event.target
-  const qty = Math.trunc(Number(input.value))
-  if (!Number.isFinite(qty) || qty < 1 || qty > fleetMaxQuantity.value) {
-    input.value = row.quantity   // 不合法就還原，不送出
-    showFleetError(`數量要介於 1 到 ${fleetMaxQuantity.value} 之間。`)
-    return
-  }
-  await setFleetQuantity(row, qty, input)
-}
-
-/** 改數量（－／＋ 按鈕或輸入框）；改少時多出來那幾艘的區別名稱／配件網址後端會一起截掉 */
-async function setFleetQuantity(row, qty, input = null) {
-  if (qty < 1 || qty > fleetMaxQuantity.value || qty === row.quantity) return
-  savingFleetId.value = row._id
-  const res = await playerAuth.playerFetch(`/player/fleet/${row._id}`, {
-    method: 'PUT', body: JSON.stringify({ quantity: qty }),
-  })
-  savingFleetId.value = ''
-  const data = res ? await res.json().catch(() => null) : null
-  if (res?.ok && data?.success) {
-    row.quantity = qty
-    if (row.unit_names?.length > qty) row.unit_names = row.unit_names.slice(0, qty)   // 後端也一起截掉
-    if (row.unit_loadouts?.length > qty) await loadFleet()   // 配件網址合併要重算，直接重抓
-  } else {
-    if (input) input.value = row.quantity
-    showFleetError(data?.message || '更新數量失敗，請稍後再試')
-  }
-}
-
-/** 好幾艘時刪掉其中一艘（後面的往前補） */
-async function removeFleetUnit(row, n) {
-  const key = `unit:${row._id}:${n}`
-  if (deletingKey.value) return
-  deletingKey.value = key
-  savingFleetId.value = row._id
-  const res = await playerAuth.playerFetch(`/player/fleet/${row._id}/units/${n}`, { method: 'DELETE' })
-  savingFleetId.value = ''
-  deletingKey.value = ''
-  const data = res ? await res.json().catch(() => null) : null
-  if (res?.ok && data?.success) {
-    loadoutEditId.value = ''
-    if (confirmDeleteKey.value === key) confirmDeleteKey.value = ''
-    await loadFleet()
-  } else {
-    showFleetError(data?.message || '刪除失敗，請稍後再試')
-  }
-}
-
-/** 展開後的船艦資訊格子 */
-
-function fleetInfoFields(v) {
-  if (!v) return []
-  const p = v.uex_price || {}
-  return [
-    { label: '類型', value: vehicleTypeLabel(v.vehicle_type) || '—' },
-    { label: '尺寸', value: vehicleSizeLabel(v.size_class) || '—' },
-    { label: '廠商', value: manufacturerLabel(v.manufacturer_name, v.manufacturer_code) || '—' },
-    { label: '角色', value: vehicleRoleLabel(v.role, v.role_zh) || '—' },
-    { label: '載貨', value: scuLabel(v.cargo_capacity_scu) },
-    { label: '官網售價', value: fmtUsd(v.msrp) },
-    { label: '遊戲內購買', value: p.buy_min ? `${fmtAuec(p.buy_min)} 起` : '—' },
-    { label: 'aUEC／美金', value: fmtAuecPerUsd(auecPerUsd(v)) },
-    { label: '租船', value: p.rent_min ? `${fmtAuec(p.rent_min)} 起` : '—' },
-  ]
-}
-
-// ── 我的艦隊：列上直接顯示每一艘的配件網址；「編輯」跳出視窗設數量、每艘識別名稱與配件網址 ──
-/** 列上要顯示的配件網址：每艘一組，好幾艘時按鈕前面標「識別名稱」或「第 n 艘」（舊資料只有 loadout_links 的算第 1 艘） */
-function fleetUnitLoadouts(row) {
-  const units = row.unit_loadouts?.length ? row.unit_loadouts : (row.loadout_links?.length ? [row.loadout_links] : [])
-  return units.map((links, i) => ({
-    n: i + 1, links: links || [],
-    prefix: row.quantity > 1 ? (row.unit_names?.[i] || `第 ${i + 1} 艘`) : '',
-  })).filter(u => u.links.length)
-}
-const fleetEditId = ref('')
-const fleetEditRow = computed(() => fleet.value.find(r => r._id === fleetEditId.value) || null)
-const fleetEditOpen = computed({
-  get: () => !!fleetEditRow.value,
-  set: (v) => { if (!v) { fleetEditId.value = ''; loadoutEditId.value = '' } },
-})
-function openFleetEdit(row) {
-  loadoutEditId.value = ''
-  confirmDeleteKey.value = ''
-  fleetEditId.value = row._id
-}
-
-// 「詳細」展開的列（船艦資訊）
-const openMyFleet = reactive(new Set())
-function toggleMyFleet(id) {
-  if (openMyFleet.has(id)) openMyFleet.delete(id)
-  else openMyFleet.add(id)
-}
-
-function saveUnitNameFromInput(row, n) {
-  const input = document.getElementById(`unit-name-${row._id}-${n}`)
-  if (input) saveUnitName(row, n - 1, { target: input })
-}
-
-async function saveUnitName(row, index, event) {
-  const input = event.target
-  const value = input.value.trim()
-  const names = Array.from({ length: row.quantity }, (_, i) => row.unit_names?.[i] || '')
-  if (names[index] === value) { input.value = value; return }
-  names[index] = value
-  savingFleetId.value = row._id
-  const res = await playerAuth.playerFetch(`/player/fleet/${row._id}`, {
-    method: 'PUT', body: JSON.stringify({ unit_names: names }),
-  })
-  savingFleetId.value = ''
-  const data = res ? await res.json().catch(() => null) : null
-  if (res?.ok && data?.success) {
-    while (names.length && !names[names.length - 1]) names.pop()
-    row.unit_names = names
-  } else {
-    input.value = row.unit_names?.[index] || ''
-    showFleetError(data?.message || '儲存區別名稱失敗，請稍後再試')
-  }
-}
-
-// ── 我的艦隊：配件網址（設在每一艘上，公開給其他玩家，見 src/models/fleet.py 的 unit_loadouts）──
-// loadoutEditId＝「登記 id:第幾艘」
-const loadoutEditId = ref('')
-const loadoutDraft = ref([])
-
-function toggleLoadoutEdit(row, n) {
-  const key = `${row._id}:${n}`
-  if (loadoutEditId.value === key) {
-    loadoutEditId.value = ''
-    return
-  }
-  loadoutEditId.value = key
-  loadoutDraft.value = (row.unit_loadouts?.[n - 1] || []).map(l => ({ label: l.label || '', url: l.url, public: !l.private }))
-  if (!loadoutDraft.value.length) loadoutDraft.value.push({ label: '', url: '', public: true })
-}
-
-async function saveLoadouts(row, n) {
-  // 整列都空白的直接略過
-  const links = loadoutDraft.value
-    .map(l => ({ label: (l.label || '').trim(), url: (l.url || '').trim(), private: l.public === false }))
-    .filter(l => l.url || l.label)
-  savingFleetId.value = row._id
-  const res = await playerAuth.playerFetch(`/player/fleet/${row._id}`, {
-    method: 'PUT', body: JSON.stringify({ unit_loadout: { unit: n, links } }),
-  })
-  savingFleetId.value = ''
-  const data = res ? await res.json().catch(() => null) : null
-  if (res?.ok && data?.success) {
-    loadoutEditId.value = ''
-    await loadFleet()
-  } else {
-    showFleetError(data?.message || '儲存配件網址失敗，請稍後再試')
-  }
-}
-
-async function onFleetImported() {
-  await loadFleet()   // 登記船艦資料的「已登記」標記跟著 fleetVehicleUuids 更新
-}
-
-async function removeFleet(row) {
-  const key = `fleet:${row._id}`
-  if (deletingKey.value) return
-  deletingKey.value = key
-  const res = await playerAuth.playerFetch(`/player/fleet/${row._id}`, { method: 'DELETE' })
-  const data = res ? await res.json().catch(() => null) : null
-  deletingKey.value = ''
-  if (res?.ok && data?.success) {
-    if (confirmDeleteKey.value === key) confirmDeleteKey.value = ''
-    await loadFleet()   // 登記船艦資料的「已登記」標記跟著解除
-  } else {
-    showFleetError(data?.message || '刪除失敗，請稍後再試')
-  }
-}
 
 // ── 工具列的展開區塊：同一個分頁一次只開一個，開了一個就收起其他的 ──
 function exclusiveDrawers(refs) {
