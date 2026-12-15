@@ -100,6 +100,10 @@ Star Citizen 公會工具網站：玩家頁（艦長室、資料庫、規劃工�
   從網址或站內連結被導到會員分頁時不切過去，改跳登入視窗，登入後回到原本那頁（`MyPlayerView.vue` 的 `guestWanted`／`guestWantedSub`）。
   遊戲資料一律放「資料庫」（key 沿用 `items`）的下層分頁，公開分頁裡的「登記」類按鈕只在登入時顯示。
   工具類功能一律放「工具箱」（`toolbox`）的下層分頁，不要再開新的主分頁。
+  艦長室的倉庫、藍圖、艦隊：狀態與操作在 `composables/useMyInventory.js`、`useMyBlueprintList.js`、`useMyFleet.js`，範本在
+  `components/MyWarehousePane.vue`、`MyBlueprintsPane.vue`、`MyFleetPane.vue`（MyPlayerView `provide('myPlayerPage', …)`，子元件 inject 後原名使用；
+  多根節點，不包外層 div，搜尋卡才會是 `.sf-split` 的直接子層）。後端對應 `app/player/inventory_view.py`、`blueprint_view.py`、`fleet_view.py`
+  （跟 `view.py` 掛在同一個 `app_player`）。
   「我的」「資料庫」「工具箱」底下的內容在 `MyPlayerView.vue` 用 `activePane`（下層分頁 key）判斷，不要再寫 `activeTab === 'warehouse'`；
   分頁搬家時把舊 key 加進 `utils/playerTabs.js` 的 `LEGACY_TABS`（舊網址、後台存的順序、玩家隱藏的分頁都靠它轉）。
   新分頁要決定是哪一種：整頁要登入的在 `utils/playerTabs.js` 標 `member: true`，`MyPlayerView.vue` 的面板加 `!isGuest &&`；
