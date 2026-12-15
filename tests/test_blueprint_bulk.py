@@ -146,7 +146,7 @@ def test_empty_selection_is_rejected(client, headers):
 
 
 def test_over_the_cap_is_rejected(client, headers):
-    from app.player.view import MAX_BULK_BLUEPRINTS
+    from app.player.blueprint_view import MAX_BULK_BLUEPRINTS
     resp = client.post('/player/blueprints/bulk', headers=headers, json={
         'blueprint_uuids': [f'uuid-{i}' for i in range(MAX_BULK_BLUEPRINTS + 1)]})
     assert resp.status_code == 400
@@ -261,7 +261,7 @@ def test_unique_index_still_allows_free_text_blueprints(master):
 def test_oversized_payload_is_rejected_before_processing(client, headers):
     """上限要在逐項處理**之前**檢查 —— 否則 150 萬筆的 body 會先被
     str()/strip() 掃過一遍才被擋，單一請求就吃掉上百 MB 記憶體。"""
-    from app.player.view import MAX_BULK_BLUEPRINTS
+    from app.player.blueprint_view import MAX_BULK_BLUEPRINTS
     resp = client.post('/player/blueprints/bulk', headers=headers, json={
         'blueprint_uuids': ['bp-1'] * (MAX_BULK_BLUEPRINTS + 50)})
     assert resp.status_code == 400
