@@ -1117,6 +1117,33 @@ def sync_runs():
     })
 
 
+@app_item.route('/sync-runs/<run_id>', methods=['GET'])
+@admin_api(*READ_ROLES)
+def sync_run_detail(run_id):
+    """單輪同步的完整紀錄（同步排程頁「詳細」展開用）。
+
+    跟列表不同，這裡帶 stats 逐資源明細（資源、讀到、寫入、跳過、下架）與完整 errors。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - in: path
+        name: run_id
+        type: string
+        required: true
+    responses:
+      200:
+        description: 成功（data 為單筆紀錄，含 stats、errors、skipped_jobs、busy_jobs）
+      404:
+        description: 找不到這輪紀錄
+    """
+    run = SyncRun.get(run_id)
+    if run is None:
+        return jsonify({'success': False, 'message': '找不到這筆同步紀錄'}), 404
+    return jsonify({'success': True, 'data': run})
+
+
 def _job_counts() -> dict:
     """各同步項目目前在資料庫裡的筆數（排程頁顯示用）。"""
     from src.models import translation as T

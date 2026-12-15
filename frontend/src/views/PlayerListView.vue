@@ -10,11 +10,8 @@
       </div>
     </div>
 
-    <Transition name="alert-slide">
-    </Transition>
-
     <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；前端即時過濾 -->
-    <AdminSearchCard :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :active="hasActiveFilters" :copy-link="urlState.flushNow" @clear="resetFilters">
       <AdminSearchField label="玩家名稱／SCID／Discord" col="col-12 col-md-6 col-xl-3">
         <SearchBox v-model="keyword" placeholder="輸入玩家名稱 / SCID / Discord" />
       </AdminSearchField>
@@ -22,11 +19,7 @@
         <!-- 已移除的玩家預設不顯示，但要有辦法看到他們才能還原：
              誤刪之後那個人在名冊上等於消失，而他的遊戲ID重新註冊時
              又會被擋（同ID已有使用中資料），沒有這個開關就沒人能修。 -->
-        <div class="form-check form-check-inline mb-0">
-          <input class="form-check-input" type="checkbox" id="cb-include-deleted"
-            :checked="store.includeDeleted" @change="toggleDeleted($event.target.checked)">
-          <label class="form-check-label small" for="cb-include-deleted">顯示已移除</label>
-        </div>
+        <SfToggle :model-value="showDeleted" @update:model-value="toggleDeleted">顯示已移除</SfToggle>
       </template>
     </AdminSearchCard>
 
@@ -44,18 +37,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="store.loading">
-                <td colspan="5" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="!filtered.length">
-                <td colspan="5" class="text-center py-4 text-muted">尚無玩家資料</td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="5" :loading="store.loading" :error="store.loadError" :empty="!filtered.length"
+                :empty-text="keyword.trim() ? '沒有符合條件的玩家' : '尚無玩家資料'" @retry="store.load(showDeleted)">
                 <tr v-for="p in pSort.sorted.value" :key="p._id"
-                  :class="['cursor-pointer', { 'row-deleted': p.deleted_at }]"
-                  @click="goDetail(p._id)">
+                  :class="['row-click', { 'row-deleted': p.deleted_at }]" role="button" tabindex="0"
+                  :aria-label="`${p.player_name} 的詳細資料`"
+                  @click="goDetail(p._id)" @keydown.enter.self="goDetail(p._id)">
                   <td class="ps-3 fw-semibold">
                     {{ p.player_name }}
                     <span v-if="p.deleted_at" class="badge bg-secondary ms-1">已移除</span>
@@ -73,13 +60,13 @@
                       <button class="btn btn-sm btn-outline-secondary me-1" @click="playerModalRef.open(p)">
                         <i class="bi bi-pencil"></i> 編輯
                       </button>
-                      <button class="btn btn-sm btn-outline-danger" aria-label="刪除" @click="handleDelete(p)">
+                      <button class="btn btn-sm btn-outline-danger" :aria-label="`刪除 ${p.player_name}`" @click="handleDelete(p)">
                         <i class="bi bi-trash"></i>
                       </button>
                     </template>
                   </td>
                 </tr>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -103,13 +90,20 @@ import { useTableSort } from '@/composables/useTableSort'
 import SearchBox        from '@/components/SearchBox.vue'
 import AdminSearchCard  from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
+import SfToggle         from '@/components/SfToggle.vue'
+import SfStateRow       from '@/components/SfStateRow.vue'
 import PlayerFormModal   from '@/components/PlayerFormModal.vue'
 import ConfirmModal      from '@/components/ConfirmModal.vue'
 import { escapeHtml } from '@/utils/html'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { urlStr } from '@/composables/useUrlSync'
 
 const router = useRouter()
 const store  = usePlayerStore()
 const keyword = ref('')
+// 「顯示已移除」記在這頁自己（網址 pl_del）：store.includeDeleted 也會被玩家詳細頁的 load(true) 改到，
+// 不拿它當這頁的條件，免得從詳細頁回來時開關自己變成開的。
+const showDeleted = ref(false)
 
 const playerModalRef  = ref(null)
 const confirmModalRef = ref(null)
@@ -121,15 +115,34 @@ const filtered = computed(() => {
     `${p.player_name} ${p.star_citizen_id} ${p.discord_name || ''}`.toLowerCase().includes(kw)
   )
 })
-const hasActiveFilters = computed(() => !!keyword.value.trim() || !!store.includeDeleted)
+const hasActiveFilters = computed(() => !!keyword.value.trim() || showDeleted.value)
 function resetFilters() {
   keyword.value = ''
-  if (store.includeDeleted) store.load(false)
+  if (showDeleted.value) toggleDeleted(false)
 }
 
 const pSort = useTableSort(filtered, { accessors: {
   created_at: p => (p.created_at ? new Date(p.created_at).getTime() : null),
 } })
+
+// 條件／排序記在網址（pl_ 前綴，同艦船的 vm_；見 composables/useAdminUrlState.js）
+const SORT_FIELDS = ['player_name', 'star_citizen_id', 'discord_name', 'created_at']
+const urlState = useAdminUrlState('pl_', {
+  read: q => {
+    keyword.value = urlStr(q.q)
+    showDeleted.value = urlStr(q.del) === '1'
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      pSort.sortKey.value = urlStr(q.s)
+      pSort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+  },
+  write: () => ({
+    q: keyword.value.trim(),
+    del: showDeleted.value,
+    s: pSort.sortKey.value,
+    d: pSort.sortKey.value ? pSort.sortDir.value : '',
+  }),
+})
 
 function fmtDate(d) { return d ? new Date(d).toLocaleDateString('zh-TW') : '—' }
 function goDetail(id) { router.push(adminPath(`/players/${id}`)) }
@@ -138,9 +151,12 @@ function flash(text, type = 'danger') {
   toast(text, type)
 }
 
-async function onSaved() { await store.load() }
+async function onSaved() { await store.load(showDeleted.value) }
 
-function toggleDeleted(checked) { store.load(checked) }
+function toggleDeleted(checked) {
+  showDeleted.value = !!checked
+  store.load(showDeleted.value)
+}
 
 async function handleDelete(p) {
   const ok = await confirmModalRef.value.confirm(
@@ -150,9 +166,9 @@ async function handleDelete(p) {
   if (!ok) return
   const res = await playerApi.remove(p._id)
   if (!res) return
-  const data = await res.json()
-  if (data.success) store.load()
-  else flash(data.message || '移除失敗')
+  const data = await res.json().catch(() => null)
+  if (data?.success) store.load(showDeleted.value)
+  else flash(data?.message || '移除失敗')
 }
 
 async function handleRestore(p) {
@@ -166,20 +182,18 @@ async function handleRestore(p) {
   const data = await res.json().catch(() => null)
   if (data?.success) {
     flash(`已還原 ${p.player_name}`, 'success')
-    store.load()
+    store.load(showDeleted.value)
   } else {
     flash(data?.message || '還原失敗')
   }
 }
 
 
-onMounted(() => store.load())
+onMounted(() => store.load(showDeleted.value))
 </script>
 
 <style scoped>
-.cursor-pointer { cursor: pointer; }
+.row-click { cursor: pointer; }
 /* 已移除的玩家：整列淡化，跟使用中的名冊一眼分得開 */
 .row-deleted > td { opacity: .55; }
-.alert-slide-enter-active { transition: all .2s ease; }
-.alert-slide-enter-from   { opacity: 0; transform: translateY(-4px); }
 </style>

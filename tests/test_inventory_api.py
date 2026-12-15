@@ -913,6 +913,26 @@ def test_sync_runs_filters_and_paging(client, auth_headers):
     assert [r['_id'] for r in body['data']] == ['r2', 'r3']
     assert body['total'] == 4
 
+
+def test_sync_run_detail_includes_stats(client, auth_headers):
+    """單筆同步紀錄帶逐資源明細（只挑顯示用欄位）與完整錯誤；找不到回 404。"""
+    from datetime import datetime
+    get_db()['sync_runs'].insert_one({
+        '_id': 'run-d', 'started_at': datetime.utcnow(), 'ok': False, 'jobs': ['items'],
+        'skipped_jobs': [], 'busy_jobs': ['uex'], 'errors': ['a', 'b'],
+        'stats': [{'resource': 'items', 'collection': 'item_master', 'seen': 10, 'written': 3,
+                   'skipped': 1, 'retired': 2, 'internal': {'x': 1}}],
+    })
+
+    body = client.get('/item/sync-runs/run-d', headers=auth_headers).get_json()
+    assert body['success'] is True
+    run = body['data']
+    assert run['errors'] == ['a', 'b'] and run['busy_jobs'] == ['uex']
+    assert run['stats'] == [{'resource': 'items', 'collection': 'item_master', 'seen': 10,
+                             'written': 3, 'skipped': 1, 'retired': 2}]
+
+    assert client.get('/item/sync-runs/nope', headers=auth_headers).status_code == 404
+
 def test_sync_jobs_list_and_update(client, auth_headers):
     """排程頁：每個資料庫一列，各自有下次執行時間，可以個別修改。"""
     body = client.get('/item/sync-jobs', headers=auth_headers).get_json()

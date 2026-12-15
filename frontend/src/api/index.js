@@ -315,6 +315,8 @@ export const itemApi = {
     if (filters.job?.length) qs.set('job', filters.job.join(','))
     return apiFetch(`/item/sync-runs?${qs}`)
   },
+  // 單輪同步的完整紀錄（含 stats 逐資源明細與全部錯誤）
+  syncRun:       (id)        => apiFetch(`/item/sync-runs/${encodeURIComponent(id)}`),
   syncNow:       (data)      => apiFetch('/item/sync', { method: 'POST', body: JSON.stringify(data || {}) }),
   syncJobs:      ()          => apiFetch('/item/sync-jobs'),
   updateSyncJob: (key, data) => apiFetch(`/item/sync-jobs/${key}`, { method: 'PUT', body: JSON.stringify(data || {}) }),

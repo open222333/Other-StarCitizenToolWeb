@@ -115,6 +115,7 @@ ADMIN_ROUTES = [
     # 遊戲資料同步（後台設定頁專用，玩家端不會用到）
     ('GET',    '/item/sync-status',   READ_ROLES),
     ('GET',    '/item/sync-runs',     READ_ROLES),
+    ('GET',    '/item/sync-runs/run-x', READ_ROLES),
     ('GET',    '/item/sync-jobs',     READ_ROLES),
     ('POST',   '/item/sync',          WRITE_ROLES),
     ('PUT',    '/item/sync-jobs/items', WRITE_ROLES),

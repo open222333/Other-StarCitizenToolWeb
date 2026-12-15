@@ -272,12 +272,12 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 /* 視窗 Teleport 到 body，外面包一層 .scifi-page 才吃得到玩家頁的主題樣式；本身不佔版面 */
 .spb-host { display: contents; }
 .spb-sub { --bs-table-bg: transparent; font-size: var(--sf-fs-sm); }
-.spb-sub th { white-space: nowrap; font-size: .8rem; color: var(--sf-text-muted); font-weight: 600; }
+.spb-sub th { white-space: nowrap; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); font-weight: 600; }
 .spb-row-active > td { background: rgba(var(--sf-accent-rgb, 77, 208, 255), .12); }
 
 .spb-tl { padding: .5rem .25rem 0; margin-bottom: .75rem; }
 .spb-tl__lane { display: flex; align-items: center; gap: .75rem; margin-bottom: 6px; }
-.spb-tl__label { flex: 0 0 5.5rem; font-size: .9rem; color: var(--sf-text); text-align: right; }
+.spb-tl__label { flex: 0 0 5.5rem; font-size: var(--sf-fs-sm); color: var(--sf-text); text-align: right; }
 .spb-tl__track { position: relative; flex: 1 1 auto; height: 18px; border-radius: 4px; background: var(--sf-chip-bg); }
 .spb-tl__seg {
   position: absolute; top: 0; height: 100%; padding: 0; border: 0; border-radius: 4px;
@@ -312,7 +312,7 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 .spb-tl__tick { position: absolute; top: 2px; font-size: .75rem; color: var(--sf-text-muted); padding-left: 3px; border-left: 1px solid var(--sf-border); line-height: 1; }
 .spb-tl__readout { margin-left: 6.25rem; margin-top: .25rem; min-height: 1.5rem; font-size: var(--sf-fs-sm); color: var(--sf-text-strong, var(--sf-text)); }
 @media (max-width: 767.98px) {
-  .spb-tl__label { flex-basis: 4.5rem; font-size: .8rem; }
+  .spb-tl__label { flex-basis: 4.5rem; font-size: var(--sf-fs-xs); }
   .spb-tl__readout { margin-left: 0; }
   .spb-tl__title { margin-left: 5.25rem; }
 }

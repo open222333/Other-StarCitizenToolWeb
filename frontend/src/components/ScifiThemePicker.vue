@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
 }
 
 .sf-label {
-  font-size: .9rem;
+  font-size: var(--sf-fs-sm);
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--sf-text-dim);
@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
 .sf-check {
   color: #fff;
   text-shadow: 0 0 4px rgba(0, 0, 0, .8);
-  font-size: 1rem;
+  font-size: var(--sf-fs-base);
 }
 
 .sf-custom {
@@ -235,7 +235,7 @@ onBeforeUnmount(() => {
 .sf-bg-name { white-space: nowrap; }
 
 .sf-group {
-  font-size: .9rem;
+  font-size: var(--sf-fs-sm);
   letter-spacing: .06em;
   color: var(--sf-text-dim);
   margin: .35rem 0 .15rem;

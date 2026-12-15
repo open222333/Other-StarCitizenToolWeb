@@ -982,9 +982,9 @@ provide('loadout', { itemOf, open: openPicker, primary, secondary, itemLabel, ty
 .lo-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-bottom: .6rem; }
 .lo-tile { padding: .5rem .6rem; border: 1px solid var(--sf-border); border-radius: .4rem; background: var(--sf-chip-bg); }
 .lo-tile--hi { border-color: rgba(var(--sf-accent-rgb), .8); background: rgba(var(--sf-accent-rgb), .15); }
-.lo-tile__v { font-size: 1.35rem; font-weight: 700; color: var(--sf-text-strong); line-height: 1.1; }
+.lo-tile__v { font-size: var(--sf-fs-lg); font-weight: 700; color: var(--sf-text-strong); line-height: 1.1; }
 .lo-tile--hi .lo-tile__v { color: var(--sf-accent); }
-.lo-tile__l { font-size: .8rem; color: var(--sf-text-muted); }
+.lo-tile__l { font-size: var(--sf-fs-xs); color: var(--sf-text-muted); }
 .lo-table { --bs-table-bg: transparent; }
 .lo-table th { font-size: var(--sf-fs-xs); color: var(--sf-text-muted); font-weight: 700; letter-spacing: .08em; }
 .lo-table td { font-size: var(--sf-fs-base); padding-top: .55rem; padding-bottom: .55rem; }
@@ -1010,7 +1010,7 @@ provide('loadout', { itemOf, open: openPicker, primary, secondary, itemLabel, ty
 .lo-dl dt { font-weight: 500; color: var(--sf-text-muted); }
 .lo-dl dd { margin: 0; text-align: right; color: var(--sf-text-strong); }
 @media (max-width: 575.98px) {
-  .lo-tile__v { font-size: 1.1rem; }
+  .lo-tile__v { font-size: var(--sf-fs-md); }
 }
 .lo-card--mfr { border-left: 4px solid var(--lo-mfr) !important; }
 </style>

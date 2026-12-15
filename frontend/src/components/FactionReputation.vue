@@ -241,7 +241,7 @@ watch(() => props.active, async (v) => {
 
 <style scoped>
 .fr-head { display: block; background: none; border: 0; color: var(--sf-text-strong); }
-.fr-threshold { color: var(--sf-accent-2-text, var(--sf-accent-2)); font-weight: 600; font-size: .9rem; }
+.fr-threshold { color: var(--sf-accent-2-text, var(--sf-accent-2)); font-weight: 600; font-size: var(--sf-fs-sm); }
 .fr-count { color: var(--sf-text-strong); }
 .fr-row { cursor: pointer; }
 .fr-detail { background: var(--sf-inset); }

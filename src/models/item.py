@@ -11,6 +11,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
+from bson import ObjectId
 from pymongo import ASCENDING, UpdateOne
 
 from src.mongo import get_db
@@ -1167,3 +1168,22 @@ class SyncRun:
     @classmethod
     def count(cls, ok: Optional[bool] = None, jobs: Optional[list] = None) -> int:
         return cls._col().count_documents(cls._filter(ok, jobs))
+
+    #: 逐資源明細回給前端的欄位（stats 每筆還可能有其他內部欄位，只挑顯示用的）
+    STAT_FIELDS = ('resource', 'collection', 'seen', 'written', 'skipped', 'retired')
+
+    @classmethod
+    def get(cls, run_id: str) -> Optional[dict]:
+        """單筆同步紀錄（含 stats 逐資源明細與完整 errors），找不到回 None。
+
+        新版紀錄的 _id 是 uuid 字串；很舊的紀錄可能是 ObjectId，兩種都試。
+        """
+        doc = cls._col().find_one({'_id': run_id})
+        if doc is None and ObjectId.is_valid(run_id):
+            doc = cls._col().find_one({'_id': ObjectId(run_id)})
+        if doc is None:
+            return None
+        doc['_id'] = str(doc['_id'])
+        doc['stats'] = [{k: s[k] for k in cls.STAT_FIELDS if k in s}
+                        for s in (doc.get('stats') or []) if isinstance(s, dict)]
+        return doc

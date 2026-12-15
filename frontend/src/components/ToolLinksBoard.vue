@@ -156,18 +156,18 @@ watch(() => props.active, (v) => { if (v) loadToolLinks() }, { immediate: true }
 .tool-group__head {
   display: flex; align-items: center; gap: .5rem; width: 100%; margin-bottom: .6rem; padding: .35rem 0;
   background: none; border: 0; border-bottom: 1px solid var(--sf-border);
-  color: var(--sf-text-strong); font-size: 1.1rem; font-weight: 700; text-align: left;
+  color: var(--sf-text-strong); font-size: var(--sf-fs-md); font-weight: 700; text-align: left;
 }
 .tool-card { transition: border-color .15s, transform .15s; }
 .tool-card:hover { border-color: var(--sf-accent); transform: translateY(-1px); }
 .tool-card__icon {
   flex: 0 0 2.4rem; height: 2.4rem; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: .5rem; font-weight: 700; font-size: 1.1rem;
+  border-radius: .5rem; font-weight: 700; font-size: var(--sf-fs-md);
   color: var(--sf-accent); background: rgba(var(--sf-accent-rgb), .14); border: 1px solid rgba(var(--sf-accent-rgb), .35);
 }
 .tool-card__title { font-weight: 700; font-size: var(--sf-fs-md); color: var(--sf-text-strong); overflow-wrap: anywhere; }
-.tool-card__host { font-size: .9rem; color: var(--sf-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-card__host { font-size: var(--sf-fs-sm); color: var(--sf-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-card__desc { font-size: var(--sf-fs-sm); color: var(--sf-text); }
-.tool-card__tag { cursor: pointer; font: inherit; font-size: .9rem; }
+.tool-card__tag { cursor: pointer; font: inherit; font-size: var(--sf-fs-sm); }
 .min-w-0 { min-width: 0; }
 </style>

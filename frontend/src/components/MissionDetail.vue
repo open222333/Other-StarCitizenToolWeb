@@ -212,7 +212,7 @@ async function openLinked(id) {
 
 <style scoped>
 .md-desc { white-space: pre-line; }
-.md-sub { font-size: .9rem; }
+.md-sub { font-size: var(--sf-fs-sm); }
 .md-chance { color: var(--sf-accent-2-text, var(--sf-accent-2)); font-weight: 600; }
 .md-count { color: var(--sf-text-strong); }
 .md-facts { font-size: var(--sf-fs-sm); }

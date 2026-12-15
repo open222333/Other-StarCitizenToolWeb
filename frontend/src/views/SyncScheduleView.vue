@@ -274,21 +274,78 @@
                 <SortTh :sort="runSort" field="duration_s">耗時</SortTh>
                 <SortTh :sort="runSort" field="jobs">項目</SortTh>
                 <SortTh :sort="runSort" field="ok">結果</SortTh>
-                <SortTh :sort="runSort" field="note" class="pe-3">備註</SortTh>
+                <SortTh :sort="runSort" field="note">備註</SortTh>
+                <th class="pe-3 text-end">詳細</th>
               </tr>
             </thead>
             <tbody>
-              <SfStateRow :colspan="5" :loading="runsLoading && !syncRuns.length" :error="syncRuns.length ? '' : runsError"
+              <SfStateRow :colspan="6" :loading="runsLoading && !syncRuns.length" :error="syncRuns.length ? '' : runsError"
                 :empty="!syncRuns.length" :empty-text="runFiltersActive ? '查無符合條件的同步紀錄' : '還沒有任何同步紀錄'" @retry="fetchSyncRuns(runOffset)">
-                <tr v-for="run in runSort.sorted.value" :key="run._id">
-                  <td class="text-nowrap ps-3">{{ fmtTime(run.started_at) }}</td>
-                  <td class="text-nowrap">{{ fmtDuration(run.duration_s) }}</td>
-                  <td>{{ runJobsLabel(run) }}</td>
-                  <td>
-                    <span class="badge" :class="run.ok ? 'bg-success' : 'bg-danger'">{{ run.ok ? '成功' : '失敗' }}</span>
-                  </td>
-                  <td class="text-muted pe-3">{{ errorSummary(run) }}</td>
-                </tr>
+                <template v-for="run in runSort.sorted.value" :key="run._id">
+                  <tr>
+                    <td class="text-nowrap ps-3">{{ fmtTime(run.started_at) }}</td>
+                    <td class="text-nowrap">{{ fmtDuration(run.duration_s) }}</td>
+                    <td>{{ runJobsLabel(run) }}</td>
+                    <td>
+                      <span class="badge" :class="run.ok ? 'bg-success' : 'bg-danger'">{{ run.ok ? '成功' : '失敗' }}</span>
+                    </td>
+                    <td class="text-muted">{{ errorSummary(run) }}</td>
+                    <td class="pe-3 text-end">
+                      <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap"
+                        :aria-expanded="openRunId === String(run._id) ? 'true' : 'false'"
+                        :aria-controls="`sync-run-detail-${run._id}`"
+                        :aria-label="`${fmtTime(run.started_at)} 的同步明細`" @click="toggleRunDetail(run)">
+                        <i class="bi" :class="openRunId === String(run._id) ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                      </button>
+                    </td>
+                  </tr>
+                  <tr v-if="openRunId === String(run._id)" :id="`sync-run-detail-${run._id}`">
+                    <td colspan="6" class="ps-3 pe-3 py-3 bg-body-tertiary">
+                      <div v-if="runDetail.loading" class="text-muted" role="status">
+                        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>載入中…
+                      </div>
+                      <div v-else-if="runDetail.error" role="alert">
+                        <span class="text-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ runDetail.error }}</span>
+                        <button type="button" class="btn btn-sm btn-link p-0 ms-1" @click="loadRunDetail(String(run._id))">重試</button>
+                      </div>
+                      <template v-else-if="runDetail.data">
+                        <table v-if="runDetail.data.stats?.length" class="table table-sm mb-2 run-stats">
+                          <thead>
+                            <tr>
+                              <th>資源</th>
+                              <th class="text-end">讀到</th>
+                              <th class="text-end">寫入</th>
+                              <th class="text-end">跳過</th>
+                              <th class="text-end">下架</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr v-for="(st, i) in runDetail.data.stats" :key="i">
+                              <td><code>{{ st.resource || st.collection || '—' }}</code></td>
+                              <td class="text-end">{{ fmtInt(st.seen) }}</td>
+                              <td class="text-end">{{ fmtInt(st.written) }}</td>
+                              <td class="text-end">{{ fmtInt(st.skipped) }}</td>
+                              <td class="text-end">{{ fmtInt(st.retired) }}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                        <div v-else class="text-muted mb-2">沒有逐資源明細</div>
+                        <div v-if="runDetail.data.busy_jobs?.length" class="mb-1">
+                          <span class="fw-semibold me-1">已在同步中、未執行：</span>{{ runDetail.data.busy_jobs.map(labelOf).join('、') }}
+                        </div>
+                        <div v-if="runDetail.data.skipped_jobs?.length" class="mb-1">
+                          <span class="fw-semibold me-1">略過：</span>{{ runDetail.data.skipped_jobs.map(labelOf).join('、') }}
+                        </div>
+                        <div v-if="runDetail.data.errors?.length">
+                          <div class="fw-semibold text-danger mb-1">錯誤（{{ runDetail.data.errors.length }}）</div>
+                          <ul class="mb-0 ps-3 run-errors">
+                            <li v-for="(e, i) in runDetail.data.errors" :key="i">{{ e }}</li>
+                          </ul>
+                        </div>
+                      </template>
+                    </td>
+                  </tr>
+                </template>
               </SfStateRow>
             </tbody>
           </table>
@@ -669,6 +726,45 @@ async function fetchSyncRuns(offset = runOffset.value) {
 
 watch([runOkFilter, runJobFilter], () => fetchSyncRuns(0))
 
+// 「詳細」展開：一次只開一列，第一次展開才抓（/item/sync-runs/<id>），抓過的留在快取
+const openRunId = ref('')
+const runDetailCache = reactive({})
+const runDetail = reactive({ loading: false, error: '', data: null })
+
+async function loadRunDetail(id) {
+  runDetail.loading = true
+  runDetail.error = ''
+  runDetail.data = null
+  try {
+    const res = await itemApi.syncRun(id)
+    const body = res?.ok ? await res.json().catch(() => null) : null
+    if (openRunId.value !== id) return
+    if (body?.success) {
+      runDetailCache[id] = body.data
+      runDetail.data = body.data
+    } else {
+      runDetail.error = res?.status === 404 ? '找不到這筆同步紀錄。' : '讀取明細失敗。'
+    }
+  } catch {
+    if (openRunId.value === id) runDetail.error = '讀取明細失敗。'
+  } finally {
+    if (openRunId.value === id) runDetail.loading = false
+  }
+}
+
+function toggleRunDetail(run) {
+  const id = String(run._id)
+  if (openRunId.value === id) { openRunId.value = ''; return }
+  openRunId.value = id
+  if (runDetailCache[id]) {
+    runDetail.loading = false
+    runDetail.error = ''
+    runDetail.data = runDetailCache[id]
+  } else {
+    loadRunDetail(id)
+  }
+}
+
 function clearRunFilters() {
   runOkFilter.value = ''
   runJobFilter.value = []
@@ -729,6 +825,9 @@ onUnmounted(() => {
 .live-dot--on::before { background: var(--bs-success); }
 .endpoint-row { padding: .15rem 0; }
 .endpoint-job { min-width: 4.5rem; }
+.run-stats { max-width: 40rem; }
+.run-stats th, .run-stats td { background: transparent; }
+.run-errors { max-height: 16rem; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
 .last-error { max-width: 22rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .alert-slide-enter-active { transition: all .2s ease; }
 .alert-slide-enter-from   { opacity: 0; transform: translateY(-4px); }

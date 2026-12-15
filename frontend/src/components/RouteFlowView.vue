@@ -280,7 +280,7 @@ onBeforeUnmount(() => {
 .rfv-node.is-turn > .rfv-arrow { color: var(--sf-accent-text, var(--sf-accent)); }
 .rfv-mark {
   flex: 0 0 auto; width: 1.75rem; height: 1.75rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  font-size: .9rem; font-weight: 600; color: var(--sf-text); background: var(--sf-bg-2, rgba(0, 0, 0, .25));
+  font-size: var(--sf-fs-sm); font-weight: 600; color: var(--sf-text); background: var(--sf-bg-2, rgba(0, 0, 0, .25));
   border: 2px solid var(--sf-border-hi); cursor: pointer; padding: 0;
 }
 .rfv-mark:hover { border-color: var(--sf-accent); }
@@ -294,13 +294,13 @@ onBeforeUnmount(() => {
 .rfv-dock { color: rgb(255, 163, 26); }
 .rfv-xl { color: rgb(168, 107, 255); }
 .rfv-cargo.is-over { color: rgb(var(--bs-danger-rgb)); font-weight: 600; }
-.rfv-hint { margin-top: .3rem; font-size: .8rem; color: var(--sf-text-muted); }
+.rfv-hint { margin-top: .3rem; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); }
 .rfv-tip {
   position: fixed; z-index: 1200; pointer-events: none; width: min(24rem, calc(100vw - 16px)); padding: .65rem .8rem;
   border: 1px solid var(--sf-border-hi); border-radius: .5rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
 }
 .rfv-path { font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
-.rfv-facts { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: .1rem .6rem; margin: .45rem 0 0; font-size: .9rem; }
+.rfv-facts { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: .1rem .6rem; margin: .45rem 0 0; font-size: var(--sf-fs-sm); }
 .rfv-facts dt { color: var(--sf-text-muted); font-weight: 400; }
 .rfv-facts dd { margin: 0; }
 </style>
