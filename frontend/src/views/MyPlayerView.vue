@@ -778,7 +778,7 @@ const {
 
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
 const {
-  fleet, loadingFleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, fleetShipCount, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, PRICE_CURRENCY_OPTIONS, fleetSheetCount, myFleetHasFilter, fleetFilters, myFleetTypeOptions, myFleetSizeOptions, myFleetMfrOptions, myFleetRoleOptions, filteredFleet, myFleetSort, filteredFleetShipCount, fleetScuOf, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetInfoFields, fleetUnitLoadouts, fleetEditRow, fleetEditOpen, openFleetEdit, openMyFleet, toggleMyFleet, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported, removeFleet,
+  fleet, loadingFleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, fleetShipCount, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, PRICE_CURRENCY_OPTIONS, fleetSheetCount, myFleetHasFilter, fleetFilters, myFleetTypeOptions, myFleetSizeOptions, myFleetMfrOptions, myFleetRoleOptions, filteredFleet, myFleetSort, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetInfoFields, fleetUnitLoadouts, fleetEditRow, fleetEditOpen, openFleetEdit, openMyFleet, toggleMyFleet, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported, removeFleet,
 } = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 
 
@@ -1739,7 +1739,7 @@ provide('myPlayerPage', {
   bpSheetCount, bpUnregisteredOnly, clearBpFilter, clearMyFleetFilters, confirmDeleteKey, deletingKey, dismantleHits,
   dismantleMap, dismantleOptions, filteredBlueprints, filteredFleet, filteredFleetShipCount, filteredHistory,
   filteredInventory, fleet, fleetCardTarget, fleetDataOpen, fleetImportOpen, fleetInfoFields, fleetLoaded,
-  fleetScuOf, fleetSheetCount, fleetShipCount, fleetUnitLoadouts, fmtAuec, fmtAuecPerUsd, fmtUsd, formatTs, history,
+  fleetScuOf, fleetUsdLabel, fleetSheetCount, fleetShipCount, fleetUnitLoadouts, fmtAuec, fmtAuecPerUsd, fmtUsd, formatTs, history,
   historyOpen, historySort, inventorySort, isGuest, isPhone, itemTypeOptions, itemsBpActive, itemsBpUnregShown,
   itemsBpUnregisteredOnly, itemsVehActive, loadBlueprints, loadFleet, loadingBlueprints, loadingFleet,
   loadingHistory, loadingInventory, locLabel, locations, myBpSort, myBpTypes, myFleetAcquire, myFleetConceptOnly,

@@ -94,8 +94,8 @@
         </div>
         <div v-if="fleet.length || myFleetHasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
           <span v-if="fleet.length && !itemsVehActive" class="small text-muted">
-            <template v-if="myFleetHasFilter">符合 {{ filteredFleet.length }} 款、{{ filteredFleetShipCount }} 艘、{{ scuLabel(fleetScuOf(filteredFleet)) }} · </template>
-            共 {{ fleet.length }} 款、{{ fleetShipCount }} 艘、載貨 {{ scuLabel(fleetScuOf(fleet)) }}
+            <template v-if="myFleetHasFilter">符合 {{ filteredFleet.length }} 款、{{ filteredFleetShipCount }} 艘、{{ scuLabel(fleetScuOf(filteredFleet)) }}、{{ fleetUsdLabel(filteredFleet) }} · </template>
+            共 {{ fleet.length }} 款、{{ fleetShipCount }} 艘、載貨 {{ scuLabel(fleetScuOf(fleet)) }}、{{ fleetUsdLabel(fleet) }}
           </span>
           <button v-if="myFleetHasFilter && !isPhone" type="button" class="btn btn-sm btn-warning ms-auto" @click="clearMyFleetFilters">清除篩選</button>
         </div>
@@ -235,7 +235,7 @@ import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
 
 
 const {
-  fleetDataOpen, fleetImportOpen, loadFleet, fleetCardTarget, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions, itemsVehActive, myFleetAcquire, VEHICLE_ACQUIRE_OPTIONS, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions, myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, PRICE_CURRENCIES, SCU_RANGE, fleet, myFleetHasFilter, filteredFleet, filteredFleetShipCount, scuLabel, fleetScuOf, fleetShipCount, isPhone, loadingFleet, fleetLoaded, myFleetSort, MY_FLEET_SORT_OPTIONS, fleetUnitLoadouts, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd, fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, openFleetEdit, openMyFleet, toggleMyFleet, confirmDeleteKey, deletingKey, removeFleet, fleetInfoFields, isGuest, activePane,
+  fleetDataOpen, fleetImportOpen, loadFleet, fleetCardTarget, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions, itemsVehActive, myFleetAcquire, VEHICLE_ACQUIRE_OPTIONS, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions, myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, PRICE_CURRENCIES, SCU_RANGE, fleet, myFleetHasFilter, filteredFleet, filteredFleetShipCount, scuLabel, fleetScuOf, fleetUsdLabel, fleetShipCount, isPhone, loadingFleet, fleetLoaded, myFleetSort, MY_FLEET_SORT_OPTIONS, fleetUnitLoadouts, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd, fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, openFleetEdit, openMyFleet, toggleMyFleet, confirmDeleteKey, deletingKey, removeFleet, fleetInfoFields, isGuest, activePane,
 } = inject('myPlayerPage')
 </script>
 

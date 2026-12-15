@@ -111,6 +111,17 @@ export function useMyFleet($p) {
     filteredFleet.value.reduce((n, r) => n + (r.quantity || 0), 0))
   // 載貨量合計（每款的貨艙 × 艘數）
   const fleetScuOf = rows => rows.reduce((n, r) => n + (r.vehicle?.cargo_capacity_scu || 0) * (r.quantity || 0), 0)
+  // 官網現金價合計（vehicle_master.msrp × 艘數）；沒有官網價的款數另外標（概念船、遊戲內才買得到的…）
+  function fleetUsdLabel(rows) {
+    let total = 0
+    let missing = 0
+    for (const r of rows) {
+      const usd = Number(r.vehicle?.msrp)
+      if (usd > 0) total += usd * (r.quantity || 0)
+      else missing += 1
+    }
+    return `官網價 ${fmtUsd(total)}${missing ? `（${missing} 款無官網價）` : ''}`
+  }
 
   function clearMyFleetFilters() {
     myFleetQuery.value = ''
@@ -347,6 +358,7 @@ export function useMyFleet($p) {
     myFleetSort,
     filteredFleetShipCount,
     fleetScuOf,
+    fleetUsdLabel,
     clearMyFleetFilters,
     showFleetError,
     loadFleet,
