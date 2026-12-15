@@ -12,7 +12,7 @@
 -->
 <template>
   <div v-if="player">
-    <RouterLink :to="adminPath('/players')" class="btn btn-sm btn-outline-secondary mb-3">
+    <RouterLink :to="backTo" class="btn btn-sm btn-outline-secondary mb-3">
       <i class="bi bi-arrow-left me-1"></i>返回玩家列表
     </RouterLink>
 
@@ -48,10 +48,6 @@
       </span>
     </h6>
 
-    <!-- 錯誤要跟空狀態分開顯示：後端壞掉被渲染成「尚無資料」是最容易
-         誤判的失敗模式，這一頁先前就是這樣（見檔頭說明）。 -->
-    <div v-if="stockError" class="alert alert-warning py-2">{{ stockError }}</div>
-
     <div class="card shadow-sm border-0">
       <div class="card-body p-0">
         <div style="overflow-x:auto">
@@ -65,28 +61,25 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loadingStock">
-                <td colspan="4" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中…
-                </td>
-              </tr>
-              <tr v-else-if="!stock.length && !stockError">
-                <td colspan="4" class="text-center py-4 text-muted">這位玩家目前沒有登記任何庫存</td>
-              </tr>
-              <tr v-else v-for="row in stockSort.sorted.value" :key="`${row.item_id}-${row.location}-${row.container}`">
-                <td class="ps-3 fw-semibold">
-                  {{ row.item_name_zh || row.item_name }}
-                  <span v-if="row.item_name_zh" class="small text-muted">{{ row.item_name }}</span>
-                  <i v-if="row.item_retired" class="bi bi-exclamation-triangle text-warning ms-1"
-                    title="這個物品已從遊戲主檔移除（舊 patch）"></i>
-                </td>
-                <td class="small">
-                  {{ row.location || '—' }}
-                  <span v-if="row.container" class="text-muted">／{{ row.container }}</span>
-                </td>
-                <td class="text-end">{{ row.quantity }}</td>
-                <td class="text-end pe-3 text-muted small">{{ row.total_scu ?? '—' }}</td>
-              </tr>
+              <!-- 錯誤要跟空狀態分開顯示：後端壞掉被渲染成「尚無資料」是最容易
+                   誤判的失敗模式，這一頁先前就是這樣（見檔頭說明）。 -->
+              <SfStateRow :colspan="4" :loading="loadingStock" :error="stockError" :empty="!stock.length"
+                empty-text="這位玩家目前沒有登記任何庫存" @retry="player && loadStock(player.star_citizen_id)">
+                <tr v-for="row in stockSort.sorted.value" :key="`${row.item_id}-${row.location}-${row.container}`">
+                  <td class="ps-3 fw-semibold">
+                    {{ row.item_name_zh || row.item_name }}
+                    <span v-if="row.item_name_zh" class="small text-muted">{{ row.item_name }}</span>
+                    <i v-if="row.item_retired" class="bi bi-exclamation-triangle text-warning ms-1"
+                      title="這個物品已從遊戲主檔移除（舊 patch）"></i>
+                  </td>
+                  <td class="small">
+                    {{ row.location || '—' }}
+                    <span v-if="row.container" class="text-muted">／{{ row.container }}</span>
+                  </td>
+                  <td class="text-end">{{ row.quantity }}</td>
+                  <td class="text-end pe-3 text-muted small">{{ row.total_scu ?? '—' }}</td>
+                </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -96,7 +89,7 @@
 
   <div v-else-if="notFound" class="text-center text-muted py-5">
     <p class="mb-2">找不到這位玩家（可能已被移除）。</p>
-    <RouterLink :to="adminPath('/players')" class="btn btn-sm btn-outline-secondary">返回玩家列表</RouterLink>
+    <RouterLink :to="backTo" class="btn btn-sm btn-outline-secondary">返回玩家列表</RouterLink>
   </div>
 
   <div v-else class="text-center text-muted py-5">
@@ -110,11 +103,15 @@ import { useRoute } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { inventoryApi, blueprintApi } from '@/api'
 import SortTh from '@/components/SortTh.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
+import { useBackTo } from '@/composables/useBackTo'
 
 const route = useRoute()
 const store = usePlayerStore()
+// 從玩家列表點進來時，「返回玩家列表」回到原本的條件／排序（pl_*）
+const backTo = useBackTo(adminPath('/players'))
 
 const stock          = ref([])
 const stockSort = useTableSort(stock, { accessors: {
