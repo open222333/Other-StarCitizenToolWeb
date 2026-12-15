@@ -1088,13 +1088,33 @@ def sync_runs():
         name: limit
         type: integer
         default: 20
+      - in: query
+        name: offset
+        type: integer
+        default: 0
+      - in: query
+        name: ok
+        type: string
+        description: 1＝只看成功、0＝只看失敗；不給＝全部
+      - in: query
+        name: job
+        type: string
+        description: 同步項目 key，逗號分隔（含任一個即列出）
     responses:
       200:
-        description: 成功
+        description: 成功（data 為紀錄陣列；total 為符合條件的總筆數）
     """
     limit = request.args.get('limit', 20, type=int)
     limit = max(1, min(limit, 100))
-    return jsonify({'success': True, 'data': SyncRun.recent(limit=limit)})
+    offset = max(0, request.args.get('offset', 0, type=int))
+    ok_arg = (request.args.get('ok') or '').strip()
+    ok = True if ok_arg == '1' else False if ok_arg == '0' else None
+    jobs = [j.strip() for j in (request.args.get('job') or '').split(',') if j.strip()][:50]
+    return jsonify({
+        'success': True,
+        'data': SyncRun.recent(limit=limit, offset=offset, ok=ok, jobs=jobs),
+        'total': SyncRun.count(ok=ok, jobs=jobs),
+    })
 
 
 def _job_counts() -> dict:

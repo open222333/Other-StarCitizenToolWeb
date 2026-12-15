@@ -236,6 +236,8 @@ def ensure_indexes():
     # 同步執行紀錄只保留 90 天（TTL 索引，MongoDB 每分鐘清一次；started_at 是 datetime）。
     # 舊版是同一個欄位的一般索引，選項不同不能直接 create_index，見 _ensure_ttl。
     _ensure_ttl(db['sync_runs'], [('started_at', DESCENDING)], SYNC_RUNS_TTL_SECONDS)
+    # 同步排程頁的同步紀錄可依項目篩選（/item/sync-runs?job=…）
+    db['sync_runs'].create_index([('jobs', ASCENDING), ('started_at', DESCENDING)])
 
     # ── 庫存 ──────────────────────────────────────────────────────────
     # 同一儲位的同物品只能有一筆，入庫靠這個索引做 $inc upsert

@@ -307,7 +307,14 @@ export const itemApi = {
   list:          (params)    => apiFetch(`/item/${qs(params)}`),
   facets:        ()          => apiFetch('/item/facets'),
   syncStatus:    ()          => apiFetch('/item/sync-status'),
-  syncRuns:      (limit)     => apiFetch(`/item/sync-runs?limit=${limit || 20}`),
+  // filters：{ offset, ok: '1'|'0'|'', job: [key…] }
+  syncRuns:      (limit, filters = {}) => {
+    const qs = new URLSearchParams({ limit: String(limit || 20) })
+    if (filters.offset) qs.set('offset', String(filters.offset))
+    if (filters.ok === '1' || filters.ok === '0') qs.set('ok', filters.ok)
+    if (filters.job?.length) qs.set('job', filters.job.join(','))
+    return apiFetch(`/item/sync-runs?${qs}`)
+  },
   syncNow:       (data)      => apiFetch('/item/sync', { method: 'POST', body: JSON.stringify(data || {}) }),
   syncJobs:      ()          => apiFetch('/item/sync-jobs'),
   updateSyncJob: (key, data) => apiFetch(`/item/sync-jobs/${key}`, { method: 'PUT', body: JSON.stringify(data || {}) }),

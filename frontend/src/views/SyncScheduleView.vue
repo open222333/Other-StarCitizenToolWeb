@@ -248,38 +248,46 @@
       </div>
     </div>
 
-    <!-- 同步紀錄 -->
+    <!-- 同步紀錄（可篩選結果／項目、分頁；後端 /item/sync-runs 的 ok／job／offset） -->
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <h6 class="fw-semibold mb-0">同步紀錄</h6>
+      <button class="btn btn-sm btn-link p-0" :disabled="runsLoading" @click="fetchSyncRuns(runOffset)">
+        <span v-if="runsLoading" class="spinner-border spinner-border-sm me-1"></span>
+        <i v-else class="bi bi-arrow-clockwise me-1"></i>重新整理
+      </button>
+    </div>
+    <AdminSearchCard :active="runFiltersActive" @clear="clearRunFilters">
+      <AdminSearchField label="項目" for-id="sync-run-job">
+        <MultiSelectFilter id="sync-run-job" v-model="runJobFilter" label="項目" :options="runJobOptions" block searchable placeholder="全部" />
+      </AdminSearchField>
+      <AdminSearchField label="結果" for-id="sync-run-ok">
+        <SfChoice id="sync-run-ok" v-model="runOkFilter" :options="[{ value: '1', label: '成功' }, { value: '0', label: '失敗' }]" label="結果" />
+      </AdminSearchField>
+    </AdminSearchCard>
     <div class="card border-0 shadow-sm">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <h6 class="fw-semibold mb-0">同步紀錄</h6>
-          <button class="btn btn-sm btn-link p-0" :disabled="runsLoading" @click="fetchSyncRuns">
-            <span v-if="runsLoading" class="spinner-border spinner-border-sm me-1"></span>
-            <i v-else class="bi bi-arrow-clockwise me-1"></i>重新整理
-          </button>
-        </div>
+      <div class="card-body p-0">
         <div style="overflow-x:auto">
           <table class="table table-sm table-hover align-middle mb-0 small">
             <thead class="table-light">
               <tr>
-                <SortTh :sort="runSort" field="started_at">開始時間</SortTh>
+                <SortTh :sort="runSort" field="started_at" class="ps-3">開始時間</SortTh>
                 <SortTh :sort="runSort" field="duration_s">耗時</SortTh>
                 <SortTh :sort="runSort" field="jobs">項目</SortTh>
                 <SortTh :sort="runSort" field="ok">結果</SortTh>
-                <SortTh :sort="runSort" field="note">備註</SortTh>
+                <SortTh :sort="runSort" field="note" class="pe-3">備註</SortTh>
               </tr>
             </thead>
             <tbody>
               <SfStateRow :colspan="5" :loading="runsLoading && !syncRuns.length" :error="syncRuns.length ? '' : runsError"
-                :empty="!syncRuns.length" empty-text="還沒有任何同步紀錄" @retry="fetchSyncRuns">
+                :empty="!syncRuns.length" :empty-text="runFiltersActive ? '查無符合條件的同步紀錄' : '還沒有任何同步紀錄'" @retry="fetchSyncRuns(runOffset)">
                 <tr v-for="run in runSort.sorted.value" :key="run._id">
-                  <td class="text-nowrap">{{ fmtTime(run.started_at) }}</td>
+                  <td class="text-nowrap ps-3">{{ fmtTime(run.started_at) }}</td>
                   <td class="text-nowrap">{{ fmtDuration(run.duration_s) }}</td>
                   <td>{{ runJobsLabel(run) }}</td>
                   <td>
                     <span class="badge" :class="run.ok ? 'bg-success' : 'bg-danger'">{{ run.ok ? '成功' : '失敗' }}</span>
                   </td>
-                  <td class="text-muted">{{ errorSummary(run) }}</td>
+                  <td class="text-muted pe-3">{{ errorSummary(run) }}</td>
                 </tr>
               </SfStateRow>
             </tbody>
@@ -287,18 +295,25 @@
         </div>
       </div>
     </div>
+    <SfPager class="mt-2" :total="runTotal" :offset="runOffset" :limit="RUNS_LIMIT" :loading="runsLoading"
+      :count="syncRuns.length" :has-more="syncRuns.length >= RUNS_LIMIT" admin @page="fetchSyncRuns" />
   </div>
 </template>
 
 <script setup>
 import { unlockInput } from '@/utils/secretInput'
 import { toast } from '@/utils/toast'
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { itemApi } from '@/api'
 import CronEditor from '@/components/CronEditor.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
+import SfPager from '@/components/SfPager.vue'
+import SfChoice from '@/components/SfChoice.vue'
+import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
+import AdminSearchCard from '@/components/AdminSearchCard.vue'
+import AdminSearchField from '@/components/AdminSearchField.vue'
 import { useTableSort } from '@/composables/useTableSort'
 
 const auth = useAuthStore()
@@ -447,7 +462,7 @@ async function fetchJobs() {
     }
     const active = jobs.value.some(j => j.running || j.queued)
     // 有項目剛結束 → 補抓同步紀錄（上次結果、下次時間在 jobs 裡已經更新了）
-    if (wasActive && !active) fetchSyncRuns()
+    if (wasActive && !active) fetchSyncRuns(runOffset.value)
     wasActive = active
     schedulePoll(active ? POLL_ACTIVE_MS : POLL_IDLE_MS)
   } finally {
@@ -619,23 +634,44 @@ const runSort = useTableSort(syncRuns, { accessors: {
 } })
 const runsLoading = ref(false)
 const runsError = ref('')
+const RUNS_LIMIT = 20
+const runOffset = ref(0)
+// 舊版後端不回 total 時當成 null（SfPager 改用本頁筆數判斷下一頁）
+const runTotal = ref(0)
+const runOkFilter = ref('')
+const runJobFilter = ref([])
+const runFiltersActive = computed(() => !!runOkFilter.value || runJobFilter.value.length > 0)
+const runJobOptions = computed(() => jobs.value.map(j => ({ value: j.key, label: j.label || j.key })))
+// 換條件回到第 1 頁；連續點選時只取最後一次的結果
+let runsSeq = 0
 
-async function fetchSyncRuns() {
+async function fetchSyncRuns(offset = runOffset.value) {
+  const seq = ++runsSeq
   runsLoading.value = true
   try {
-    const res = await itemApi.syncRuns(20)
+    const res = await itemApi.syncRuns(RUNS_LIMIT, { offset, ok: runOkFilter.value, job: runJobFilter.value })
     const body = res?.ok ? await res.json().catch(() => null) : null
+    if (seq !== runsSeq) return
     if (body?.success) {
       syncRuns.value = body.data || []
+      runTotal.value = typeof body.total === 'number' ? body.total : null
+      runOffset.value = offset
       runsError.value = ''
     } else {
       runsError.value = '讀取同步紀錄失敗。'
     }
   } catch {
-    runsError.value = '讀取同步紀錄失敗。'
+    if (seq === runsSeq) runsError.value = '讀取同步紀錄失敗。'
   } finally {
-    runsLoading.value = false
+    if (seq === runsSeq) runsLoading.value = false
   }
+}
+
+watch([runOkFilter, runJobFilter], () => fetchSyncRuns(0))
+
+function clearRunFilters() {
+  runOkFilter.value = ''
+  runJobFilter.value = []
 }
 
 function runJobsLabel(run) {
@@ -664,7 +700,7 @@ function onVisibility() {
 
 onMounted(() => {
   fetchJobs()
-  fetchSyncRuns()
+  fetchSyncRuns(0)
   fetchUexToken()
   tickTimer = setInterval(() => { now.value = Date.now() }, 1000)
   document.addEventListener('visibilitychange', onVisibility)

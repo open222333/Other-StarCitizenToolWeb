@@ -1147,5 +1147,23 @@ class SyncRun:
         return cls._col().find_one(sort=[('started_at', -1)])
 
     @classmethod
-    def recent(cls, limit: int = 10) -> list:
-        return list(cls._col().find({}, {'stats': 0}).sort('started_at', -1).limit(limit))
+    def _filter(cls, ok: Optional[bool] = None, jobs: Optional[list] = None) -> dict:
+        """同步紀錄的篩選條件：ok＝只看成功／失敗；jobs＝含任一個同步項目（新版紀錄的 jobs 欄位）。"""
+        query: dict = {}
+        if ok is not None:
+            query['ok'] = ok
+        if jobs:
+            query['jobs'] = {'$in': list(jobs)}
+        return query
+
+    @classmethod
+    def recent(cls, limit: int = 10, offset: int = 0, ok: Optional[bool] = None,
+               jobs: Optional[list] = None) -> list:
+        cursor = cls._col().find(cls._filter(ok, jobs), {'stats': 0}).sort('started_at', -1)
+        if offset:
+            cursor = cursor.skip(offset)
+        return list(cursor.limit(limit))
+
+    @classmethod
+    def count(cls, ok: Optional[bool] = None, jobs: Optional[list] = None) -> int:
+        return cls._col().count_documents(cls._filter(ok, jobs))

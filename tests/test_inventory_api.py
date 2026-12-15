@@ -884,6 +884,35 @@ def test_sync_runs_limit_is_capped(client, auth_headers):
     assert len(body['data']) == 100, 'limit 應被夾到上限 100'
 
 
+
+def test_sync_runs_filters_and_paging(client, auth_headers):
+    """同步紀錄可依結果（ok）、項目（job）篩選，用 offset 換頁，並回傳符合條件的總數。"""
+    from datetime import datetime, timedelta
+    now = datetime.utcnow()
+    get_db()['sync_runs'].insert_many([
+        {'_id': 'r0', 'started_at': now, 'ok': True, 'jobs': ['items'], 'errors': []},
+        {'_id': 'r1', 'started_at': now - timedelta(minutes=1), 'ok': False, 'jobs': ['uex'], 'errors': ['x']},
+        {'_id': 'r2', 'started_at': now - timedelta(minutes=2), 'ok': True, 'jobs': ['uex', 'items'], 'errors': []},
+        {'_id': 'r3', 'started_at': now - timedelta(minutes=3), 'ok': False, 'jobs': ['missions'], 'errors': ['y']},
+    ])
+
+    body = client.get('/item/sync-runs', headers=auth_headers).get_json()
+    assert body['total'] == 4
+
+    body = client.get('/item/sync-runs?ok=0', headers=auth_headers).get_json()
+    assert [r['_id'] for r in body['data']] == ['r1', 'r3']
+    assert body['total'] == 2
+
+    body = client.get('/item/sync-runs?job=uex', headers=auth_headers).get_json()
+    assert [r['_id'] for r in body['data']] == ['r1', 'r2']
+
+    body = client.get('/item/sync-runs?job=uex,missions&ok=1', headers=auth_headers).get_json()
+    assert [r['_id'] for r in body['data']] == ['r2']
+
+    body = client.get('/item/sync-runs?limit=2&offset=2', headers=auth_headers).get_json()
+    assert [r['_id'] for r in body['data']] == ['r2', 'r3']
+    assert body['total'] == 4
+
 def test_sync_jobs_list_and_update(client, auth_headers):
     """排程頁：每個資料庫一列，各自有下次執行時間，可以個別修改。"""
     body = client.get('/item/sync-jobs', headers=auth_headers).get_json()
