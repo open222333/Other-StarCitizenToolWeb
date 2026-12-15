@@ -154,18 +154,9 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading && !jobs.length">
-                <td colspan="7" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed && !jobs.length">
-                <td colspan="7" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取同步排程失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="fetchJobs">重試</button>
-                </td>
-              </tr>
-              <tr v-for="job in jobSort.sorted.value" v-else :key="job.key" :class="{ 'table-primary': job.running }">
+              <SfStateRow :colspan="7" :loading="loading && !jobs.length"
+                :error="loadFailed && !jobs.length ? '讀取同步排程失敗。' : ''" @retry="fetchJobs">
+              <tr v-for="job in jobSort.sorted.value" :key="job.key" :class="{ 'table-primary': job.running }">
                 <td class="ps-3 fw-semibold text-nowrap">
                   {{ job.label }}
                   <span v-if="job.running" class="badge bg-primary ms-1">同步中</span>
@@ -250,6 +241,7 @@
                   <div v-if="uexError" class="text-danger mt-1">{{ uexError }}</div>
                 </td>
               </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -278,21 +270,18 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="runsLoading && !syncRuns.length">
-                <td colspan="5" class="text-center py-4 text-muted">載入中…</td>
-              </tr>
-              <tr v-else-if="!syncRuns.length">
-                <td colspan="5" class="text-center py-4 text-muted">還沒有任何同步紀錄</td>
-              </tr>
-              <tr v-for="run in runSort.sorted.value" v-else :key="run._id">
-                <td class="text-nowrap">{{ fmtTime(run.started_at) }}</td>
-                <td class="text-nowrap">{{ fmtDuration(run.duration_s) }}</td>
-                <td>{{ runJobsLabel(run) }}</td>
-                <td>
-                  <span class="badge" :class="run.ok ? 'bg-success' : 'bg-danger'">{{ run.ok ? '成功' : '失敗' }}</span>
-                </td>
-                <td class="text-muted">{{ errorSummary(run) }}</td>
-              </tr>
+              <SfStateRow :colspan="5" :loading="runsLoading && !syncRuns.length" :error="syncRuns.length ? '' : runsError"
+                :empty="!syncRuns.length" empty-text="還沒有任何同步紀錄" @retry="fetchSyncRuns">
+                <tr v-for="run in runSort.sorted.value" :key="run._id">
+                  <td class="text-nowrap">{{ fmtTime(run.started_at) }}</td>
+                  <td class="text-nowrap">{{ fmtDuration(run.duration_s) }}</td>
+                  <td>{{ runJobsLabel(run) }}</td>
+                  <td>
+                    <span class="badge" :class="run.ok ? 'bg-success' : 'bg-danger'">{{ run.ok ? '成功' : '失敗' }}</span>
+                  </td>
+                  <td class="text-muted">{{ errorSummary(run) }}</td>
+                </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -309,6 +298,7 @@ import { useAuthStore } from '@/stores/auth'
 import { itemApi } from '@/api'
 import CronEditor from '@/components/CronEditor.vue'
 import SortTh from '@/components/SortTh.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
 
 const auth = useAuthStore()
@@ -628,13 +618,21 @@ const runSort = useTableSort(syncRuns, { accessors: {
   jobs: r => runJobsLabel(r), ok: r => !!r.ok, note: r => errorSummary(r),
 } })
 const runsLoading = ref(false)
+const runsError = ref('')
 
 async function fetchSyncRuns() {
   runsLoading.value = true
   try {
     const res = await itemApi.syncRuns(20)
     const body = res?.ok ? await res.json().catch(() => null) : null
-    if (body?.success) syncRuns.value = body.data || []
+    if (body?.success) {
+      syncRuns.value = body.data || []
+      runsError.value = ''
+    } else {
+      runsError.value = '讀取同步紀錄失敗。'
+    }
+  } catch {
+    runsError.value = '讀取同步紀錄失敗。'
   } finally {
     runsLoading.value = false
   }

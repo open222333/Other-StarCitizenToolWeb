@@ -50,36 +50,21 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="6" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="6" class="text-center py-4">
-                  <span class="text-warning">
-                    <i class="bi bi-exclamation-triangle me-1"></i>讀取紀錄失敗。
-                  </span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!logs.length">
-                <td colspan="6" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的紀錄。' : '尚無紀錄' }}
-                </td>
-              </tr>
-              <tr v-for="l in logs" :key="l._id" v-else>
-                <td class="ps-3 text-muted small">{{ fmtDate(l.created_at) }}</td>
-                <td class="fw-semibold">{{ l.username }}</td>
-                <td>{{ l.action }}</td>
-                <td class="text-muted small">{{ l.detail || '—' }}</td>
-                <td class="small font-monospace text-nowrap">{{ l.ip || '—' }}</td>
-                <td class="pe-3">
-                  <span :class="`badge bg-${l.success ? 'success' : 'danger'}`">
-                    {{ l.success ? '成功' : '失敗' }}
-                  </span>
-                </td>
-              </tr>
+              <SfStateRow :colspan="6" :loading="loading" :error="loadFailed ? '讀取紀錄失敗。' : ''"
+                :empty="!logs.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的紀錄。' : '尚無紀錄'" @retry="reload(offset)">
+                <tr v-for="l in logs" :key="l._id">
+                  <td class="ps-3 text-muted small">{{ fmtDate(l.created_at) }}</td>
+                  <td class="fw-semibold">{{ l.username }}</td>
+                  <td>{{ l.action }}</td>
+                  <td class="text-muted small">{{ l.detail || '—' }}</td>
+                  <td class="small font-monospace text-nowrap">{{ l.ip || '—' }}</td>
+                  <td class="pe-3">
+                    <span :class="`badge bg-${l.success ? 'success' : 'danger'}`">
+                      {{ l.success ? '成功' : '失敗' }}
+                    </span>
+                  </td>
+                </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -99,6 +84,7 @@ import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SortTh from '@/components/SortTh.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import SfPager from '@/components/SfPager.vue'
 import { useTableSort } from '@/composables/useTableSort'
 

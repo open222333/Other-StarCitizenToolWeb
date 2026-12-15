@@ -215,7 +215,7 @@ async function openLinked(id) {
 .md-sub { font-size: .9rem; }
 .md-chance { color: var(--sf-accent-2-text, var(--sf-accent-2)); font-weight: 600; }
 .md-count { color: var(--sf-text-strong); }
-.md-facts { font-size: .95rem; }
+.md-facts { font-size: var(--sf-fs-sm); }
 .md-linked-host { display: contents; }
 .md-links { display: flex; flex-wrap: wrap; gap: .35rem; }
 .md-link { text-align: left; white-space: normal; }

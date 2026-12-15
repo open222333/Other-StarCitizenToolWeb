@@ -218,7 +218,7 @@ import SfChoice from '@/components/SfChoice.vue'
  * 查詢條件記在網址（?tab=search&q=…&p=…，鍵名見 SEARCH_URL_KEYS），重新整理或貼給隊友都是同一個查詢。
  * 選項資料（物品類型樹、藍圖類型、船艦 facets、地點）由 MyPlayerView 載入後傳進來，跟倉庫、艦隊共用。
  */
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AutocompleteField from '@/components/AutocompleteField.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
@@ -318,7 +318,7 @@ function clearTree(prefix) {
 }
 
 // ── 查詢持有資訊的共同條件（名稱、玩家），三部分（物品／藍圖／船艦）都套用 ──
-// 名稱：打字就當關鍵字篩（停手 350ms 再查，三部分都用同一個關鍵字）；從候選清單選定了某個東西，
+// 名稱：打字就當關鍵字篩（停手 300ms 再查，三部分都用同一個關鍵字）；從候選清單選定了某個東西，
 // 它那一類改用精確值（物品 item_id、藍圖英文名、船 vehicle_id），另外兩類仍用欄位上的文字當關鍵字。
 const whoName = ref('')
 const whoPick = ref(null)          // { kind: 'item'|'bp'|'vehicle', id, name }
@@ -326,8 +326,9 @@ const whoNameQuery = ref('')
 let whoNameTimer = null
 watch(whoName, (v) => {
   clearTimeout(whoNameTimer)
-  whoNameTimer = setTimeout(() => { whoNameQuery.value = (v || '').trim() }, 350)
+  whoNameTimer = setTimeout(() => { whoNameQuery.value = (v || '').trim() }, 300)
 })
+onBeforeUnmount(() => clearTimeout(whoNameTimer))
 // 玩家：id 或暱稱都能找，選定才算數
 const whoPlayerText = ref('')
 const whoPlayerScid = ref('')

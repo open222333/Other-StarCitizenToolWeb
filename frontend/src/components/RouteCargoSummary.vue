@@ -30,6 +30,6 @@ const fmt = v => Math.round(Number(v) || 0).toLocaleString('en-US')
 
 <style scoped>
 .rcs { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
-.rcs-crates { font-size: .85rem; color: var(--sf-text-muted); }
+.rcs-crates { font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
 .rcs-inline { column-gap: .75rem; }
 </style>

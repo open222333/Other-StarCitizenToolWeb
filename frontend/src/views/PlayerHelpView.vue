@@ -497,26 +497,26 @@ onBeforeUnmount(() => {
   padding: .2rem .5rem; line-height: 1.4; border-radius: 0 .3rem .3rem 0;
 }
 .help-outline .help-outline__sec { font-weight: 600; color: var(--sf-text); margin-top: .35rem; }
-.help-outline .help-outline__sub { padding-left: 1.1rem; font-size: .9rem; }
+.help-outline .help-outline__sub { padding-left: 1.1rem; font-size: var(--sf-fs-sm); }
 .help-outline .help-outline__sec:hover, .help-outline .help-outline__sub:hover { color: var(--sf-accent-text, var(--sf-accent)); background: var(--sf-hover-bg, rgba(127, 127, 127, .08)); }
 .help-outline .help-outline__sec.active { color: var(--sf-accent-text, var(--sf-accent)); }
 .help-outline .help-outline__sub.active { color: var(--sf-accent-text, var(--sf-accent)); border-left-color: var(--sf-accent);
   background: rgba(var(--sf-accent-rgb), .1); }
 .help-h3 { scroll-margin-top: 1rem; }
 .help-head { margin-bottom: 1rem; }
-.help-title { font-size: 1.6rem; font-weight: 700; margin: 0; color: var(--sf-text-strong, var(--sf-text)); }
+.help-title { font-size: var(--sf-fs-xl); font-weight: 700; margin: 0; color: var(--sf-text-strong, var(--sf-text)); }
 .help-toc { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .9rem; }
 .help-toc__item {
   display: inline-flex; align-items: center; padding: .3rem .75rem; border-radius: 999px;
   border: 1px solid var(--sf-border-hi); background: var(--sf-chip-bg); color: var(--sf-text);
-  font-size: 1rem; text-decoration: none;
+  font-size: var(--sf-fs-base); text-decoration: none;
 }
 .help-toc__item:hover { border-color: var(--sf-accent); color: var(--sf-accent-text, var(--sf-accent)); }
 .help-card { margin-bottom: 1rem; scroll-margin-top: 1rem; }
-.help-h2 { font-size: 1.3rem; font-weight: 700; margin-bottom: .5rem; color: var(--sf-accent-text, var(--sf-accent)); }
-.help-h3 { font-size: 1.05rem; font-weight: 700; margin: .75rem 0 .35rem; color: var(--sf-text-strong, var(--sf-text)); }
-.help-intro { color: var(--sf-text-muted); font-size: 1rem; margin-bottom: .25rem; }
-.help-list { margin: 0; padding-left: 1.25rem; font-size: 1rem; line-height: 1.7; color: var(--sf-text); }
+.help-h2 { font-size: var(--sf-fs-lg); font-weight: 700; margin-bottom: .5rem; color: var(--sf-accent-text, var(--sf-accent)); }
+.help-h3 { font-size: var(--sf-fs-md); font-weight: 700; margin: .75rem 0 .35rem; color: var(--sf-text-strong, var(--sf-text)); }
+.help-intro { color: var(--sf-text-muted); font-size: var(--sf-fs-base); margin-bottom: .25rem; }
+.help-list { margin: 0; padding-left: 1.25rem; font-size: var(--sf-fs-base); line-height: 1.7; color: var(--sf-text); }
 .help-list li + li { margin-top: .2rem; }
 .help-fig { margin: .75rem 0 .25rem; }
 .help-fig a { display: block; }
@@ -524,5 +524,5 @@ onBeforeUnmount(() => {
   display: block; width: 100%; height: auto; border-radius: .5rem;
   border: 1px solid var(--sf-border-hi); background: var(--sf-chip-bg);
 }
-.help-fig figcaption { margin-top: .35rem; font-size: 1rem; color: var(--sf-text-muted); text-align: center; }
+.help-fig figcaption { margin-top: .35rem; font-size: var(--sf-fs-base); color: var(--sf-text-muted); text-align: center; }
 </style>

@@ -64,25 +64,8 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="loading">
-                  <td colspan="6" class="text-center py-4 text-muted">
-                    <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                  </td>
-                </tr>
-                <tr v-else-if="loadFailed">
-                  <td colspan="6" class="text-center py-4">
-                    <span class="text-warning">
-                      <i class="bi bi-exclamation-triangle me-1"></i>讀取藍圖失敗。
-                    </span>
-                    <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                  </td>
-                </tr>
-                <tr v-else-if="!blueprints.length">
-                  <td colspan="6" class="text-center py-4 text-muted">
-                    {{ hasActiveFilters ? '沒有符合篩選條件的藍圖。' : '尚無藍圖資料' }}
-                  </td>
-                </tr>
-                <template v-else>
+                <SfStateRow :colspan="6" :loading="loading" :error="loadFailed ? '讀取藍圖失敗。' : ''"
+                  :empty="!blueprints.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的藍圖。' : '尚無藍圖資料'" @retry="reload(offset)">
                   <tr v-for="bp in blueprints" :key="bp._id">
                     <td class="ps-3 fw-semibold">
                       {{ bp.name }}<span v-if="bp.name_zh" class="text-muted">（{{ bp.name_zh }}）</span>
@@ -100,7 +83,7 @@
                       </button>
                     </td>
                   </tr>
-                </template>
+                </SfStateRow>
               </tbody>
             </table>
           </div>
@@ -130,6 +113,7 @@ import BlueprintMasterBrowser from '@/components/BlueprintMasterBrowser.vue'
 import AdminSearchCard       from '@/components/AdminSearchCard.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { escapeHtml } from '@/utils/html'
 import AdminSearchField      from '@/components/AdminSearchField.vue'

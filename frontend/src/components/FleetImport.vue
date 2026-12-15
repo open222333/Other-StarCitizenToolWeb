@@ -177,8 +177,8 @@ function reset() {
 </script>
 
 <style scoped>
-.fleet-import-meta { color: var(--sf-text-muted); font-size: .95rem; }
+.fleet-import-meta { color: var(--sf-text-muted); font-size: var(--sf-fs-sm); }
 .fleet-import-changed { color: rgb(var(--bs-success-rgb)); font-weight: 700; }
-.fleet-import-unmatched { font-size: .95rem; }
+.fleet-import-unmatched { font-size: var(--sf-fs-sm); }
 .fleet-import-drop { outline: 2px dashed var(--sf-accent); outline-offset: -6px; }
 </style>

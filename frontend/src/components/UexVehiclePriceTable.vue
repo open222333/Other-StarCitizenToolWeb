@@ -35,33 +35,21 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="6" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="6" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取{{ title }}失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!rows.length">
-                <td colspan="6" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合條件的價格' : `還沒有${title}資料（到「資料同步排程」同步 UEX 價格）` }}
-                </td>
-              </tr>
-              <tr v-for="r in rows" :key="r.id">
-                <td class="ps-3 fw-semibold">{{ r.uex_vehicle.name || '—' }}</td>
-                <td>
-                  <span v-if="r.vehicle">{{ r.vehicle.name || r.vehicle.uuid }}</span>
-                  <span v-else class="badge bg-warning-subtle text-warning-emphasis">對不到</span>
-                </td>
-                <td class="small text-end text-nowrap">{{ fmtAuec(r.price) }}</td>
-                <td>{{ r.terminal.name || '—' }}</td>
-                <td class="small">{{ r.terminal.location.join(' › ') || '—' }}</td>
-                <td class="small text-nowrap pe-3">{{ fmtUexTime(r.date_modified) }}</td>
-              </tr>
+              <SfStateRow :colspan="6" :loading="loading" :error="loadFailed ? `讀取${title}失敗。` : ''"
+                :empty="!rows.length" :empty-text="hasActiveFilters ? '沒有符合條件的價格' : `還沒有${title}資料`"
+                @retry="reload(offset)">
+                <tr v-for="r in rows" :key="r.id">
+                  <td class="ps-3 fw-semibold">{{ r.uex_vehicle.name || '—' }}</td>
+                  <td>
+                    <span v-if="r.vehicle">{{ r.vehicle.name || r.vehicle.uuid }}</span>
+                    <span v-else class="badge bg-warning-subtle text-warning-emphasis">對不到</span>
+                  </td>
+                  <td class="small text-end text-nowrap">{{ fmtAuec(r.price) }}</td>
+                  <td>{{ r.terminal.name || '—' }}</td>
+                  <td class="small">{{ r.terminal.location.join(' › ') || '—' }}</td>
+                  <td class="small text-nowrap pe-3">{{ fmtUexTime(r.date_modified) }}</td>
+                </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -76,6 +64,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { vehicleApi } from '@/api'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import { useTableSort } from '@/composables/useTableSort'

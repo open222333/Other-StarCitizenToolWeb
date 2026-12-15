@@ -56,14 +56,7 @@
 
     <div class="card shadow-sm border-0">
       <div class="card-body p-0">
-        <div v-if="loading" class="text-center py-4 text-muted">
-          <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-        </div>
-        <div v-else-if="loadFailed" class="text-center py-4">
-          <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取商品資料失敗。</span>
-          <button class="btn btn-sm btn-link p-0 ms-1" @click="load">重試</button>
-        </div>
-        <div v-else style="overflow-x:auto">
+        <div style="overflow-x:auto">
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
               <tr>
@@ -78,11 +71,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!filtered.length">
-                <td colspan="8" class="text-center py-4 text-muted">
-                  {{ rows.length ? '沒有符合條件的商品' : '還沒有商品資料（到「資料同步排程」同步 UEX 價格）' }}
-                </td>
-              </tr>
+              <SfStateRow :colspan="8" :loading="loading" :error="loadFailed ? '讀取商品資料失敗。' : ''"
+                :empty="!filtered.length" :empty-text="rows.length ? '沒有符合條件的商品' : '還沒有商品資料'" @retry="load">
               <tr v-for="r in filtered" :key="r.id">
                 <td class="ps-3">
                   <span v-if="r.code" class="badge bg-primary-subtle text-primary-emphasis font-monospace code-badge">{{ r.code }}</span>
@@ -106,6 +96,7 @@
                   </div>
                 </td>
               </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -117,6 +108,7 @@
 
 <script setup>
 import SfChoice from '@/components/SfChoice.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { miningApi } from '@/api'

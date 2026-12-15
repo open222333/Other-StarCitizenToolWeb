@@ -4,10 +4,12 @@
   搜尋卡：「欄位」選要比對的欄位（空＝全部欄位）＋「關鍵字」（部分比對，數字也比對相等）；
   「條件」可以加好幾個（任何欄位，含 raw.xxx；包含／等於／大小／有沒有值），全部都要符合。
   後台「資料庫檢視」頁、礦物資料庫的「精煉站」分頁共用。
+  給了 url-prefix 時，欄位／關鍵字／條件／排序／頁碼記在網址（<前綴>f、q、w（條件 JSON）、s／d、p），
+  重新整理或貼連結是同一個畫面；換資料表時由父層清掉網址（例如資料庫檢視的 pick() 只留 c），這裡換表時不寫網址。
 -->
 <template>
   <div class="sf-scroll-anchor">
-    <AdminSearchCard :active="!!(field || query.trim() || activeConditions.length)" @clear="clearFilters">
+    <AdminSearchCard :active="!!(field || query.trim() || activeConditions.length)" :copy-link="!!urlPrefix" @clear="clearFilters">
       <AdminSearchField label="欄位" :for-id="`${uid}-field`" col="col-6 col-md-4 col-xl-3">
         <select :id="`${uid}-field`" v-model="field" class="form-select form-select-sm" @change="reload(0)">
           <option value="">全部欄位</option>
@@ -100,7 +102,9 @@
 
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { dataApi } from '@/api'
+import { urlStr } from '@/composables/useUrlSync'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import SortTh from '@/components/SortTh.vue'
@@ -110,6 +114,8 @@ import { useTableSort } from '@/composables/useTableSort'
 const props = defineProps({
   /** 資料表名稱（要在後端 src/models/data_browser.py 的 CATALOG 裡） */
   collection: { type: String, required: true },
+  /** 網址鍵前綴（例如 'dc_'）；沒給就不讀寫網址 */
+  urlPrefix: { type: String, default: '' },
 })
 
 
@@ -149,15 +155,62 @@ const activeConditions = computed(() => conditions
   .map(c => ({ field: c.field, op: c.op, value: NO_VALUE.has(c.op) ? '' : String(c.value).trim() })))
 const filtersParam = computed(() => (activeConditions.value.length ? JSON.stringify(activeConditions.value) : ''))
 
+// ── 網址（url-prefix）：開場讀一次，每次查詢時寫回 ──
+const route = useRoute()
+const router = useRouter()
+const urlKey = k => props.urlPrefix + k
+
+function readUrl() {
+  if (!props.urlPrefix) return 0
+  const qs = route.query
+  field.value = urlStr(qs[urlKey('f')])
+  query.value = urlStr(qs[urlKey('q')])
+  let saved = []
+  try { saved = JSON.parse(urlStr(qs[urlKey('w')]) || '[]') } catch { saved = [] }
+  if (Array.isArray(saved)) {
+    for (const c of saved.slice(0, MAX_CONDITIONS)) {
+      if (!c || typeof c.field !== 'string' || !OPS.some(o => o.value === c.op)) continue
+      conditions.push({ ...newCondition(), field: c.field, op: c.op, value: String(c.value ?? '') })
+    }
+  }
+  const s = urlStr(qs[urlKey('s')])
+  if (s) {
+    sort.sortKey.value = s
+    sort.sortDir.value = urlStr(qs[urlKey('d')]) === 'desc' ? 'desc' : 'asc'
+  }
+  const page = parseInt(urlStr(qs[urlKey('p')]), 10)
+  return page > 1 ? (page - 1) * limit : 0
+}
+
+function writeUrl() {
+  if (!props.urlPrefix) return
+  const next = {
+    [urlKey('f')]: field.value,
+    [urlKey('q')]: query.value.trim(),
+    [urlKey('w')]: filtersParam.value,
+    [urlKey('s')]: sort.sortKey.value || '',
+    [urlKey('d')]: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '',
+    [urlKey('p')]: offset.value > 0 ? String(Math.floor(offset.value / limit) + 1) : '',
+  }
+  const q = { ...route.query }
+  let changed = false
+  for (const [k, v] of Object.entries(next)) {
+    if (v) { if (urlStr(q[k]) !== v) { q[k] = v; changed = true } }
+    else if (k in q) { delete q[k]; changed = true }
+  }
+  if (changed) router.replace({ query: q })
+}
+
 let seq = 0
 let lastQuery = ''
-async function reload(newOffset = 0) {
+async function reload(newOffset = 0, { skipUrl = false } = {}) {
   const my = ++seq
   offset.value = newOffset
   loading.value = true
   error.value = ''
   openId.value = ''
   lastQuery = query.value.trim()
+  if (!skipUrl) writeUrl()
   const res = await dataApi.list(props.collection, {
     field: field.value, q: lastQuery, filters: filtersParam.value, ...sort.params.value, limit, offset: newOffset,
   })
@@ -213,14 +266,23 @@ watch(filtersParam, (v) => {
   condTimer = setTimeout(() => { lastFilters = v; reload(0) }, 400)
 })
 
+// 開場先從網址還原條件；之後換資料表就清空（網址由父層清）
+let firstLoad = true
 watch(() => props.collection, () => {
   field.value = ''
   query.value = ''
   conditions.splice(0)
-  lastFilters = ''
   lastQuery = ''
   sort.sortKey.value = ''
-  reload(0)
+  if (firstLoad) {
+    firstLoad = false
+    const start = readUrl()
+    lastFilters = filtersParam.value
+    reload(start)
+    return
+  }
+  lastFilters = ''
+  reload(0, { skipUrl: true })
 }, { immediate: true })
 </script>
 

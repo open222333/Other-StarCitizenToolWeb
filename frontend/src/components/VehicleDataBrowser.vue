@@ -195,17 +195,9 @@
           </div>
         </article>
       </div>
-      <SfPager v-if="total !== null" class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading" @page="goPage" />
-      <!-- 總數未知（只打關鍵字時）SfPager 算不出下一頁，用自己的 -->
-      <div v-else class="d-flex align-items-center justify-content-between mt-2">
-        <span class="sf-pager__info vdb-pager-info">第 {{ offset + 1 }}–{{ offset + rows.length }} 筆</span>
-        <div class="btn-group">
-          <button class="btn btn-sm btn-primary" :disabled="offset === 0 || loading"
-            @click="goPage(Math.max(0, offset - limit))">上一頁</button>
-          <button class="btn btn-sm btn-primary" :disabled="!hasNext || loading"
-            @click="goPage(offset + limit)">下一頁</button>
-        </div>
-      </div>
+      <!-- 總數未知（只打關鍵字時）：SfPager 用 count／has-more 判斷下一頁 -->
+      <SfPager class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading"
+        :count="rows.length" :has-more="hasNext" @page="goPage" />
     </SfState>
 
     <!-- 卡片模式的「詳細」：跳出視窗（移到 body，避免被外層「登記船艦資料」視窗裁掉） -->
@@ -516,5 +508,4 @@ async function goPage(newOffset) {
 @media (min-width: 768px) {
   .vdb-submit { position: sticky; bottom: .5rem; z-index: 10; }
 }
-.vdb-pager-info { font-size: .95rem; color: var(--bs-secondary-color); }
 </style>

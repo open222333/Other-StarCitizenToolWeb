@@ -1473,8 +1473,8 @@ function syncUrl() {
   if (activePane.value !== 'loadout') ['ship', 'lo'].forEach(k => delete query[k])
   // 戰術小隊開啟中的表（components/SquadBoards.vue）同理
   if (activePane.value !== 'squads') delete query.board
-  // 新聞全文（components/NewsBoard.vue 的 ?news=）同理
-  if (activeTab.value !== 'news') delete query.news
+  // 新聞全文與搜尋條件（components/NewsBoard.vue 的 ?news=、nq／ntag／ndate）同理
+  if (activeTab.value !== 'news') ['news', 'nq', 'ntag', 'ndate'].forEach(k => delete query[k])
   // 資料庫各分頁的條件（composables/useUrlSync.js 的前綴 di_、db_、dv_…）只留目前分頁的
   dbUrlKeysToDrop(query, activeTab.value === 'items' ? activePane.value : '').forEach(k => delete query[k])
   // replace 而不是 push：切分頁不該在歷史紀錄裡堆一堆項目，

@@ -20,14 +20,14 @@
   「可選居住地」：預設清單 src/data/home_locations.json（英文名稱比對），admin／operator 可以在展開列
   個別改成是／不是或回到自動（PUT /starmap/<id>/home，存在 home_override，同步不會蓋掉）。
 
-  網址參數：?id=<uuid> 只列那一筆並展開（點「上層」「下層」會跳過去）。
+  網址參數：?id=<uuid> 只列那一筆並展開（點「上層」「下層」會跳過去）；搜尋條件、排序、頁碼記在 sm_* 。
 -->
 <template>
   <div>
     <h5 class="mb-3 fw-bold"><i class="bi bi-geo-alt me-2 text-primary"></i>地點資料庫</h5>
 
     <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；名稱打字停 300ms 就查 -->
-    <AdminSearchCard :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :active="hasActiveFilters" :copy-link="urlState.flushNow" @clear="resetFilters">
       <AdminSearchField label="地點（英文／中文）" for-id="sm-q" col="col-12 col-md-6 col-xl-3">
         <input id="sm-q" v-model="query" type="search" class="form-control form-control-sm" placeholder="輸入地點名稱">
       </AdminSearchField>
@@ -91,23 +91,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="11" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="11" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取地點資料失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!rows.length">
-                <td colspan="11" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的地點。' : '尚無地點資料' }}
-                </td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="11" :loading="loading" :error="loadFailed ? '讀取地點資料失敗。' : ''"
+                :empty="!rows.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的地點。' : '尚無地點資料'" @retry="reload(offset)">
                 <template v-for="loc in rows" :key="loc._id">
                   <tr class="row-click" role="button" tabindex="0"
                     :aria-expanded="expandedId === loc._id ? 'true' : 'false'"
@@ -282,24 +267,14 @@
                     </td>
                   </tr>
                 </template>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-      <div class="small text-muted">
-        共 {{ total }} 筆<span v-if="total"> · 第 {{ offset + 1 }}–{{ Math.min(offset + limit, total) }} 筆</span>
-      </div>
-      <div class="btn-group btn-group-sm">
-        <button class="btn btn-outline-secondary" :disabled="offset === 0 || loading"
-          @click="reload(Math.max(0, offset - limit))">上一頁</button>
-        <button class="btn btn-outline-secondary" :disabled="offset + limit >= total || loading"
-          @click="reload(offset + limit)">下一頁</button>
-      </div>
-    </div>
+    <SfPager class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading" admin @page="reload" />
   </div>
 </template>
 
@@ -314,7 +289,11 @@ import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import SortTh from '@/components/SortTh.vue'
+import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { urlArr, urlStr } from '@/composables/useUrlSync'
 import { useAuthStore } from '@/stores/auth'
 import { zhPair } from '@/utils/mission'
 import { dateTime as formatTime } from '@/utils/format'
@@ -372,6 +351,52 @@ const hasActiveFilters = computed(() => !!query.value.trim() || types.value.leng
 // 點表頭排序（後端，見 src/models/starmap.py 的 SORT_FIELDS）
 const sort = useTableSort(null, { onChange: () => reload(0) })
 
+// 條件／排序／頁碼記在網址（sm_ 前綴，同物品的 im_；見 composables/useAdminUrlState.js）。
+// 要在下面名稱的 watch 之前讀，開場才不會多查一次；第一次查詢用 startOffset。
+// 網址的 id（只列一筆）是跳轉用的，不歸這裡管。
+const SORT_FIELDS = ['name', 'name_zh', 'type', 'system', 'parent', 'jurisdiction', 'can_store', 'is_home',
+  'amenity_count', 'player_visible']
+const pick01 = v => (['0', '1'].includes(urlStr(v)) ? urlStr(v) : '')
+let startOffset = 0
+const urlState = useAdminUrlState('sm_', {
+  read(q) {
+    query.value = urlStr(q.q)
+    types.value = urlArr(q.type)
+    systems.value = urlArr(q.sys)
+    jurisdictions.value = urlArr(q.jur)
+    amenities.value = urlArr(q.am)
+    features.value = urlArr(q.feat)
+    canStore.value = pick01(q.store)
+    home.value = pick01(q.home)
+    playerVisible.value = pick01(q.vis)
+    missingZh.value = urlStr(q.nozh) === '1'
+    includeUnnamed.value = urlStr(q.unnamed) === '1'
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      sort.sortKey.value = urlStr(q.s)
+      sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+    const page = parseInt(urlStr(q.p), 10)
+    if (page > 1) startOffset = (page - 1) * limit
+  },
+  write: () => ({
+    q: query.value.trim(),
+    type: types.value,
+    sys: systems.value,
+    jur: jurisdictions.value,
+    am: amenities.value,
+    feat: features.value,
+    store: canStore.value,
+    home: home.value,
+    vis: playerVisible.value,
+    nozh: missingZh.value,
+    unnamed: includeUnnamed.value,
+    // 預設排序（沒選欄位）不寫
+    s: sort.sortKey.value,
+    d: sort.sortKey.value ? sort.sortDir.value : '',
+    p: offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+  }),
+})
+
 async function reload(newOffset = 0) {
   offset.value = newOffset
   loading.value = true
@@ -421,7 +446,10 @@ function resetFilters() {
   includeUnnamed.value = false
   if (onlyId.value) {
     onlyId.value = ''
-    router.replace({ query: {} })
+    // 只拿掉 id，排序等其他網址條件留著
+    const rest = { ...route.query }
+    delete rest.id
+    router.replace({ query: rest })
   }
   reload(0)
 }
@@ -596,12 +624,14 @@ onBeforeUnmount(() => clearTimeout(queryTimer))
 watch(() => route.query.id, (id) => {
   onlyId.value = typeof id === 'string' ? id : ''
   reload(0)
+  // 點「上層」「下層」的連結只帶 id，把目前的條件補回網址
+  urlState.flushNow()
 })
 
 onMounted(() => {
   onlyId.value = typeof route.query.id === 'string' ? route.query.id : ''
   loadFacets()
-  reload(0)
+  reload(startOffset)
 })
 </script>
 

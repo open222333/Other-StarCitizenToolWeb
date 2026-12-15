@@ -384,18 +384,18 @@ const fmtClock = d => d.toLocaleTimeString('zh-TW', { hour12: false })
 </script>
 
 <style scoped>
-.gamelog-meta { color: var(--sf-text-muted); font-size: .95rem; }
+.gamelog-meta { color: var(--sf-text-muted); font-size: var(--sf-fs-sm); }
 .gamelog-live { color: rgb(var(--bs-success-rgb)); }
 .gamelog-live .bi { font-size: .6rem; vertical-align: middle; }
 .gamelog-summary li { margin-bottom: .25rem; }
-.gamelog-paste { font-size: 1rem; min-height: 10rem; }
-.gamelog-details { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: 1rem; }
+.gamelog-paste { font-size: var(--sf-fs-base); min-height: 10rem; }
+.gamelog-details { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: var(--sf-fs-base); }
 .gamelog-detail { display: flex; gap: .4rem; }
 .gamelog-detail dt { font-weight: 400; color: var(--sf-text-muted); }
 .gamelog-detail dd { margin: 0; color: var(--sf-text-strong); font-weight: 600; }
 .gamelog-detail code { color: var(--sf-text-muted); font-weight: 400; font-size: .95em; }
 .gamelog-raw {
-  white-space: pre-wrap; word-break: break-all; font-size: 1rem;
+  white-space: pre-wrap; word-break: break-all; font-size: var(--sf-fs-base);
   padding: .5rem .7rem; border-radius: 6px;
   background: var(--sf-panel-2); border: 1px solid var(--sf-border); color: var(--sf-text);
 }
@@ -403,6 +403,6 @@ const fmtClock = d => d.toLocaleTimeString('zh-TW', { hour12: false })
 .gamelog-drop { outline: 2px dashed var(--sf-accent); outline-offset: 4px; }
 .gamelog-dropzone {
   border: 2px dashed var(--sf-border); border-radius: 10px;
-  padding: 2rem 1rem; text-align: center; font-size: 1.05rem; color: var(--sf-text-muted);
+  padding: 2rem 1rem; text-align: center; font-size: var(--sf-fs-md); color: var(--sf-text-muted);
 }
 </style>

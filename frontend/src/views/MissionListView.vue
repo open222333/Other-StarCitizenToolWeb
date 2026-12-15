@@ -9,14 +9,14 @@
   欄位（見 src/sc_zh.py 的 mission_text_zh）；「只看沒有中文」用來找沒對到的。
 
   網址參數：?id=<任務 uuid> 只列那一筆並展開（藍圖資料庫的「解鎖任務」、勢力資料庫
-  點任務名稱會跳過來）；?faction=<勢力 uuid> 預先篩選勢力。
+  點任務名稱會跳過來）；?faction=<勢力 uuid> 預先篩選勢力。搜尋條件、排序、頁碼記在 ms_* 。
 -->
 <template>
   <div>
     <h5 class="mb-3 fw-bold"><i class="bi bi-flag me-2 text-primary"></i>任務資料庫</h5>
 
     <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；名稱打字停 300ms 就查 -->
-    <AdminSearchCard :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :active="hasActiveFilters" :copy-link="urlState.flushNow" @clear="resetFilters">
       <AdminSearchField label="任務（英文／中文）" for-id="mission-q" col="col-12 col-md-6 col-xl-3">
         <input id="mission-q" v-model="query" type="search" class="form-control form-control-sm" placeholder="輸入任務名稱">
       </AdminSearchField>
@@ -78,23 +78,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="9" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="9" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取任務資料失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!rows.length">
-                <td colspan="9" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的任務。' : '尚無任務資料' }}
-                </td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="9" :loading="loading" :error="loadFailed ? '讀取任務資料失敗。' : ''"
+                :empty="!rows.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的任務。' : '尚無任務資料'" @retry="reload(offset)">
                 <template v-for="m in rows" :key="m._id">
                   <tr class="row-click" role="button" tabindex="0"
                     :aria-expanded="expandedId === m._id ? 'true' : 'false'"
@@ -171,7 +156,7 @@
                     </td>
                   </tr>
                 </template>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -197,7 +182,10 @@ import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 import { adminPath } from '@/router'
 import { fmtChance, fmtInt, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
@@ -264,6 +252,52 @@ const hasActiveFilters = computed(() => !!query.value.trim() || scopes.value.len
 // 點表頭排序（後端，見 src/models/mission.py 的 SORT_FIELDS）
 const sort = useTableSort(null, { onChange: () => reload(0) })
 
+// 條件／排序／頁碼記在網址（ms_ 前綴，同物品的 im_、地點的 sm_；見 composables/useAdminUrlState.js）。
+// 要在下面名稱的 watch 之前讀，開場才不會多查一次；第一次查詢用 startOffset。
+// 網址的 id／faction（從藍圖、勢力頁跳過來）不歸這裡管；faction 在 onMounted 蓋過 ms_fac。
+const SORT_FIELDS = ['title', 'title_zh', 'reward_scope', 'giver', 'star_systems', 'illegal', 'reward', 'player_visible']
+let startOffset = 0
+const urlState = useAdminUrlState('ms_', {
+  read(q) {
+    query.value = urlStr(q.q)
+    scopes.value = urlArr(q.scope)
+    factions.value = urlArr(q.fac)
+    systems.value = urlArr(q.sys)
+    legality.value = urlArr(q.leg).filter(v => LEGALITY_OPTIONS.some(o => o.value === v))
+    repScopes.value = urlArr(q.rscope)
+    standings.value = urlArr(q.stand)
+    if (q.rep) rep.value = rangeIn(q.rep)
+    playerVisible.value = ['0', '1'].includes(urlStr(q.vis)) ? urlStr(q.vis) : ''
+    hasBlueprints.value = urlStr(q.bp) === '1'
+    hasReward.value = urlStr(q.rew) === '1'
+    missingZh.value = urlStr(q.nozh) === '1'
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      sort.sortKey.value = urlStr(q.s)
+      sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+    const page = parseInt(urlStr(q.p), 10)
+    if (page > 1) startOffset = (page - 1) * limit
+  },
+  write: () => ({
+    q: query.value.trim(),
+    scope: scopes.value,
+    fac: factions.value,
+    sys: systems.value,
+    leg: legality.value,
+    rscope: repScopes.value,
+    stand: standings.value,
+    rep: rangeOut(rep.value),
+    vis: playerVisible.value,
+    bp: hasBlueprints.value,
+    rew: hasReward.value,
+    nozh: missingZh.value,
+    // 預設排序（沒選欄位）不寫
+    s: sort.sortKey.value,
+    d: sort.sortKey.value ? sort.sortDir.value : '',
+    p: offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+  }),
+})
+
 async function reload(newOffset = 0) {
   offset.value = newOffset
   loading.value = true
@@ -316,7 +350,11 @@ function resetFilters() {
   rep.value = { min: '', max: '' }
   if (onlyId.value || route.query.faction) {
     onlyId.value = ''
-    router.replace({ query: {} })
+    // 只拿掉跳轉用的 id／faction，排序等其他網址條件留著
+    const rest = { ...route.query }
+    delete rest.id
+    delete rest.faction
+    router.replace({ query: rest })
   }
   reload(0)
 }
@@ -369,10 +407,13 @@ function applyRouteQuery() {
   }
 }
 
-// 已經在這頁時又從別頁連過來（例如勢力頁點了另一個任務）
-watch(() => [route.query.id, route.query.faction], () => {
+// 已經在這頁時又從別頁連過來（例如勢力頁點了另一個任務）。
+// 比對字串：網址寫入 ms_* 時 route.query 會換新物件，回傳陣列的 getter 每次都算變動，會被重設回第 1 頁。
+watch(() => `${route.query.id || ''}|${route.query.faction || ''}`, () => {
   applyRouteQuery()
   reload(0)
+  // 跳轉連結只帶 id／faction，把目前的條件補回網址
+  urlState.flushNow()
 })
 
 // 名稱打字停 300ms 就查（比照玩家頁的共用搜尋卡）
@@ -388,7 +429,7 @@ onBeforeUnmount(() => { clearTimeout(queryTimer); clearTimeout(rangeTimer) })
 onMounted(() => {
   applyRouteQuery()
   loadFacets()
-  reload(0)
+  reload(startOffset)
 })
 </script>
 

@@ -15,7 +15,7 @@
     <h5 class="mb-3 fw-bold"><i class="bi bi-database me-2 text-primary"></i>物品 Item</h5>
 
     <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；名稱打字停 300ms 就查 -->
-    <AdminSearchCard :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :active="hasActiveFilters" :copy-link="imUrl.flushNow" @clear="resetFilters">
       <AdminSearchField label="名稱（英文／中文）" for-id="item-q" col="col-12 col-md-6 col-xl-3">
         <input id="item-q" v-model="nameQuery" type="search" class="form-control form-control-sm" placeholder="輸入物品名稱">
       </AdminSearchField>
@@ -70,23 +70,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td :colspan="COLUMNS.length" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td :colspan="COLUMNS.length" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取物品資料失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!items.length">
-                <td :colspan="COLUMNS.length" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的物品。' : '尚無物品資料（到「資料同步排程」同步物品）。' }}
-                </td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="COLUMNS.length" :loading="loading" :error="loadFailed ? '讀取物品資料失敗。' : ''"
+                :empty="!items.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的物品。' : '尚無物品資料'" @retry="reload(offset)">
               <template v-for="it in items" :key="it._id">
                 <tr>
                   <td class="ps-3">
@@ -129,7 +114,7 @@
                   </td>
                 </tr>
               </template>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -149,7 +134,10 @@ import { itemApi } from '@/api'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { urlArr, urlStr } from '@/composables/useUrlSync'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import ItemDetail from '@/components/ItemDetail.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
@@ -202,6 +190,47 @@ const playerVisible = ref('')
 const sort = useTableSort(null, { key: 'name', dir: 'asc', cycle: false, onChange: () => reload(0) })
 const sortBy = sort.sortKey
 const sortDir = sort.sortDir
+
+// 條件／排序／頁碼記在網址（im_ 前綴，同艦船資料庫的 vm_；見 composables/useAdminUrlState.js）。
+// 要在下面名稱的 watch 之前讀，開場才不會多查一次；第一次查詢用 startOffset。
+const SORT_FIELDS = COLUMNS.map(c => c.sort).filter(Boolean)
+let startOffset = 0
+const imUrl = useAdminUrlState('im_', {
+  read(q) {
+    nameQuery.value = urlStr(q.q)
+    if (['personal', 'vehicle'].includes(urlStr(q.src))) source.value = urlStr(q.src)
+    selectedTypes.value = urlArr(q.type)
+    selectedSubTypes.value = urlArr(q.sub)
+    selectedSizes.value = urlArr(q.size)
+    selectedGrades.value = urlArr(q.grade)
+    selectedClasses.value = urlArr(q.cls)
+    selectedManufacturers.value = urlArr(q.mfr)
+    selectedAcquire.value = urlArr(q.acq).filter(v => ITEM_ACQUIRE_OPTIONS.some(o => o.value === v))
+    if (['0', '1'].includes(urlStr(q.vis))) playerVisible.value = urlStr(q.vis)
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      sort.sortKey.value = urlStr(q.s)
+      sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+    const page = parseInt(urlStr(q.p), 10)
+    if (page > 1) startOffset = (page - 1) * limit
+  },
+  write: () => ({
+    q: nameQuery.value.trim(),
+    src: source.value,
+    type: selectedTypes.value,
+    sub: selectedSubTypes.value,
+    size: selectedSizes.value,
+    grade: selectedGrades.value,
+    cls: selectedClasses.value,
+    mfr: selectedManufacturers.value,
+    acq: selectedAcquire.value,
+    vis: playerVisible.value,
+    // 預設排序（名稱升冪）不寫
+    s: sortBy.value === 'name' && sortDir.value === 'asc' ? '' : sortBy.value,
+    d: sortBy.value === 'name' && sortDir.value === 'asc' ? '' : sortDir.value,
+    p: offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+  }),
+})
 
 const hasActiveFilters = computed(() => !!(nameQuery.value.trim() || selectedTypes.value.length
   || selectedSubTypes.value.length || selectedManufacturers.value.length || selectedSizes.value.length
@@ -272,7 +301,7 @@ watch(nameQuery, () => {
 onBeforeUnmount(() => clearTimeout(timer))
 
 onMounted(async () => {
-  reload(0)
+  reload(startOffset)
   const res = await itemApi.facets()
   const body = res?.ok ? await res.json().catch(() => null) : null
   if (body?.success) {

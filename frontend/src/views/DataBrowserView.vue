@@ -1,7 +1,7 @@
 <!--
   後台「資料庫檢視」（唯讀）：遊戲資料、同步資料與系統紀錄的資料表，依類別列出，點一個看它的全部欄位、可以加條件篩選
   （見 src/models/data_browser.py 的 CATALOG、components/DataCollectionTable.vue）。
-  網址 ?c=<資料表> 直接打開那一個。
+  網址 ?c=<資料表> 直接打開那一個；表內的條件、排序、頁碼記在 dc_* 鍵（換資料表時清掉）。
 -->
 <template>
   <div>
@@ -30,7 +30,7 @@
         </div>
       </div>
       <div class="col-12 col-lg-9">
-        <DataCollectionTable v-if="current" :collection="current" />
+        <DataCollectionTable v-if="current" :collection="current" url-prefix="dc_" />
       </div>
     </div>
   </div>
@@ -50,6 +50,7 @@ const failed = ref(false)
 const current = ref('')
 
 function pick(name) {
+  if (name === current.value) return
   current.value = name
   router.replace({ query: { c: name } })
 }

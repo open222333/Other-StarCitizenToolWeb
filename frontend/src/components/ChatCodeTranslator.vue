@@ -233,15 +233,15 @@ const copy = () => copyText(result.value.output)
 </script>
 
 <style scoped>
-.chat-code-meta { color: var(--sf-text-muted); font-size: .95rem; }
+.chat-code-meta { color: var(--sf-text-muted); font-size: var(--sf-fs-sm); }
 .chat-code-output {
   white-space: pre-wrap; word-break: break-all;
-  font-size: 1.05rem; color: var(--sf-text-strong);
+  font-size: var(--sf-fs-md); color: var(--sf-text-strong);
   background: var(--sf-panel-2); border: 1px solid var(--sf-border); border-radius: 6px;
   padding: .6rem .8rem;
 }
-.chat-code-unknown { font-size: .95rem; }
-.game-text-key { font-size: .95rem; color: var(--sf-text-muted); min-width: 14rem; max-width: 22rem; word-break: break-all; }
+.chat-code-unknown { font-size: var(--sf-fs-sm); }
+.game-text-key { font-size: var(--sf-fs-sm); color: var(--sf-text-muted); min-width: 14rem; max-width: 22rem; word-break: break-all; }
 /* 手機上表格維持一般欄寬、改成左右滑，不要把每格擠成一個字一行 */
 .game-text-table { min-width: 40rem; }
 .chat-code-modes .btn { white-space: nowrap; padding: .35rem .75rem; }

@@ -113,8 +113,9 @@
                   <i v-if="n.pinned" class="bi bi-pin-angle-fill text-warning me-1" title="置頂"></i>
                   <span class="fw-semibold">{{ n.title }}</span>
                   <span v-if="n.scheduled" class="badge text-bg-info ms-1">排程中</span>
-                  <a v-if="n.source_url" :href="n.source_url" target="_blank" rel="noopener noreferrer" class="ms-1 small">
-                    <i class="bi bi-box-arrow-up-right"></i></a>
+                  <a v-if="n.source_url" :href="n.source_url" target="_blank" rel="noopener noreferrer" class="ms-1 small"
+                    :aria-label="`開啟來源：${n.title}`" title="開啟來源">
+                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                 </td>
                 <td><span v-for="t in n.tags" :key="t" class="badge text-bg-secondary me-1">{{ t }}</span></td>
                 <td class="text-nowrap small">{{ fmtNewsDate(n.published_at) }}</td>
@@ -139,7 +140,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { newsApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/utils/toast'
@@ -181,7 +182,10 @@ async function load(newOffset = offset.value) {
 }
 onMounted(() => load(0))
 let qTimer = null
-watch([query, tagSel], () => { clearTimeout(qTimer); qTimer = setTimeout(() => load(0), 250) })
+// 關鍵字打字停 300ms 才查；標籤選了立刻查（同時清空關鍵字與標籤時只查一次）
+watch(query, () => { clearTimeout(qTimer); qTimer = setTimeout(() => load(0), 300) })
+watch(tagSel, () => { clearTimeout(qTimer); load(0) })
+onBeforeUnmount(() => clearTimeout(qTimer))
 const filtering = computed(() => !!(query.value || tagSel.value.length))
 
 // ── 新增／編輯 ──

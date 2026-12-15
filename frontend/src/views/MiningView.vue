@@ -15,6 +15,11 @@
       走後台「資料庫檢視」同一支 API（/data/collections/<name>）。資料量小（約 270 個
   礦床、60 多個地點），一次載入、篩選都在前端做。
 
+  網址：目前分頁記在 ?tab=deposits|locations|refinery（礦物不寫）；精煉站的子資料表記在 rt，
+  表內條件、排序、頁碼記在 dc_*（見 components/DataCollectionTable.vue 的 url-prefix），換分頁／子表時清掉。
+  礦物／礦床／地點分頁的搜尋條件記在 mn_*（composables/useAdminUrlState.js）：mn_q 名稱、mn_tier Tier
+  （礦物、礦床）、mn_sys 星系（地點）、mn_nozh 只看沒有中文、mn_vis 玩家頁面 0/1；精煉站分頁不寫。
+
   玩家頁面顯示：三個分頁都有開關（PlayerVisibleToggle，規則見 src/models/visibility.py）。
   礦床、地點的狀態在各自的文件上；礦物沒有文件，狀態另外拿（GET /item/visibility/minerals）。
   玩家端的 /mining/deposits、/mining/locations 後端本來就會拿掉不顯示的。
@@ -49,11 +54,11 @@
           <button type="button" class="nav-link py-1" :class="{ active: refineryTable === r.key }" @click="refineryTable = r.key">{{ r.label }}</button>
         </li>
       </ul>
-      <DataCollectionTable :collection="refineryTable" />
+      <DataCollectionTable :collection="refineryTable" url-prefix="dc_" />
     </template>
 
     <template v-else>
-    <AdminSearchCard :key="tab" :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :key="tab" :active="hasActiveFilters" :copy-link="mnUrl.flushNow" @clear="resetFilters">
       <AdminSearchField :label="QUERY_LABELS[tab]" :for-id="`mining-${tab}-q`" col="col-12 col-md-6 col-xl-3">
         <input :id="`mining-${tab}-q`" v-model="query" type="search" class="form-control form-control-sm" placeholder="輸入名稱">
       </AdminSearchField>
@@ -73,14 +78,7 @@
 
     <div class="card shadow-sm border-0">
       <div class="card-body p-0">
-        <div v-if="loading" class="text-center py-4 text-muted">
-          <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-        </div>
-        <div v-else-if="loadFailed" class="text-center py-4">
-          <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取礦物資料失敗。</span>
-          <button class="btn btn-sm btn-link p-0 ms-1" @click="load">重試</button>
-        </div>
-        <div v-else style="overflow-x:auto">
+        <div style="overflow-x:auto">
           <!-- ── 礦物 ── -->
           <table v-if="tab === 'minerals'" class="table table-hover align-middle mb-0">
             <thead class="table-light">
@@ -96,9 +94,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!filteredMinerals.length">
-                <td colspan="8" class="text-center py-4 text-muted">{{ emptyText }}</td>
-              </tr>
+              <SfStateRow :colspan="8" :loading="loading" :error="loadError"
+                :empty="!filteredMinerals.length" :empty-text="emptyText" @retry="load">
               <template v-for="m in mineralSort.sorted.value" :key="m.key">
               <tr>
                 <td class="ps-3 fw-semibold">{{ m.name }}</td>
@@ -182,6 +179,7 @@
                 </td>
               </tr>
               </template>
+              </SfStateRow>
             </tbody>
           </table>
 
@@ -199,9 +197,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!filteredDeposits.length">
-                <td colspan="7" class="text-center py-4 text-muted">{{ emptyText }}</td>
-              </tr>
+              <SfStateRow :colspan="7" :loading="loading" :error="loadError"
+                :empty="!filteredDeposits.length" :empty-text="emptyText" @retry="load">
               <tr v-for="d in depositSort.sorted.value" :key="d._id">
                 <td class="ps-3">
                   <div class="fw-semibold">{{ d.deposit_name }}</div>
@@ -232,6 +229,7 @@
                   <PlayerVisibleToggle dataset="mining_deposits" :doc-id="d._id" :row="depositById.get(d._id) || d" />
                 </td>
               </tr>
+              </SfStateRow>
             </tbody>
           </table>
 
@@ -247,9 +245,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!filteredLocations.length">
-                <td colspan="5" class="text-center py-4 text-muted">{{ emptyText }}</td>
-              </tr>
+              <SfStateRow :colspan="5" :loading="loading" :error="loadError"
+                :empty="!filteredLocations.length" :empty-text="emptyText" @retry="load">
               <tr v-for="loc in locSort.sorted.value" :key="loc._id">
                 <td class="ps-3">
                   <div class="fw-semibold">{{ loc.location_name }}</div>
@@ -276,6 +273,7 @@
                   <PlayerVisibleToggle dataset="mining_locations" :doc-id="loc._id" :row="locationById.get(loc._id) || loc" />
                 </td>
               </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -293,6 +291,7 @@
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { computed, h, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { miningApi, visibilityApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
@@ -300,8 +299,11 @@ import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import SortTh from '@/components/SortTh.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import DataCollectionTable from '@/components/DataCollectionTable.vue'
 import { useTableSort } from '@/composables/useTableSort'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { urlArr, urlStr } from '@/composables/useUrlSync'
 import { loadTranslations, translate } from '@/utils/translations'
 import { ownSignatures } from '@/utils/miningSignature'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
@@ -320,7 +322,9 @@ const REFINERY_TABLES = [
   { key: 'uex_refinery_audits', label: '玩家精煉紀錄' },
   { key: 'uex_refinery_capacities', label: '精煉站容量' },
 ]
-const refineryTable = ref(REFINERY_TABLES[0].key)
+const route = useRoute()
+const router = useRouter()
+const refineryTable = ref(REFINERY_TABLES.some(r => r.key === route.query.rt) ? route.query.rt : REFINERY_TABLES[0].key)
 const TIER_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary']
 const TIER_NONE = '__none__'
 
@@ -330,7 +334,16 @@ const ZhCell = (props) => props.zh
   : h('span', { class: 'text-muted' }, '—')
 ZhCell.props = ['zh']
 
-const tab = ref('minerals')
+const tab = ref(TABS.some(t => t.key === route.query.tab) ? route.query.tab : 'minerals')
+
+// 分頁／精煉站子表寫回網址；換了就清掉 DataCollectionTable 的 dc_* 條件（不然會套到別張表）
+function writeTabUrl() {
+  const q = Object.fromEntries(Object.entries(route.query).filter(([k]) => !k.startsWith('dc_')))
+  q.tab = tab.value === 'minerals' ? undefined : tab.value
+  q.rt = tab.value === 'refinery' && refineryTable.value !== REFINERY_TABLES[0].key ? refineryTable.value : undefined
+  router.replace({ query: q })
+}
+watch([tab, refineryTable], writeTabUrl)
 const rawDeposits  = ref([])
 const rawLocations = ref([])
 const loading    = ref(false)
@@ -341,6 +354,25 @@ const tiers = ref([])
 const systems = ref([])
 const missingZhOnly = ref(false)
 const playerVisible = ref('')
+
+// 搜尋條件記在網址（mn_*）；Tier 只給礦物／礦床、星系只給地點（同下面切分頁時清掉的規則）
+const mnUrl = useAdminUrlState('mn_', {
+  active: () => tab.value !== 'refinery',
+  read: q => {
+    query.value = urlStr(q.q)
+    if (tab.value === 'locations') systems.value = urlArr(q.sys)
+    else tiers.value = urlArr(q.tier)
+    missingZhOnly.value = urlStr(q.nozh) === '1'
+    playerVisible.value = ['0', '1'].includes(urlStr(q.vis)) ? urlStr(q.vis) : ''
+  },
+  write: () => ({
+    q: query.value.trim(),
+    tier: tiers.value,
+    sys: systems.value,
+    nozh: missingZhOnly.value,
+    vis: playerVisible.value,
+  }),
+})
 // 礦物的玩家頁面顯示狀態 {resource_key: {...}}（礦物沒有自己的文件，另外拿）
 const mineralStates = ref({})
 
@@ -623,6 +655,7 @@ const hasActiveFilters = computed(() =>
   !!query.value.trim() || tiers.value.length > 0 || systems.value.length > 0 || missingZhOnly.value
   || !!playerVisible.value)
 
+const loadError = computed(() => loadFailed.value ? '讀取礦物資料失敗。' : '')
 const emptyText = computed(() => hasActiveFilters.value ? '沒有符合篩選條件的資料。' : '尚無資料')
 
 function resetFilters() {

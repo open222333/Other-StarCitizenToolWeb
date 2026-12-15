@@ -32,14 +32,7 @@
 
     <div class="card shadow-sm border-0">
       <div class="card-body p-0">
-        <div v-if="loading" class="text-center py-4 text-muted">
-          <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-        </div>
-        <div v-else-if="loadFailed" class="text-center py-4">
-          <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取交易終端失敗。</span>
-          <button class="btn btn-sm btn-link p-0 ms-1" @click="load">重試</button>
-        </div>
-        <div v-else style="overflow-x:auto">
+        <div style="overflow-x:auto">
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
               <tr>
@@ -55,11 +48,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!filtered.length">
-                <td colspan="9" class="text-center py-4 text-muted">
-                  {{ rows.length ? '沒有符合條件的交易終端' : '還沒有交易終端資料（到「資料同步排程」同步 UEX 價格）' }}
-                </td>
-              </tr>
+              <SfStateRow :colspan="9" :loading="loading" :error="loadFailed ? '讀取交易終端失敗。' : ''"
+                :empty="!filtered.length" :empty-text="rows.length ? '沒有符合條件的交易終端' : '還沒有交易終端資料'" @retry="load">
               <tr v-for="t in tSort.sorted.value" :key="t.id">
                 <td class="ps-3">
                   <span class="fw-semibold">{{ t.displayname || t.name || '—' }}</span>
@@ -77,6 +67,7 @@
                 </td>
                 <td class="small text-nowrap pe-3">{{ fmtUexTime(t.date_modified) }}</td>
               </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -91,6 +82,7 @@ import { miningApi } from '@/api'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { fmtUexTime } from '@/utils/uexCommodity'

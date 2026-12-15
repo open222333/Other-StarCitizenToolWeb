@@ -165,9 +165,9 @@ watch(() => props.active, (v) => { if (v) loadToolLinks() }, { immediate: true }
   border-radius: .5rem; font-weight: 700; font-size: 1.1rem;
   color: var(--sf-accent); background: rgba(var(--sf-accent-rgb), .14); border: 1px solid rgba(var(--sf-accent-rgb), .35);
 }
-.tool-card__title { font-weight: 700; font-size: 1.05rem; color: var(--sf-text-strong); overflow-wrap: anywhere; }
+.tool-card__title { font-weight: 700; font-size: var(--sf-fs-md); color: var(--sf-text-strong); overflow-wrap: anywhere; }
 .tool-card__host { font-size: .9rem; color: var(--sf-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tool-card__desc { font-size: .95rem; color: var(--sf-text); }
+.tool-card__desc { font-size: var(--sf-fs-sm); color: var(--sf-text); }
 .tool-card__tag { cursor: pointer; font: inherit; font-size: .9rem; }
 .min-w-0 { min-width: 0; }
 </style>

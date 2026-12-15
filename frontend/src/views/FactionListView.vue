@@ -51,23 +51,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="8" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="8" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取勢力資料失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="load">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!filtered.length">
-                <td colspan="8" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的勢力。' : '尚無勢力資料' }}
-                </td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="8" :loading="loading" :error="loadFailed ? '讀取勢力資料失敗。' : ''"
+                :empty="!filtered.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的勢力。' : '尚無勢力資料'" @retry="load">
                 <template v-for="f in fSort.sorted.value" :key="f._id">
                   <tr :ref="el => { if (el) rowEls[f._id] = el }" class="row-click" role="button" tabindex="0"
                     :aria-expanded="expandedId === f._id ? 'true' : 'false'"
@@ -141,7 +126,7 @@
                     </td>
                   </tr>
                 </template>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -164,6 +149,7 @@ import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SortTh from '@/components/SortTh.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
 import { fmtInt, zhPair } from '@/utils/mission'

@@ -55,52 +55,40 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="9" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="9" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取商品價格失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!rows.length">
-                <td colspan="9" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合條件的價格' : '還沒有商品價格資料（到「資料同步排程」同步 UEX 價格）' }}
-                </td>
-              </tr>
-              <tr v-for="r in rows" :key="r.id">
-                <td class="ps-3">
-                  <span v-if="r.commodity.code" class="badge bg-primary-subtle text-primary-emphasis font-monospace me-1">{{ r.commodity.code }}</span>
-                  <span class="fw-semibold">{{ r.commodity.name }}</span>
-                  <div v-if="commodityZh(r.commodity.name)" class="small text-muted">{{ commodityZh(r.commodity.name) }}</div>
-                </td>
-                <td>
-                  {{ r.terminal.name || '—' }}
-                  <span v-if="r.terminal.is_player_owned" class="badge bg-secondary-subtle text-secondary-emphasis ms-1">玩家</span>
-                </td>
-                <td class="small">{{ r.terminal.location.join(' › ') || '—' }}</td>
-                <td class="small text-end text-nowrap">
-                  {{ fmtAuec(r.price_buy) }}
-                  <div v-if="r.price_buy_avg" class="text-muted">平均 {{ fmtAuec(r.price_buy_avg) }}</div>
-                </td>
-                <td class="small text-end text-nowrap">
-                  {{ r.price_buy ? fmtScu(r.scu_buy) : '—' }}
-                  <div v-if="r.price_buy && uexStatusLabel(r.status_buy)" class="text-muted">{{ uexStatusLabel(r.status_buy) }}</div>
-                </td>
-                <td class="small text-end text-nowrap">
-                  {{ fmtAuec(r.price_sell) }}
-                  <div v-if="r.price_sell_avg" class="text-muted">平均 {{ fmtAuec(r.price_sell_avg) }}</div>
-                </td>
-                <td class="small text-end text-nowrap">
-                  {{ r.price_sell ? fmtScu(r.scu_sell_stock ?? r.scu_sell) : '—' }}
-                  <div v-if="r.price_sell && uexStatusLabel(r.status_sell)" class="text-muted">{{ uexStatusLabel(r.status_sell) }}</div>
-                </td>
-                <td class="small">{{ r.container_sizes || '—' }}</td>
-                <td class="small text-nowrap pe-3">{{ fmtUexTime(r.date_modified) }}</td>
-              </tr>
+              <SfStateRow :colspan="9" :loading="loading" :error="loadFailed ? '讀取商品價格失敗。' : ''"
+                :empty="!rows.length" :empty-text="hasActiveFilters ? '沒有符合條件的價格' : '還沒有商品價格資料'"
+                @retry="reload(offset)">
+                <tr v-for="r in rows" :key="r.id">
+                  <td class="ps-3">
+                    <span v-if="r.commodity.code" class="badge bg-primary-subtle text-primary-emphasis font-monospace me-1">{{ r.commodity.code }}</span>
+                    <span class="fw-semibold">{{ r.commodity.name }}</span>
+                    <div v-if="commodityZh(r.commodity.name)" class="small text-muted">{{ commodityZh(r.commodity.name) }}</div>
+                  </td>
+                  <td>
+                    {{ r.terminal.name || '—' }}
+                    <span v-if="r.terminal.is_player_owned" class="badge bg-secondary-subtle text-secondary-emphasis ms-1">玩家</span>
+                  </td>
+                  <td class="small">{{ r.terminal.location.join(' › ') || '—' }}</td>
+                  <td class="small text-end text-nowrap">
+                    {{ fmtAuec(r.price_buy) }}
+                    <div v-if="r.price_buy_avg" class="text-muted">平均 {{ fmtAuec(r.price_buy_avg) }}</div>
+                  </td>
+                  <td class="small text-end text-nowrap">
+                    {{ r.price_buy ? fmtScu(r.scu_buy) : '—' }}
+                    <div v-if="r.price_buy && uexStatusLabel(r.status_buy)" class="text-muted">{{ uexStatusLabel(r.status_buy) }}</div>
+                  </td>
+                  <td class="small text-end text-nowrap">
+                    {{ fmtAuec(r.price_sell) }}
+                    <div v-if="r.price_sell_avg" class="text-muted">平均 {{ fmtAuec(r.price_sell_avg) }}</div>
+                  </td>
+                  <td class="small text-end text-nowrap">
+                    {{ r.price_sell ? fmtScu(r.scu_sell_stock ?? r.scu_sell) : '—' }}
+                    <div v-if="r.price_sell && uexStatusLabel(r.status_sell)" class="text-muted">{{ uexStatusLabel(r.status_sell) }}</div>
+                  </td>
+                  <td class="small">{{ r.container_sizes || '—' }}</td>
+                  <td class="small text-nowrap pe-3">{{ fmtUexTime(r.date_modified) }}</td>
+                </tr>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -117,6 +105,7 @@ import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import {
   commodityZh, fmtAuec, fmtScu, fmtUexTime, loadCommodityZh, uexStatusLabel,

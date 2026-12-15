@@ -299,7 +299,7 @@ onBeforeUnmount(() => {
   position: fixed; z-index: 1200; pointer-events: none; width: min(24rem, calc(100vw - 16px)); padding: .65rem .8rem;
   border: 1px solid var(--sf-border-hi); border-radius: .5rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
 }
-.rfv-path { font-size: .85rem; color: var(--sf-text-muted); }
+.rfv-path { font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
 .rfv-facts { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: .1rem .6rem; margin: .45rem 0 0; font-size: .9rem; }
 .rfv-facts dt { color: var(--sf-text-muted); font-weight: 400; }
 .rfv-facts dd { margin: 0; }

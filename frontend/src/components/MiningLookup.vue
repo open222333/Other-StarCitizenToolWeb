@@ -192,7 +192,7 @@
             <!-- 每張卡片的資料只取一次（card(g) 是每種礦物各自快取的 computed，見 script） -->
             <template v-for="c in [card(g)]" :key="g.resource_key">
             <div class="d-flex align-items-start gap-2 mb-1">
-            <h3 class="mining-echo__title mb-0 flex-grow-1" style="font-size: 1.05rem">
+            <h3 class="mining-echo__title mb-0 flex-grow-1" style="font-size: var(--sf-fs-md)">
               <i v-if="isPinned(g)" class="bi bi-pin-angle-fill me-1 mining-echo__pin-icon" aria-label="已釘選"></i>
               {{ mineralLabel(g) }}
               <!-- UEX 商品縮寫（交易／價格網站用的代碼，例如 QUAN） -->
@@ -1163,7 +1163,7 @@ function locationsFor(group) {
   display: flex;
   align-items: center;
   gap: .5rem;
-  font-size: .95rem;
+  font-size: var(--sf-fs-sm);
   font-weight: 700;
   letter-spacing: .12em;
   color: var(--me-accent);
@@ -1206,7 +1206,7 @@ function locationsFor(group) {
 .mining-echo__clear {
   flex: 0 0 auto;
   white-space: nowrap;
-  font-size: 1rem;
+  font-size: var(--sf-fs-base);
 }
 
 .mining-echo__suggest {
@@ -1260,7 +1260,7 @@ function locationsFor(group) {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
-  font-size: .9rem;
+  font-size: var(--sf-fs-sm);
   font-weight: 700;
   letter-spacing: .08em;
   color: var(--me-accent);
@@ -1297,13 +1297,13 @@ function locationsFor(group) {
 }
 .mining-echo__stat--accent { border-color: var(--me-border-hi); }
 .mining-echo__stat-label {
-  font-size: .9rem;
+  font-size: var(--sf-fs-sm);
   letter-spacing: .08em;
   color: var(--me-text-dim);
   margin-bottom: .2rem;
 }
 .mining-echo__stat-value {
-  font-size: 1.35rem;
+  font-size: var(--sf-fs-lg);
   font-weight: 800;
   overflow-wrap: anywhere;
 }
@@ -1329,23 +1329,23 @@ function locationsFor(group) {
   text-align: center;
 }
 .mining-echo__cell-mult {
-  font-size: .9rem;
+  font-size: var(--sf-fs-sm);
   font-weight: 700;
   color: var(--me-text-dim);
 }
 .mining-echo__cell { min-width: 0; }
 .mining-echo__cell-label {
-  font-size: .9rem;
+  font-size: var(--sf-fs-sm);
   color: var(--me-text-dim);
   overflow-wrap: anywhere;
 }
 .mining-echo__cell-value {
-  font-size: 1.05rem;
+  font-size: var(--sf-fs-md);
   overflow-wrap: anywhere;
   font-weight: 800;
 }
 
-.mining-echo__hint { color: var(--me-text-dim); font-size: .95rem; }
+.mining-echo__hint { color: var(--me-text-dim); font-size: var(--sf-fs-sm); }
 
 .mining-echo__diagnostics-toggle {
   width: 100%;
@@ -1353,7 +1353,7 @@ function locationsFor(group) {
   border: 1px dashed var(--me-border);
   border-radius: .4rem;
   color: var(--me-text-dim);
-  font-size: .95rem;
+  font-size: var(--sf-fs-sm);
   letter-spacing: .04em;
   padding: .5rem .75rem;
   margin-top: .6rem;
@@ -1367,7 +1367,7 @@ function locationsFor(group) {
 
 .mining-echo__table thead th {
   color: var(--me-text-dim);
-  font-size: .9rem;
+  font-size: var(--sf-fs-sm);
   letter-spacing: .05em;
   border-bottom-color: var(--me-border);
   background: transparent;

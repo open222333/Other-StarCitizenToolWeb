@@ -451,7 +451,7 @@ watch(() => [props.cargoOn, props.seedCargo, props.plan, table.value], () => {
 .rlt-mark {
   position: relative; flex: 0 0 auto; width: 2.6rem; height: 2.6rem; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 1.05rem; font-weight: 600; line-height: 1;
+  font-size: var(--sf-fs-md); font-weight: 600; line-height: 1;
   color: var(--sf-text);
   /* 長得像按鈕：有底色、上亮下暗、帶一點陰影 */
   background: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(0, 0, 0, .12)), var(--sf-chip-bg);
@@ -498,11 +498,11 @@ watch(() => [props.cargoOn, props.seedCargo, props.plan, table.value], () => {
   .rlt td.rlt-order { position: absolute; top: .75rem; right: .75rem; width: auto; }
   .rlt td.rlt-order:empty { display: none !important; }
   .rlt-order__box { flex-direction: row; gap: .4rem; }
-  .rlt-order__box .btn { padding: .35rem .7rem; font-size: 1rem; }
+  .rlt-order__box .btn { padding: .35rem .7rem; font-size: var(--sf-fs-base); }
   .rlt-grip { display: none; }
   .rlt td.rlt-order:not(:empty) + td.sf-stack__title { padding-right: 6.5rem !important; }
 }
-.rlt-path { font-size: 1rem; color: var(--sf-text-muted); }
+.rlt-path { font-size: var(--sf-fs-base); color: var(--sf-text-muted); }
 .rlt-action { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
 .rlt-action + .rlt-action { margin-top: .35rem; }
 .rlt-cargo { color: var(--sf-text-muted); }

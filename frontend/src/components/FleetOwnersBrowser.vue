@@ -3,11 +3,13 @@
   後端 GET /item/fleet（src/models/fleet.py 的 Fleet.admin_list）分頁／篩選／排序；
   已刪除的登記與已刪除的玩家不列，不顯示玩家自己寫的備註。
   第一次切到這個分頁才載入（active prop）。
+  搜尋條件、排序、頁碼記在網址（fo_q、fo_player、fo_s／fo_d、fo_p），重新整理或貼連結給其他管理員是同一個畫面
+  （共用 composables/useAdminUrlState.js；寫的是「上次查詢用的條件」，打字中還沒查的不寫）。
 -->
 <template>
   <div>
     <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；打字停 300ms 就查 -->
-    <AdminSearchCard :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :active="hasActiveFilters" :copy-link="foUrl.flushNow" @clear="resetFilters">
       <AdminSearchField label="船艦（英文／中文）" for-id="fleet-q" col="col-12 col-md-6 col-xl-3">
         <input id="fleet-q" v-model="query" type="search" class="form-control form-control-sm" placeholder="輸入船名">
       </AdminSearchField>
@@ -33,23 +35,9 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="8" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="8" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取玩家艦船失敗。</span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!rows.length">
-                <td colspan="8" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的登記。' : '還沒有玩家登記船艦' }}
-                </td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="8" :loading="loading" :error="loadFailed ? '讀取玩家艦船失敗。' : ''"
+                :empty="!rows.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的登記。' : '還沒有玩家登記船艦'"
+                @retry="reload(offset)">
               <tr v-for="r in rows" :key="r._id">
                 <td class="ps-3">
                   <span class="fw-semibold">{{ r.name }}</span>
@@ -72,7 +60,7 @@
                 </td>
                 <td class="pe-3 text-nowrap text-muted">{{ fmtTime(r.updated_at || r.created_at) }}</td>
               </tr>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -89,10 +77,13 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { vehicleApi } from '@/api'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { urlStr } from '@/composables/useUrlSync'
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
 import { dateTime } from '@/utils/format'
 
@@ -115,11 +106,38 @@ const filterKey = () => `${query.value.trim()}\u0000${player.value.trim()}`
 // 點表頭排序（後端 Fleet.admin_list 的 sort／sort_dir）
 const sort = useTableSort(null, { onChange: () => reload(0) })
 
+// ── 網址（fo_ 前綴，避開艦船頁本身的 tab）：開場讀一次，每次查詢後寫回（只在分頁顯示中時寫）──
+const SORT_FIELDS = ['name', 'player', 'quantity', 'manufacturer', 'role', 'size', 'updated']
+let startOffset = 0
+// 上次查詢用的條件與頁碼（網址寫這一份，跟列表顯示的一致）
+const committed = ref({ q: '', player: '', offset: 0 })
+const foUrl = useAdminUrlState('fo_', {
+  active: () => props.active,
+  read: q => {
+    query.value = urlStr(q.q)
+    player.value = urlStr(q.player)
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      sort.sortKey.value = urlStr(q.s)
+      sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+    const page = parseInt(urlStr(q.p), 10)
+    startOffset = page > 1 ? (page - 1) * limit : 0
+  },
+  write: () => ({
+    q: committed.value.q,
+    player: committed.value.player,
+    s: sort.sortKey.value || '',
+    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '',
+    p: committed.value.offset > 0 ? Math.floor(committed.value.offset / limit) + 1 : '',
+  }),
+})
+
 async function reload(newOffset = 0) {
   offset.value = newOffset
   loading.value = true
   loadFailed.value = false
   loadedKey = filterKey()
+  committed.value = { q: query.value.trim(), player: player.value.trim(), offset: newOffset }
   const res = await vehicleApi.playerFleet({
     q: query.value.trim(), player: player.value.trim(), ...sort.params.value, limit, offset: newOffset,
   })
@@ -156,5 +174,7 @@ watch([query, player], () => {
 })
 onBeforeUnmount(() => clearTimeout(queryTimer))
 
-watch(() => props.active, (on) => { if (on && !loaded.value) reload(0) }, { immediate: true })
+watch(() => props.active, (on) => {
+  if (on && !loaded.value) { const o = startOffset; startOffset = 0; reload(o) }
+}, { immediate: true })
 </script>

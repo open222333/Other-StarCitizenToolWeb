@@ -271,7 +271,7 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 <style scoped>
 /* 視窗 Teleport 到 body，外面包一層 .scifi-page 才吃得到玩家頁的主題樣式；本身不佔版面 */
 .spb-host { display: contents; }
-.spb-sub { --bs-table-bg: transparent; font-size: .95rem; }
+.spb-sub { --bs-table-bg: transparent; font-size: var(--sf-fs-sm); }
 .spb-sub th { white-space: nowrap; font-size: .8rem; color: var(--sf-text-muted); font-weight: 600; }
 .spb-row-active > td { background: rgba(var(--sf-accent-rgb, 77, 208, 255), .12); }
 
@@ -291,7 +291,7 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 /* 還在賣的：右邊不收圓角，表示延伸到現在 */
 .spb-tl__seg.is-open { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .spb-tl__seg.is-active, .spb-tl__seg:focus-visible { outline: 2px solid var(--sf-text-strong, #fff); outline-offset: 1px; z-index: 1; }
-.spb-tl__title { margin: 18px 0 10px 6.25rem; font-size: .85rem; font-weight: 600; color: var(--sf-text-muted); }
+.spb-tl__title { margin: 18px 0 10px 6.25rem; font-size: var(--sf-fs-sm); font-weight: 600; color: var(--sf-text-muted); }
 .spb-tl__lane--chart { align-items: stretch; }
 .spb-tl__label--y { position: relative; }
 .spb-tl__ytick { position: absolute; right: 0; transform: translateY(50%); font-size: .75rem; line-height: 1; color: var(--sf-text-muted); white-space: nowrap; }
@@ -310,7 +310,7 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 .spb-tl__lane--axis { margin-bottom: 0; }
 .spb-tl__track--axis { height: 1.2rem; background: none; border-top: 1px solid var(--sf-border); border-radius: 0; }
 .spb-tl__tick { position: absolute; top: 2px; font-size: .75rem; color: var(--sf-text-muted); padding-left: 3px; border-left: 1px solid var(--sf-border); line-height: 1; }
-.spb-tl__readout { margin-left: 6.25rem; margin-top: .25rem; min-height: 1.5rem; font-size: .95rem; color: var(--sf-text-strong, var(--sf-text)); }
+.spb-tl__readout { margin-left: 6.25rem; margin-top: .25rem; min-height: 1.5rem; font-size: var(--sf-fs-sm); color: var(--sf-text-strong, var(--sf-text)); }
 @media (max-width: 767.98px) {
   .spb-tl__label { flex-basis: 4.5rem; font-size: .8rem; }
   .spb-tl__readout { margin-left: 0; }

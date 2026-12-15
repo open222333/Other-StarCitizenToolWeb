@@ -64,7 +64,7 @@
     <div v-show="tab === 'master'">
 
     <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；名稱打字停 300ms 就查 -->
-    <AdminSearchCard :active="!!hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :active="!!hasActiveFilters" :copy-link="vmUrl.flushNow" @clear="resetFilters">
       <AdminSearchField label="名稱（英文／中文）" for-id="vehicle-q" col="col-12 col-md-6 col-xl-3">
         <input id="vehicle-q" v-model="nameQuery" type="search" class="form-control form-control-sm" placeholder="輸入艦船名稱">
       </AdminSearchField>
@@ -131,25 +131,9 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td colspan="12" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td colspan="12" class="text-center py-4">
-                  <span class="text-warning">
-                    <i class="bi bi-exclamation-triangle me-1"></i>讀取艦船資料失敗。
-                  </span>
-                  <button class="btn btn-sm btn-link p-0 ms-1" @click="reload(offset)">重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!vehicles.length">
-                <td colspan="12" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的艦船。' : '尚無艦船資料 —— 請先在「系統設定 → 資料同步」跑一次同步。' }}
-                </td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="13" :loading="loading" :error="loadFailed ? '讀取艦船資料失敗。' : ''"
+                :empty="!vehicles.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的艦船。' : '尚無艦船資料'"
+                @retry="reload(offset)">
                 <template v-for="v in vehicles" :key="v._id">
                 <tr>
                   <td class="ps-3">
@@ -186,12 +170,12 @@
                   </td>
                 </tr>
                 <tr v-if="priceOpenId === v._id">
-                  <td colspan="12" class="ps-3 pe-3 py-2 edit-cell">
+                  <td colspan="13" class="ps-3 pe-3 py-2 edit-cell">
                     <VehiclePriceDetail :vehicle-uuid="v._id" />
                   </td>
                 </tr>
                 <tr v-if="editingId === v._id">
-                  <td colspan="12" class="ps-3 pe-3 py-2 edit-cell">
+                  <td colspan="13" class="ps-3 pe-3 py-2 edit-cell">
                     <label class="form-label small fw-semibold mb-1" :for="`dn-${v._id}`">統一名稱（船廠 船名 其他）</label>
                     <input :id="`dn-${v._id}`" v-model="nameDraft" type="text" class="form-control form-control-sm mb-2"
                       :maxlength="DISPLAY_NAME_MAX" :placeholder="v.name_zh_auto || v.name_zh_pack || v.name">
@@ -209,7 +193,7 @@
                   </td>
                 </tr>
                 </template>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -217,23 +201,12 @@
     </div>
 
     <!-- ── 分頁 ────────────────────────────────────────────── -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-      <div class="small text-muted">
-        <template v-if="total === null">
-          搜尋模式下不顯示總筆數{{ vehicles.length >= limit ? '，可能還有下一頁' : '' }}
-        </template>
-        <template v-else>
-          共 {{ total }} 筆<span v-if="total"> · 第 {{ offset + 1 }}–{{ Math.min(offset + limit, total) }} 筆</span>
-        </template>
-      </div>
-      <div class="btn-group btn-group-sm">
-        <button class="btn btn-outline-secondary" :disabled="offset === 0 || loading"
-          @click="reload(Math.max(0, offset - limit))">上一頁</button>
-        <button class="btn btn-outline-secondary"
-          :disabled="loading || (total === null ? vehicles.length < limit : offset + limit >= total)"
-          @click="reload(offset + limit)">下一頁</button>
-      </div>
-    </div>
+    <SfPager class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading" admin
+      :count="vehicles.length" :has-more="vehicles.length >= limit" @page="reload">
+      <template v-if="total === null" #info>
+        搜尋模式下不顯示總筆數{{ vehicles.length >= limit ? '，可能還有下一頁' : '' }}
+      </template>
+    </SfPager>
     </div>
 
     <FleetOwnersBrowser v-show="tab === 'owned'" :active="tab === 'owned'" />
@@ -258,7 +231,12 @@ import UexVehiclePriceTable from '@/components/UexVehiclePriceTable.vue'
 import VehiclePriceDetail from '@/components/VehiclePriceDetail.vue'
 import { emptyVehicleRange, fmtAuec, PRICE_CURRENCIES, SCU_RANGE, vehicleRangeCount, vehicleRangeParams, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
+import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useRoute, useRouter } from 'vue-router'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
 const VISIBLE_CHOICES = [{ value: '1', label: '顯示' }, { value: '0', label: '不顯示' }]
 
@@ -292,10 +270,60 @@ const playerVisible = ref('')
 // 價格（勾了哪幾種貨幣、每種一條範圍）、貨艙範圍；改了停 300ms 再查
 const PRICE_CURRENCY_OPTIONS = PRICE_CURRENCIES.map(c => ({ value: c.key, label: c.label }))
 const range = reactive(emptyVehicleRange())
+// 分頁：艦船資料庫／玩家擁有艦船（components/FleetOwnersBrowser.vue）／購買價格／租船價格
+// 目前分頁記在網址的 tab（艦船資料庫是預設，不寫）；重新整理或貼連結停在同一個分頁
+const TAB_KEYS = ['master', 'owned', 'purchase', 'rental']
+const route = useRoute()
+const router = useRouter()
+const tab = ref(TAB_KEYS.includes(route.query.tab) ? route.query.tab : 'master')
+
+// 艦船資料庫的條件／排序／頁碼記在網址（vm_ 前綴，避開 tab 與玩家擁有艦船的 fo_）。
+// 要在下面會觸發查詢的 watch 之前讀，開場才不會多查一次；第一次查詢用 startOffset。
+const SORT_FIELDS = ['name', 'size_class', 'crew_max', 'cargo_capacity_scu', 'mass_hull', 'msrp']
+let startOffset = 0
+const vmUrl = useAdminUrlState('vm_', {
+  active: () => tab.value === 'master',
+  read(q) {
+    nameQuery.value = urlStr(q.q)
+    selectedManufacturers.value = urlArr(q.mfr)
+    selectedCareers.value = urlArr(q.career)
+    selectedRoles.value = urlArr(q.role)
+    selectedSizeClasses.value = urlArr(q.size)
+    selectedAcquire.value = urlArr(q.acq).filter(v => VEHICLE_ACQUIRE_OPTIONS.some(o => o.value === v))
+    if (['0', '1'].includes(urlStr(q.vis))) playerVisible.value = urlStr(q.vis)
+    range.priceOn = urlArr(q.cur).filter(k => PRICE_CURRENCIES.some(c => c.key === k))
+    for (const k of range.priceOn) if (q[`p_${k}`]) range.price[k] = rangeIn(q[`p_${k}`])
+    if (q.scu) range.scu = rangeIn(q.scu)
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      sort.sortKey.value = urlStr(q.s)
+      sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+    const page = parseInt(urlStr(q.p), 10)
+    if (page > 1) startOffset = (page - 1) * limit
+  },
+  write: () => ({
+    q: nameQuery.value.trim(),
+    mfr: selectedManufacturers.value,
+    career: selectedCareers.value,
+    role: selectedRoles.value,
+    size: selectedSizeClasses.value,
+    acq: selectedAcquire.value,
+    vis: playerVisible.value,
+    cur: range.priceOn,
+    ...Object.fromEntries(PRICE_CURRENCIES.map(c => [`p_${c.key}`, range.priceOn.includes(c.key) ? rangeOut(range.price[c.key]) : ''])),
+    scu: rangeOut(range.scu),
+    // 預設排序（名稱升冪）不寫
+    s: sortBy.value === 'name' && sortDir.value === 'asc' ? '' : sortBy.value,
+    d: sortBy.value === 'name' && sortDir.value === 'asc' ? '' : sortDir.value,
+    p: offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+  }),
+})
+
 let rangeTimer = null
 watch(range, () => { clearTimeout(rangeTimer); rangeTimer = setTimeout(() => reload(0), 300) }, { deep: true })
-// 分頁：艦船資料庫／玩家擁有艦船（components/FleetOwnersBrowser.vue）／購買價格／租船價格
-const tab = ref('master')
+watch(tab, (t) => {
+  router.replace({ query: { ...route.query, tab: t === 'master' ? undefined : t } })
+})
 
 // 遊戲內價格（UEX）：列表顯示最低價，點了展開地點清單
 const PRICE_KINDS = [
@@ -433,7 +461,7 @@ onBeforeUnmount(() => clearTimeout(rangeTimer))
 onBeforeUnmount(() => clearTimeout(queryTimer))
 
 onMounted(async () => {
-  await reload(0)
+  await reload(startOffset)
   const [careersRes, rolesRes, manufacturersRes, sizeClassesRes] = await Promise.all([
     vehicleApi.careers(), vehicleApi.facets(), vehicleApi.manufacturers(), vehicleApi.sizeClasses(),
   ])

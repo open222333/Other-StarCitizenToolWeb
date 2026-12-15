@@ -154,10 +154,25 @@ const tags = ref([])
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
-const query = ref('')
-const tag = ref('')
+const route = useRoute()
+const router = useRouter()
+// 搜尋條件記在網址（CLAUDE.md 搜尋欄位）：nq＝關鍵字、ntag＝標籤、ndate＝發布日期；
+// 離開新聞分頁時由 MyPlayerView.vue 的 syncUrl() 清掉，回到新聞分頁再寫回
+const NEWS_URL_KEYS = ['nq', 'ntag', 'ndate']
+const urlStr = k => (typeof route.query[k] === 'string' ? route.query[k] : '')
+const query = ref(props.active ? urlStr('nq').trim() : '')
+const tag = ref(props.active ? urlStr('ntag') : '')
 // 發布日期：''＝不限、today、yesterday、week（utils/newsDate.js，用瀏覽器時區切日）
-const dateKey = ref('')
+const initDate = props.active ? urlStr('ndate') : ''
+const dateKey = ref(DATE_FILTERS.some(d => d.key === initDate) ? initDate : '')
+function writeUrl() {
+  if (!props.active) return
+  const vals = { nq: query.value, ntag: tag.value, ndate: dateKey.value }
+  if (NEWS_URL_KEYS.every(k => (vals[k] || '') === urlStr(k))) return
+  const q = { ...route.query }
+  NEWS_URL_KEYS.forEach(k => { if (vals[k]) q[k] = vals[k]; else delete q[k] })
+  router.replace({ query: q })
+}
 // 分類列放後台設成「分類列」的標籤（display main，後端已依 order 排好），其他收在「更多」（外部新帶進來的標籤預設在這裡）；
 // 有這個標籤的新聞才出現，後台下架的不會出現。選到「更多」裡的標籤時，它也暫時排進分類列
 const showMore = ref(false)
@@ -207,8 +222,10 @@ async function loadFeatured() {
 }
 let timer = null
 // 名稱搜尋打字停 300ms 才查（CLAUDE.md 搜尋欄位）；標籤、日期是點選，立刻查
-watch(query, () => { clearTimeout(timer); timer = setTimeout(reload, 300) })
-watch([tag, dateKey], () => { clearTimeout(timer); reload() })
+watch(query, () => { clearTimeout(timer); timer = setTimeout(() => { reload(); writeUrl() }, 300) })
+watch([tag, dateKey], () => { clearTimeout(timer); reload(); writeUrl() })
+// 切回新聞分頁：等分頁切換寫進網址（tab=news）後，再把目前的條件補回網址
+watch(() => props.active && route.query.tab === 'news', (on) => { if (on) writeUrl() })
 onBeforeUnmount(() => clearTimeout(timer))
 
 // ── 往下捲自動載入更舊的 ──
@@ -245,8 +262,6 @@ watch(() => props.active, start)
 onMounted(start)
 
 // ── 全文：網址 ?news=<id> 就顯示那一則（點列表、分享連結、艦長室公告都走這個） ──
-const route = useRoute()
-const router = useRouter()
 const articleId = computed(() => (props.active ? String(route.query.news || '') : ''))
 const current = ref(null)
 const articleLoading = ref(false)
