@@ -37,6 +37,11 @@
           <div class="fs-4">{{ stat.icon }}</div>
           <div class="fw-bold fs-5">{{ stat.count }}</div>
           <div class="small text-muted">{{ stat.label }}</div>
+          <div v-if="stat.to && stat.count" class="mt-2">
+            <RouterLink :to="stat.to" class="btn btn-sm btn-outline-primary" :aria-label="`查看 ${player.player_name} 的${stat.label}清單`">
+              <i class="bi bi-list-ul me-1"></i>查看清單
+            </RouterLink>
+          </div>
         </div>
       </div>
     </div>
@@ -127,8 +132,14 @@ const notFound       = ref(false)
 const player = computed(() => store.byId(route.params.id))
 
 const stats = computed(() => [
-  { icon: '📘', label: '藍圖',     count: blueprintCount.value },
-  { icon: '📦', label: '庫存品項', count: stockTotal.value },
+  // 藍圖列表的「玩家擁有藍圖」分頁只帶這位玩家（網址 bp_player，見 BlueprintListView.vue）
+  { icon: '📘', label: '藍圖',     count: blueprintCount.value,
+    to: { path: adminPath('/blueprints'), query: { tab: 'owned', bp_player: route.params.id } } },
+  // 庫存列表的個人庫只帶這位玩家（網址 iv_owner／iv_player，見 InventoryListView.vue；個人庫用遊戲 ID 對應）
+  { icon: '📦', label: '庫存品項', count: stockTotal.value,
+    to: player.value?.star_citizen_id
+      ? { path: adminPath('/inventory'), query: { iv_owner: 'player', iv_player: player.value.star_citizen_id } }
+      : null },
   { icon: '⚖️', label: '總體積 (SCU)', count: stockScu.value },
 ])
 

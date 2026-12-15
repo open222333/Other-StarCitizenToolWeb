@@ -13,11 +13,8 @@
       </div>
     </div>
 
-    <Transition name="alert-slide">
-    </Transition>
-
     <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；玩家、物品、容器打字停 300ms 就查 -->
-    <AdminSearchCard :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard :active="hasActiveFilters" :copy-link="urlState.flushNow" @clear="resetFilters">
       <AdminSearchField label="歸屬" for-id="inv-owner-type" col="col-6 col-md-3 col-xl">
         <select id="inv-owner-type" v-model="filters.owner_type" class="form-select form-select-sm" @change="onOwnerTypeChange">
           <option value="guild">公會共享庫</option>
@@ -64,17 +61,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading">
-                <td :colspan="canWrite ? 7 : 6" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中...
-                </td>
-              </tr>
-              <tr v-else-if="!rows.length">
-                <td :colspan="canWrite ? 7 : 6" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的庫存。' : '尚無庫存資料' }}
-                </td>
-              </tr>
-              <template v-else>
+              <SfStateRow :colspan="canWrite ? 7 : 6" :loading="loading" :error="loadError" :empty="!rows.length"
+                :empty-text="hasActiveFilters ? '沒有符合篩選條件的庫存' : '尚無庫存資料'" @retry="reload(offset)">
                 <tr v-for="row in rows" :key="`${row.owner_type}-${row.player}-${row.location}-${row.container}-${row.item_id}`">
                   <td class="ps-3 small">
                     <span v-if="row.owner_type === 'guild'" class="badge bg-secondary">公會</span>
@@ -95,7 +83,7 @@
                     </button>
                   </td>
                 </tr>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -184,6 +172,9 @@ import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { urlArr, urlStr } from '@/composables/useUrlSync'
 import { useTableSort } from '@/composables/useTableSort'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 
@@ -197,6 +188,7 @@ const offset    = ref(0)
 const locations = ref([])
 const summary   = ref(null)
 const loading   = ref(false)
+const loadError = ref('')
 
 const filters = reactive({
   owner_type: 'guild',
@@ -225,6 +217,47 @@ const nameQuery         = ref('')
 const sort = useTableSort(null, { key: 'item_name', dir: 'asc', cycle: false, onChange: () => reload(0) })
 const sortBy = sort.sortKey
 const sortDir = sort.sortDir
+
+// 條件／排序／頁碼記在網址（iv_ 前綴，見 composables/useAdminUrlState.js）；
+// 玩家詳細頁的「查看清單」帶 iv_owner=player&iv_player=<遊戲 ID> 進來。
+// 要在下面玩家／物品／容器的 debounce watch 之前讀，開場才不會多查一次。
+const SORT_FIELDS = ['location', 'container', 'item_name', 'quantity', 'total_scu']
+let startOffset = 0
+const urlState = useAdminUrlState('iv_', {
+  read(q) {
+    if (urlStr(q.owner) === 'player') {
+      filters.owner_type = 'player'
+      filters.player = urlStr(q.player)
+    }
+    nameQuery.value = urlStr(q.q)
+    containerQuery.value = urlStr(q.ct)
+    selectedSystems.value = urlArr(q.sys)
+    selectedPlanets.value = urlArr(q.pl)
+    selectedLocations.value = urlArr(q.loc)
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      sortBy.value = urlStr(q.s)
+      sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+    const page = parseInt(urlStr(q.p), 10)
+    if (page > 1) startOffset = (page - 1) * limit
+  },
+  write: () => {
+    const defaultSort = sortBy.value === 'item_name' && sortDir.value === 'asc'
+    return {
+      // 預設（公會共享庫、物品名稱升冪、第 1 頁）不寫
+      owner: filters.owner_type === 'player' ? 'player' : '',
+      player: filters.owner_type === 'player' ? filters.player.trim() : '',
+      q: nameQuery.value.trim(),
+      ct: containerQuery.value.trim(),
+      sys: selectedSystems.value,
+      pl: selectedPlanets.value,
+      loc: selectedLocations.value,
+      s: defaultSort ? '' : sortBy.value,
+      d: defaultSort ? '' : sortDir.value,
+      p: offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+    }
+  },
+})
 
 const hasActiveFilters = computed(() => !!(
   filters.owner_type !== 'guild' || filters.player.trim()
@@ -270,11 +303,12 @@ onBeforeUnmount(() => clearTimeout(nameDebounceTimer))
 async function reload(newOffset = 0) {
   // 個人庫沒指定玩家時，先不打 API（後端會回 400）
   if (filters.owner_type === 'player' && !filters.player.trim()) {
-    rows.value = []; summary.value = null; total.value = 0
+    rows.value = []; summary.value = null; total.value = 0; offset.value = 0; loadError.value = ''
     return
   }
   offset.value = newOffset
   loading.value = true
+  loadError.value = ''
   const res = await inventoryApi.list({
     owner_type: filters.owner_type,
     player: filters.owner_type === 'player' ? filters.player.trim() : undefined,
@@ -287,19 +321,15 @@ async function reload(newOffset = 0) {
     sort_dir: sortDir.value,
     limit, offset: newOffset,
   })
-  if (res) {
-    const d = await res.json()
-    if (d.success) {
-      rows.value = d.data || []
-      summary.value = d.summary || null
-      total.value = d.total || 0
-    } else {
-      flash(d.message || '載入失敗')
-      rows.value = []; total.value = 0
-    }
+  // 讀取失敗改在表格裡顯示（含「重試」），不另外跳 toast
+  const d = res ? await res.json().catch(() => null) : null
+  if (d?.success) {
+    rows.value = d.data || []
+    summary.value = d.summary || null
+    total.value = d.total || 0
   } else {
-    flash('網路錯誤，請稍後再試')
-    rows.value = []; total.value = 0
+    loadError.value = res ? (d?.message || '讀取庫存失敗。') : '網路錯誤，請稍後再試'
+    rows.value = []; summary.value = null; total.value = 0
   }
   loading.value = false
 }
@@ -391,12 +421,7 @@ async function submitAdjust() {
 
 onMounted(async () => {
   adjustModal = new Modal(adjustModalEl.value)
-  await Promise.all([reload(0), loadLocations()])
+  await Promise.all([reload(startOffset), loadLocations()])
 })
 </script>
 
-<style scoped>
-.alert-slide-enter-active { transition: all .2s ease; }
-.alert-slide-enter-from   { opacity: 0; transform: translateY(-4px); }
-
-</style>

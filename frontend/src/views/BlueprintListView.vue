@@ -21,14 +21,11 @@
       </li>
     </ul>
 
-    <BlueprintMasterBrowser v-show="tab === 'master'" />
+    <BlueprintMasterBrowser v-show="tab === 'master'" admin-url-prefix="bm_" :active="tab === 'master'" />
 
     <div v-show="tab === 'owned'">
-      <Transition name="alert-slide">
-      </Transition>
-
       <!-- 搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；名稱、地點打字停 300ms 就查 -->
-      <AdminSearchCard :active="hasActiveFilters" @clear="resetFilters">
+      <AdminSearchCard :active="hasActiveFilters" :copy-link="urlState.flushNow" @clear="resetFilters">
         <AdminSearchField label="Blueprint 名稱" for-id="owned-bp-q" col="col-12 col-md-6 col-xl-3">
           <input id="owned-bp-q" v-model="nameQuery" type="search" class="form-control form-control-sm" placeholder="輸入 Blueprint 名稱">
         </AdminSearchField>
@@ -103,6 +100,7 @@
 <script setup>
 import { toast } from '@/utils/toast'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { blueprintApi } from '@/api'
 import StatusBadge         from '@/components/StatusBadge.vue'
@@ -117,17 +115,27 @@ import SfStateRow from '@/components/SfStateRow.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { escapeHtml } from '@/utils/html'
 import AdminSearchField      from '@/components/AdminSearchField.vue'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
+import { urlArr, urlStr } from '@/composables/useUrlSync'
 
 const playerStore = usePlayerStore()
 
-const tab = ref('master')
-// 玩家擁有藍圖第一次切過去才載入
+// 目前分頁記在網址的 tab（藍圖資料庫是預設，不寫；同艦船頁）；重新整理或貼連結停在同一個分頁
+const TAB_KEYS = ['master', 'owned']
+const route = useRoute()
+const router = useRouter()
+const tab = ref(TAB_KEYS.includes(route.query.tab) ? route.query.tab : 'master')
+watch(tab, (t) => {
+  router.replace({ query: { ...route.query, tab: t === 'master' ? undefined : t } })
+})
+// 玩家擁有藍圖第一次切過去才載入（第一次用網址帶來的頁碼 startOffset）
 let ownedLoaded = false
+let startOffset = 0
 async function switchToOwned() {
   tab.value = 'owned'
   if (ownedLoaded) return
   ownedLoaded = true
-  await reload(0)
+  await reload(startOffset)
   if (!playerStore.players.length) await playerStore.load()
 }
 
@@ -166,6 +174,37 @@ const locationQuery = ref('')
 const sort = useTableSort(null, { key: 'name', dir: 'asc', cycle: false, onChange: () => reload(0) })
 const sortBy = sort.sortKey
 const sortDir = sort.sortDir
+
+// 玩家擁有藍圖的條件／排序／頁碼記在網址（bp_ 前綴，見 composables/useAdminUrlState.js）。
+// 要在下面名稱／地點的 debounce watch 之前讀，開場才不會多查一次。
+const SORT_FIELDS = ['name', 'acquisition_method', 'acquisition_location', 'unlock_status']
+const urlState = useAdminUrlState('bp_', {
+  active: () => tab.value === 'owned',
+  read(q) {
+    nameQuery.value = urlStr(q.q)
+    locationQuery.value = urlStr(q.loc)
+    selectedMethods.value = urlArr(q.method).filter(v => METHOD_OPTIONS.includes(v))
+    selectedStatuses.value = urlArr(q.status).filter(v => STATUS_OPTIONS.some(o => o.value === v))
+    selectedPlayers.value = urlArr(q.player)
+    if (SORT_FIELDS.includes(urlStr(q.s))) {
+      sortBy.value = urlStr(q.s)
+      sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+    }
+    const page = parseInt(urlStr(q.p), 10)
+    if (page > 1) startOffset = (page - 1) * limit
+  },
+  write: () => ({
+    q: nameQuery.value.trim(),
+    loc: locationQuery.value.trim(),
+    method: selectedMethods.value,
+    status: selectedStatuses.value,
+    player: selectedPlayers.value,
+    // 預設排序（名稱升冪）不寫
+    s: sortBy.value === 'name' && sortDir.value === 'asc' ? '' : sortBy.value,
+    d: sortBy.value === 'name' && sortDir.value === 'asc' ? '' : sortDir.value,
+    p: offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+  }),
+})
 
 const hasActiveFilters = computed(() => !!(
   selectedMethods.value.length || selectedStatuses.value.length ||
@@ -250,10 +289,8 @@ async function handleDelete(bp) {
   else flash(data.message || '刪除失敗')
 }
 
+// 網址帶 tab=owned 進來時直接載入玩家擁有藍圖
+if (tab.value === 'owned') switchToOwned()
+
 
 </script>
-
-<style scoped>
-.alert-slide-enter-active { transition: all .2s ease; }
-.alert-slide-enter-from   { opacity: 0; transform: translateY(-4px); }
-</style>

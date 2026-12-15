@@ -24,6 +24,8 @@
   （視同已登記，後端 available=0）；unregistered＝只顯示未登記（後端 unregistered=1 依玩家 token 排除自己已登記的，
   登記完名冊一變就重抓這一頁）。
 
+  後台的條件、排序、頁碼記在網址（BlueprintListView 傳 admin-url-prefix="bm_"，useAdminUrlState），搜尋卡有「複製連結」。
+
   玩家頁面顯示（後台才有的欄位與篩選）：PlayerVisibleToggle，規則見 src/models/visibility.py；
   玩家 token 呼叫 /blueprint/master 時後端本來就只回顯示的。
 
@@ -35,7 +37,7 @@
   <!-- 換頁載入中保留舊的列（只變淡），不讓頁面瞬間變短；變短會讓瀏覽器把畫面捲到下面去 -->
   <div ref="rootEl" class="sf-scroll-anchor" :class="{ 'sf-list-loading': loading }">
     <!-- 後台搜尋卡：條件照列表欄位排（見 components/AdminSearchCard.vue）；玩家頁一律用「藍圖」分頁的共用搜尋卡 -->
-    <AdminSearchCard v-if="!shared" :active="hasActiveFilters" @clear="resetFilters">
+    <AdminSearchCard v-if="!shared" :active="hasActiveFilters" :copy-link="adminUrl ? adminUrl.flushNow : false" @clear="resetFilters">
       <AdminSearchField label="藍圖（英文／中文）" :for-id="`${uid}-q`" col="col-12 col-md-6 col-xl-3">
         <input :id="`${uid}-q`" v-model="nameQuery" type="search" class="form-control form-control-sm" placeholder="輸入藍圖名稱">
       </AdminSearchField>
@@ -64,10 +66,7 @@
         </select>
       </AdminSearchField>
       <template v-if="!player" #options>
-        <div class="form-check form-check-inline mb-0">
-          <input :id="`${uid}-missing-zh`" v-model="missingZhOnly" class="form-check-input" type="checkbox" @change="reload(0)">
-          <label class="form-check-label small" :for="`${uid}-missing-zh`">只看沒有中文</label>
-        </div>
+        <SfToggle :model-value="missingZhOnly" @update:model-value="v => { missingZhOnly = v; reload(0) }">只看沒有中文</SfToggle>
       </template>
     </AdminSearchCard>
 
@@ -285,9 +284,11 @@ import AdminSearchField from '@/components/AdminSearchField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfToggle from '@/components/SfToggle.vue'
 import { loadTranslations, translate } from '@/utils/translations'
 import { useTableSort } from '@/composables/useTableSort'
-import { useListUrl } from '@/composables/useUrlSync'
+import { urlArr, urlStr, useListUrl } from '@/composables/useUrlSync'
+import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { adminPath } from '@/router'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { blueprintTypeLabel, blueprintTypeOptions } from '@/utils/blueprintOutputType'
@@ -308,6 +309,11 @@ const props = defineProps({
   registeredUuids: { type: Array, default: null },
   /** 排序、頁碼、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
   urlPrefix: { type: String, default: '' },
+  /**
+   * 後台：條件、排序、頁碼記在網址上的前綴（composables/useAdminUrlState.js，不存 localStorage）；空＝不記。
+   * 玩家頁用上面的 urlPrefix（useUrlSync），兩個不要同時給。
+   */
+  adminUrlPrefix: { type: String, default: '' },
 })
 const emit = defineEmits(['registered'])
 
@@ -440,6 +446,41 @@ const cols = useColumns(props.player ? props.urlPrefix : '', [
 ])
 // 資料庫的分享連結：排序、頁碼、展開的那一筆記在網址上（composables/useUrlSync.js）
 const listUrl = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId: expandedId, limit })
+// 後台的條件、排序、頁碼記在網址（adminUrlPrefix，例如 bm_）：名稱 q、類型 t、預設可用 av、需任務解鎖 hm、
+// 玩家頁面 pv、只看沒有中文 zh、排序 s／d、頁碼 p。讀取放在名稱的 300ms debounce watch 之前，開場不會多查一次。
+let adminStartOffset = 0
+const SORT_FIELDS = ['name', 'name_zh', 'type', 'grade', 'craft_time', 'ingredients', 'available', 'player_visible']
+const adminUrl = props.adminUrlPrefix && !props.player && !shared.value
+  ? useAdminUrlState(props.adminUrlPrefix, {
+    active: () => props.active,
+    read: (q) => {
+      nameQuery.value = urlStr(q.q)
+      lastName = nameQuery.value.trim()
+      selectedTypes.value = urlArr(q.t)
+      availableSel.value = ['0', '1'].includes(urlStr(q.av)) ? urlStr(q.av) : ''
+      hasMissionsOnly.value = urlStr(q.hm) === '1'
+      playerVisible.value = ['0', '1'].includes(urlStr(q.pv)) ? urlStr(q.pv) : ''
+      missingZhOnly.value = urlStr(q.zh) === '1'
+      if (SORT_FIELDS.includes(urlStr(q.s))) {
+        sort.sortKey.value = urlStr(q.s)
+        sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc'
+      }
+      const p = parseInt(urlStr(q.p), 10)
+      if (p > 1) adminStartOffset = (p - 1) * limit
+    },
+    write: () => ({
+      q: nameQuery.value.trim(),
+      t: selectedTypes.value,
+      av: availableSel.value,
+      hm: hasMissionsOnly.value,
+      pv: playerVisible.value,
+      zh: missingZhOnly.value,
+      s: sort.sortKey.value,
+      d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '',
+      p: offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
+    }),
+  })
+  : null
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）
 const looseMatch = ref(false)
 
@@ -542,7 +583,9 @@ watch(() => props.active, (v) => {
   if (!v || loaded) return
   loaded = true
   if (!shared.value) loadTypes()
-  reload(listUrl.startOffset())
+  const start = adminStartOffset || listUrl.startOffset()
+  adminStartOffset = 0
+  reload(start)
 }, { immediate: true })
 
 // 共用搜尋卡每打一個字就會換一次，等停手 300ms 再查；還沒展開過（未載入）就先不查
