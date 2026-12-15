@@ -1,0 +1,270 @@
+<!--
+  艦長室 › 艦隊：工具列、共用搜尋卡（開登記視窗或在資料庫 › 艦船時 Teleport 過去）、我的艦隊列表。
+  從 views/MyPlayerView.vue 拆出來（優化檢查 C5）：狀態與操作在 MyPlayerView／composables（useMyInventory、useMyBlueprintList、useMyFleet），
+  這裡用 inject('myPlayerPage') 拿同一份，範本照原樣。多根節點（不包外層 div）：搜尋卡維持是 .scifi-body（.sf-split）的直接子層。
+-->
+<template>
+  <!-- ══════════ 艦隊（我的艦隊＋登記船艦資料／JSON 匯入） ══════════ -->
+  <div v-show="!isGuest && activePane === 'fleet'" role="tabpanel" id="panel-fleet" :aria-labelledby="'tab-fleet'" class="sf-split">
+    <Transition name="alert-slide">
+    </Transition>
+
+    <!-- 工具列（同倉庫：開關＋重新整理放最上面） -->
+    <div class="sf-toolbar">
+      <button aria-label="登記船艦資料" aria-haspopup="dialog" class="btn btn-sm btn-success" @click="fleetDataOpen = true">
+        <i class="bi bi-info-circle me-1"></i><span class="sf-btn-text">登記船艦資料</span>
+      </button>
+      <button aria-label="JSON 匯入" aria-haspopup="dialog" class="btn btn-sm btn-success" @click="fleetImportOpen = true">
+        <i class="bi bi-filetype-json me-1"></i><span class="sf-btn-text">JSON 匯入</span>
+      </button>
+      <button class="btn btn-sm btn-primary" @click="loadFleet" aria-label="重新整理"><i class="bi bi-arrow-clockwise me-1"></i><span class="sf-btn-text">重新整理</span></button>
+    </div>
+
+    <!-- 共用搜尋：同一組條件同時篩「我的艦隊」跟「登記船艦資料」（開視窗時用 Teleport 移進視窗） -->
+    <Teleport defer :to="fleetCardTarget || '#fleet-modal-filters'" :disabled="!fleetCardTarget">
+    <div class="card scifi-card sf-search mb-3">
+      <div class="card-body py-3">
+        <!-- 排版：第一列名稱＋類型＋取得方式（或概念船），第二列尺寸／廠商／角色，第三列價格、貨物量兩個框並排 -->
+        <div class="row g-2 g-md-3 align-items-start fleet-search">
+          <div class="col col-lg-5">
+            <label class="form-label small mb-1" for="myfleet-q">名稱關鍵字</label>
+            <input id="myfleet-q" v-model="myFleetQuery" type="search" class="form-control form-control-sm"
+              placeholder="搜尋船艦名稱（中英文皆可）" autocomplete="off">
+          </div>
+          <!-- 手機：名稱以外的條件收進「篩選」底部面板 -->
+          <SfFilterSheet :count="fleetSheetCount" @clear="clearMyFleetFilters">
+            <div class="col-12 col-md-6 col-lg-3">
+              <label class="form-label small mb-1" for="myfleet-type">類型</label>
+              <MultiSelectFilter id="myfleet-type" v-model="myFleetTypes" :options="myFleetTypeOptions"
+                label="類型" placeholder="全部" block />
+            </div>
+            <!-- 取得方式只篩我的艦隊；「資料庫 › 艦船」這一格換成「只顯示概念船」 -->
+            <div v-if="!itemsVehActive" class="col-12 col-md-6 col-lg-4">
+              <label class="form-label small mb-1" for="myfleet-acquire">取得方式</label>
+              <MultiSelectFilter id="myfleet-acquire" v-model="myFleetAcquire" :options="VEHICLE_ACQUIRE_OPTIONS"
+                label="取得方式" placeholder="全部" block />
+            </div>
+            <!-- 只列 RSI 商店的概念／製作中船（遊戲內數值的條件對它們不套） -->
+            <div v-else class="col-12 col-md-6 col-lg-4">
+              <span class="form-label small mb-1 d-none d-md-block" aria-hidden="true">&nbsp;</span>
+              <div class="sf-pills sf-pills--field">
+                <SfToggle v-model="myFleetConceptOnly">只顯示概念船</SfToggle>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1" for="myfleet-size">尺寸</label>
+              <MultiSelectFilter id="myfleet-size" v-model="myFleetSizes" :options="myFleetSizeOptions"
+                label="尺寸" placeholder="全部" block />
+            </div>
+            <div class="col-6 col-md-4">
+              <label class="form-label small mb-1" for="myfleet-mfr">廠商</label>
+              <MultiSelectFilter id="myfleet-mfr" v-model="myFleetMfrs" :options="myFleetMfrOptions"
+                label="廠商" placeholder="全部" block searchable />
+            </div>
+            <div class="col-6 col-md-4">
+              <label class="form-label small mb-1" for="myfleet-role">角色</label>
+              <MultiSelectFilter id="myfleet-role" v-model="myFleetRoles" :options="myFleetRoleOptions"
+                label="角色" placeholder="全部" block searchable />
+            </div>
+            <!-- 價格：選哪幾種貨幣就出現哪幾條範圍（拉條＋輸入框＋級距，components/SfRangeFilter.vue），條件之間 AND -->
+            <div class="col-12 col-md-6 align-self-start">
+              <div class="fleet-box">
+                <div class="fleet-box__head">
+                  <span id="myfleet-price-l" class="fleet-box__title">價格</span>
+                  <MultiSelectFilter id="myfleet-price" v-model="myFleetRange.priceOn" :options="PRICE_CURRENCY_OPTIONS"
+                    label="價格貨幣" block />
+                </div>
+                <div v-for="c in PRICE_CURRENCIES.filter(x => myFleetRange.priceOn.includes(x.key))" :key="c.key" class="fleet-range">
+                  <span class="fleet-range__label">{{ c.label }}</span>
+                  <SfRangeFilter v-model="myFleetRange.price[c.key]" :max="c.max" :presets="c.presets" :unit="c.unit"
+                    :label="`${c.label}價格`" />
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-md-6 align-self-start">
+              <div class="fleet-box">
+                <div class="fleet-box__head">
+                  <label class="fleet-box__title mb-0" for="myfleet-scu">貨物量</label>
+                </div>
+                <SfRangeFilter id="myfleet-scu" v-model="myFleetRange.scu" :max="SCU_RANGE.max" :presets="SCU_RANGE.presets"
+                  unit="SCU" label="貨物量" />
+              </div>
+            </div>
+          </SfFilterSheet>
+        </div>
+        <div v-if="fleet.length || myFleetHasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+          <span v-if="fleet.length && !itemsVehActive" class="small text-muted">
+            <template v-if="myFleetHasFilter">符合 {{ filteredFleet.length }} 款、{{ filteredFleetShipCount }} 艘、{{ scuLabel(fleetScuOf(filteredFleet)) }} · </template>
+            共 {{ fleet.length }} 款、{{ fleetShipCount }} 艘、載貨 {{ scuLabel(fleetScuOf(fleet)) }}
+          </span>
+          <button v-if="myFleetHasFilter && !isPhone" type="button" class="btn btn-sm btn-warning ms-auto" @click="clearMyFleetFilters">清除篩選</button>
+        </div>
+      </div>
+    </div>
+
+    </Teleport>
+
+    <div>
+    <div v-if="loadingFleet" class="text-muted small">載入中…</div>
+    <div v-else-if="fleetLoaded && !fleet.length" class="text-muted small">還沒有登記任何船／載具。</div>
+    <div v-else-if="fleet.length && !filteredFleet.length" class="text-muted small">沒有符合篩選條件的船／載具。</div>
+    <!-- 列表外觀跟倉庫、藍圖一致：卡片＋hover 表格＋表頭排序；「詳細」展開船艦資訊、數量與每一艘的識別名稱／配件網址 -->
+    <template v-else-if="fleet.length">
+    <SortSelect v-if="isPhone" class="mb-2" :sort="myFleetSort" :options="MY_FLEET_SORT_OPTIONS" />
+    <div class="card scifi-card">
+    <div class="card-body p-0">
+    <div style="overflow-x: auto">
+    <table class="table table-hover align-middle mb-0 sf-stack">
+      <thead class="table-light">
+        <tr>
+          <SortTh :sort="myFleetSort" field="name" class="ps-3">船艦</SortTh>
+          <SortTh :sort="myFleetSort" field="type" class="d-none d-md-table-cell">類型</SortTh>
+          <SortTh :sort="myFleetSort" field="size" class="d-none d-lg-table-cell">尺寸</SortTh>
+          <SortTh :sort="myFleetSort" field="manufacturer" class="d-none d-lg-table-cell">廠商</SortTh>
+          <SortTh :sort="myFleetSort" field="role" class="d-none d-lg-table-cell">角色</SortTh>
+          <SortTh :sort="myFleetSort" field="cargo" class="text-end">載貨</SortTh>
+          <SortTh :sort="myFleetSort" field="usd" class="text-end">美金</SortTh>
+          <SortTh :sort="myFleetSort" field="auec" class="text-end">遊戲幣</SortTh>
+          <SortTh :sort="myFleetSort" field="rent" class="text-end d-none d-xl-table-cell">租用</SortTh>
+          <SortTh :sort="myFleetSort" field="ratio" class="text-end d-none d-xxl-table-cell">aUEC／美金</SortTh>
+          <SortTh :sort="myFleetSort" field="quantity" class="text-end">數量</SortTh>
+          <th class="pe-3"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <template v-for="row in myFleetSort.sorted.value" :key="row._id">
+        <tr>
+          <td class="ps-3 sf-stack__title">
+            <div class="myfleet-title">
+            <ShipImage :image="row.vehicle?.image" size="thumb" :alt="row.vehicle?.name_zh || row.name" class="myfleet-thumb" />
+            <div class="myfleet-title__text">
+            <span class="fw-semibold">{{ row.vehicle?.name_zh || row.name }}</span>
+            <span v-if="row.vehicle?.system_note" class="sf-tree-chip ms-1" title="系統說明：同名變體的區別">{{ row.vehicle.system_note }}</span>
+            <span v-if="row.vehicle && row.vehicle.is_current === false"
+              class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
+            <span v-if="row.vehicle?.name_zh" class="sf-name__en">{{ row.name }}</span>
+            <!-- 配件網址直接列在船名下面（好幾艘時按鈕前面標是哪一艘） -->
+            <VehicleLoadoutLinks v-for="u in fleetUnitLoadouts(row)" :key="u.n" :links="u.links" :prefix="u.prefix"
+              button-class="btn-loadout" hide-label />
+            </div>
+            </div>
+          </td>
+          <!-- 手機／平板藏次要欄位（「詳細」裡都看得到）；尺寸 ≥992、租用 ≥1200、aUEC／美金 ≥1400 才顯示，平板與一般筆電不用橫向捲 -->
+          <td class="d-none d-md-table-cell" data-label="類型">{{ vehicleTypeLabel(row.vehicle?.vehicle_type) || '—' }}</td>
+          <td class="d-none d-lg-table-cell" data-label="尺寸">{{ vehicleSizeLabel(row.vehicle?.size_class) || '—' }}</td>
+          <td class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="row.vehicle?.manufacturer_name" :code="row.vehicle?.manufacturer_code" /></td>
+          <td class="d-none d-lg-table-cell" data-label="角色">{{ vehicleRoleLabel(row.vehicle?.role, row.vehicle?.role_zh) || '—' }}</td>
+          <td class="text-end text-nowrap" data-label="載貨">{{ scuLabel(row.vehicle?.cargo_capacity_scu) }}</td>
+          <td class="text-end text-nowrap" data-label="美金">{{ fmtUsd(row.vehicle?.msrp) }}</td>
+          <td class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(row.vehicle?.uex_price?.buy_min) }}</td>
+          <td class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(row.vehicle?.uex_price?.rent_min) }}</td>
+          <td class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(row.vehicle)) }}</td>
+          <td class="text-end" data-label="數量">{{ row.quantity }}</td>
+          <td class="text-end text-nowrap pe-3 sf-stack__actions">
+            <!-- 有貨物網格資料的船：跳出視窗看 3D 貨艙網格 -->
+            <CargoGridButton :fetcher="playerAuth.playerFetch" :vehicle-uuid="row.vehicle_uuid"
+              :name="row.vehicle?.name_zh || row.name" button-class="me-2" />
+            <button type="button" class="btn btn-sm btn-info me-2"
+              :aria-label="`編輯 ${row.vehicle?.name_zh || row.name}`" @click="openFleetEdit(row)">
+              <i class="bi bi-pencil-square me-1"></i>編輯
+            </button>
+            <button type="button" class="btn btn-sm btn-info me-2"
+              :aria-expanded="openMyFleet.has(row._id) ? 'true' : 'false'" @click="toggleMyFleet(row._id)">
+              <i class="bi me-1" :class="openMyFleet.has(row._id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
+            </button>
+            <template v-if="confirmDeleteKey === `fleet:${row._id}`">
+              <span class="me-2">確定刪除全部 {{ row.quantity }} 艘？</span>
+              <button type="button" class="btn btn-sm btn-danger me-2" :disabled="deletingKey === `fleet:${row._id}`"
+                :aria-label="`確定刪除 ${row.vehicle?.name_zh || row.name}（全部 ${row.quantity} 艘）`" @click="removeFleet(row)">
+                <span v-if="deletingKey === `fleet:${row._id}`" class="spinner-border spinner-border-sm me-1"></span>刪除
+              </button>
+              <button type="button" class="btn btn-sm btn-secondary" :disabled="deletingKey === `fleet:${row._id}`"
+                @click="confirmDeleteKey = ''">取消</button>
+            </template>
+            <button v-else type="button" class="btn btn-sm btn-danger"
+              :aria-label="`刪除 ${row.vehicle?.name_zh || row.name}（全部 ${row.quantity} 艘）`"
+              @click="confirmDeleteKey = `fleet:${row._id}`">刪除</button>
+          </td>
+        </tr>
+        <tr v-if="openMyFleet.has(row._id)" class="sf-stack__detail">
+          <!-- colspan 要跟 thead 的欄數一致（12）；手機上這一列變成底部面板。數量、識別名稱、配件網址改在「編輯」視窗 -->
+          <td colspan="12" class="myfleet-detail">
+              <div class="sf-sheet__head sf-stack__sheet-head">
+                <h3 class="sf-sheet__title">{{ row.vehicle?.name_zh || row.name }}</h3>
+                <button type="button" class="btn btn-sm btn-secondary" aria-label="關閉" @click="toggleMyFleet(row._id)"><i class="bi bi-x-lg"></i></button>
+              </div>
+              <!-- 大圖（附版權與官方頁面，src/ship_images.py） -->
+              <ShipImage v-if="row.vehicle?.image" :image="row.vehicle.image" size="medium" :alt="row.vehicle?.name_zh || row.name"
+                credit class="myfleet-img" />
+              <!-- 船艦資訊：欄位名稱＋值的格子，比一長串「·」好讀 -->
+              <div class="myfleet-info">
+                <div v-for="f in fleetInfoFields(row.vehicle)" :key="f.label" class="myfleet-info__item">
+                  <span class="myfleet-info__label">{{ f.label }}</span>
+                  <span class="myfleet-info__value">{{ f.value }}</span>
+                </div>
+              </div>
+              <div v-if="row.vehicle?.note" class="sf-tree-info vehicle-note">{{ row.vehicle.note }}</div>
+              <!-- 解包船體數值（跟資料庫 › 艦船的詳細同一個元件） -->
+              <VehicleStatsPanel v-if="row.vehicle_uuid" :vehicle-uuid="row.vehicle_uuid" :fetcher="playerAuth.playerFetch" />
+          </td>
+        </tr>
+        </template>
+      </tbody>
+    </table>
+    </div>
+    </div>
+    </div>
+    </template>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { inject } from 'vue'
+import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
+import SfToggle from '@/components/SfToggle.vue'
+import SfRangeFilter from '@/components/SfRangeFilter.vue'
+import SfFilterSheet from '@/components/SfFilterSheet.vue'
+import SortSelect from '@/components/SortSelect.vue'
+import SortTh from '@/components/SortTh.vue'
+import ShipImage from '@/components/ShipImage.vue'
+import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
+import MfrTag from '@/components/MfrTag.vue'
+import CargoGridButton from '@/components/CargoGridButton.vue'
+import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
+
+
+const {
+  fleetDataOpen, fleetImportOpen, loadFleet, fleetCardTarget, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions, itemsVehActive, myFleetAcquire, VEHICLE_ACQUIRE_OPTIONS, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions, myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, PRICE_CURRENCIES, SCU_RANGE, fleet, myFleetHasFilter, filteredFleet, filteredFleetShipCount, scuLabel, fleetScuOf, fleetShipCount, isPhone, loadingFleet, fleetLoaded, myFleetSort, MY_FLEET_SORT_OPTIONS, fleetUnitLoadouts, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd, fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, openFleetEdit, openMyFleet, toggleMyFleet, confirmDeleteKey, deletingKey, removeFleet, fleetInfoFields, isGuest, activePane,
+} = inject('myPlayerPage')
+</script>
+
+<style scoped>
+.myfleet-info {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: .3rem 1rem; margin-bottom: .6rem;
+}
+.myfleet-title { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.myfleet-title__text { min-width: 0; }
+.myfleet-img { max-width: 26rem; margin-bottom: .6rem; }
+@media (max-width: 767.98px) {
+  .myfleet-thumb { width: 5rem; }
+}
+.myfleet-info__item { display: flex; gap: .5rem; font-size: 1rem; min-width: 0; }
+.myfleet-info__label { color: var(--sf-text-muted); white-space: nowrap; }
+.myfleet-info__value { color: var(--sf-text-strong); font-weight: 600; }
+.myfleet-detail { background: var(--sf-panel-2); }
+
+/* 後台手寫的艦船說明（換行照原樣顯示） */
+.vehicle-note { white-space: pre-line; }
+/* 艦隊搜尋卡：價格、貨物量各一個框（淡底、圓角），標題列左邊名稱、右邊貨幣選項 */
+.fleet-box { display: flex; flex-direction: column; gap: .6rem; padding: .7rem .85rem;
+  border: 1px solid var(--sf-border); border-radius: .6rem; background: rgba(var(--sf-accent-rgb), .04); }
+.fleet-box__head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.fleet-box__head > .msf-chips, .fleet-box__head > .multi-select-filter { flex: 0 1 auto; }
+.fleet-box__title { font-size: var(--sf-fs-sm); font-weight: 800; color: var(--sf-text-strong); }
+.fleet-range { display: flex; gap: .6rem; align-items: flex-start; }
+.fleet-range + .fleet-range { padding-top: .6rem; border-top: 1px dashed var(--sf-border); }
+.fleet-range__label { flex: 0 0 3.2rem; padding-top: .1rem; font-size: var(--sf-fs-sm); font-weight: 700; color: var(--sf-text-strong); }
+.fleet-range > .srf { flex: 1 1 auto; min-width: 0; }
+</style>
