@@ -899,6 +899,20 @@ def vehicle_facets():
 SHIP_PRICE_MAX_AGE = 300
 
 
+@app_item.route('/game-version', methods=['GET'])
+@public_api
+def get_game_version():
+    """遊戲版本：本站資料的版本，以及遊戲目前的 LIVE／PTU 版本號（src/game_version.py）。
+    ---
+    tags: [Item]
+    responses:
+      200:
+        description: "{data: '4.10.3', data_full, live: '5.0.0', live_since, ptu: null, ptu_since, fetched_at, data_outdated}"
+    """
+    from src import game_version
+    return jsonify({'success': True, 'data': game_version.status()})
+
+
 @app_item.route('/ship-prices', methods=['GET'])
 @public_api
 def ship_prices():
@@ -1196,6 +1210,84 @@ def _serialize_job(job: dict, running: set, counts: dict) -> dict:
         'updated_at': job.get('updated_at'),
         'updated_by': job.get('updated_by'),
     }
+
+
+@app_item.route('/source-priority', methods=['GET'])
+@admin_api(*READ_ROLES)
+def get_source_priority():
+    """多來源合併的來源優先順序（各欄位群組），見 src/source_merge.py。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "[{key, label, fields, order: [{key, label}], default}]"
+    """
+    from src.source_merge import SourcePriority
+    return jsonify({'success': True, 'data': SourcePriority.describe()})
+
+
+@app_item.route('/source-priority/<group>', methods=['PUT'])
+@admin_api(*WRITE_ROLES)
+def set_source_priority(group):
+    """改某個欄位群組的來源順序，存完立刻重新合併那份資料。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: path, name: group, type: string, required: true}
+      - in: body
+        name: body
+        schema:
+          type: object
+          properties:
+            order: {type: array, items: {type: string}, description: "來源 key，要剛好包含該群組的全部來源"}
+    responses:
+      200:
+        description: "{order, merged}"
+      400:
+        description: 群組或順序不對
+    """
+    from src import source_merge
+    body = request.get_json(silent=True) or {}
+    username = get_jwt_identity()
+    try:
+        order = source_merge.SourcePriority.set(group, body.get('order'), username)
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    merged = source_merge.run([source_merge.GROUP_TARGET[group]])
+    if merged.get('items', {}).get('supplement_added') or merged.get('items', {}).get('supplement_revived'):
+        from src.models import visibility
+        visibility.apply('items')
+    Log.create(username, 'set_source_priority',
+               f"來源優先順序 {source_merge.FIELD_GROUPS[group]['label']}：{' → '.join(order)}", success=True)
+    return jsonify({'success': True, 'data': {'order': order, 'merged': merged}})
+
+
+@app_item.route('/source-priority/<group>/conflicts', methods=['GET'])
+@admin_api(*READ_ROLES)
+def list_source_conflicts(group):
+    """某欄位群組裡各來源的值不一樣的資料（最多 limit 列）。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: path, name: group, type: string, required: true}
+      - {in: query, name: limit, type: integer}
+    responses:
+      200:
+        description: "{total, rows}"
+    """
+    from src import source_merge
+    try:
+        limit = max(1, min(int(request.args.get('limit') or 50), 200))
+        data = source_merge.conflicts(group, limit)
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    return jsonify({'success': True, 'data': data})
 
 
 @app_item.route('/sync-jobs', methods=['GET'])

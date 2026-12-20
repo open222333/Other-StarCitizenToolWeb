@@ -1,0 +1,327 @@
+"""多來源合併：同一筆資料（艦船、物品）有好幾個來源時，依「欄位群組」的來源優先順序決定要顯示哪個值。
+
+規則
+----
+- 每個欄位群組（FIELD_GROUPS）有自己的來源清單和預設順序；後台「資料同步排程 › 來源優先順序」可調整
+  （存在 app_settings `source_priority`，SourcePriority）。
+- 依順序找，前面的來源沒有值（None、空字串）才往下一個找；全部都沒有就維持原值。
+- 合併結果直接寫回主檔的欄位（例如 vehicle_master.msrp），所有讀取的地方不用改；每筆另外記
+  `_merge.fields`（各欄位用了哪個來源）與 `_merge.values`（各來源的原始值，後台看衝突用）。
+- Wiki 的原始值一律從 `raw`（上游原始 JSON）讀，所以合併可以重跑、不會讀到上次合併後的值。
+
+觸發時機
+--------
+相關的同步項目跑完（tasks/scdata_sync.py 的 MERGE_AFTER_JOBS），以及後台改了優先順序時。
+合併失敗只記 log，不影響同步結果。
+
+補上缺少的物品（item_basic 群組）
+-------------------------------
+Wiki 沒有、但 scunpacked（ship_item_master）或 UEX（uex_items，要有遊戲 uuid）有的物品，用遊戲 uuid
+當 _id 補進 item_master，`_source` 標 'scunpacked'／'uex'（WIKI_SCOPES 的物品範圍排除這兩種，Wiki 同步
+不會把它們下架）。之後 Wiki 有了同一個 uuid，Wiki 同步會整筆覆蓋成 Wiki 的資料（_source 變 items）。
+來源裡不見了的補充物品標成下架（is_current=False）。
+"""
+
+import logging
+import re
+from datetime import datetime
+from typing import Callable, Optional
+
+from pymongo import UpdateOne
+
+from src.mongo import get_db
+
+logger = logging.getLogger(__name__)
+
+SETTING_ID = 'source_priority'
+SUPPLEMENT_SOURCES = ('scunpacked', 'uex')
+
+SOURCE_LABELS = {
+    'wiki': 'Star Citizen Wiki',
+    'scunpacked': 'scunpacked（遊戲解包）',
+    'uex': 'UEX',
+    'rsi': 'RSI 官方商店',
+    'openhangar': 'Open Hangar',
+}
+
+#: 欄位群組：label、合併的主檔、欄位（主檔欄位 → 說明）、可用來源與預設順序
+FIELD_GROUPS = {
+    'vehicle_msrp': {
+        'label': '船的美金價',
+        'collection': 'vehicle_master',
+        'fields': {'msrp': '美金標準價'},
+        'default': ['rsi', 'openhangar', 'wiki'],
+    },
+    'vehicle_stats': {
+        'label': '船的基本數值',
+        'collection': 'vehicle_master',
+        'fields': {'cargo_capacity_scu': '貨艙 SCU', 'crew_max': '最多乘員', 'mass_hull': '船體質量',
+                   'size_class': '尺寸'},
+        'default': ['wiki', 'scunpacked', 'uex'],
+    },
+    'item_basic': {
+        'label': '物品基本資料（含補上缺少的物品）',
+        'collection': 'item_master',
+        'fields': {'name': '名稱', 'type': '類型', 'sub_type': '子類型', 'size': '尺寸', 'grade': '等級',
+                   'manufacturer_code': '廠商代碼', 'manufacturer_name': '廠商', 'mass': '質量'},
+        'default': ['wiki', 'scunpacked', 'uex'],
+    },
+}
+
+
+def _empty(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _num(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        try:
+            return float(value) if '.' in value else int(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _crew_max(value):
+    """UEX 的 crew 是 '1,4' 這種字串（最少,最多）；數字直接用。"""
+    if isinstance(value, str):
+        nums = [int(n) for n in re.findall(r'\d+', value)]
+        return max(nums) if nums else None
+    return _num(value)
+
+
+# ── 優先順序設定 ───────────────────────────────────────────────────────
+
+class SourcePriority:
+    """各欄位群組的來源順序（app_settings `source_priority`：{groups: {group: [source…]}}）。"""
+
+    @staticmethod
+    def get() -> dict:
+        doc = get_db()['app_settings'].find_one({'_id': SETTING_ID}) or {}
+        saved = doc.get('groups') or {}
+        out = {}
+        for key, group in FIELD_GROUPS.items():
+            order = [s for s in saved.get(key) or [] if s in group['default']]
+            # 新增的來源（設定裡沒有的）接在最後
+            out[key] = order + [s for s in group['default'] if s not in order]
+        return out
+
+    @staticmethod
+    def describe() -> list:
+        """後台用：[{key, label, fields: [{key, label}], order: [{key, label}], default}]"""
+        current = SourcePriority.get()
+        return [{'key': key, 'label': g['label'],
+                 'fields': [{'key': f, 'label': lab} for f, lab in g['fields'].items()],
+                 'order': [{'key': s, 'label': SOURCE_LABELS[s]} for s in current[key]],
+                 'default': g['default']}
+                for key, g in FIELD_GROUPS.items()]
+
+    @staticmethod
+    def set(group: str, order, updated_by: Optional[str] = None) -> list:
+        if group not in FIELD_GROUPS:
+            raise ValueError(f'沒有這個欄位群組：{group}')
+        allowed = FIELD_GROUPS[group]['default']
+        if not isinstance(order, list) or sorted(order) != sorted(allowed):
+            raise ValueError(f'來源順序要剛好包含：{"、".join(allowed)}')
+        get_db()['app_settings'].update_one({'_id': SETTING_ID}, {'$set': {
+            f'groups.{group}': order, 'updated_at': datetime.utcnow(), 'updated_by': updated_by}}, upsert=True)
+        return order
+
+
+# ── 各來源的值 ─────────────────────────────────────────────────────────
+
+def _vehicle_sources(db) -> dict:
+    """{source: {vehicle_uuid: {欄位: 值}}}"""
+    rsi, oh, sc, uex = {}, {}, {}, {}
+    for d in db['rsi_ships'].find({'vehicle_uuid': {'$ne': None}, 'is_current': {'$ne': False}},
+                                  {'vehicle_uuid': 1, 'msrp': 1}):
+        if _num(d.get('msrp')):
+            rsi.setdefault(d['vehicle_uuid'], {'msrp': _num(d['msrp'])})
+    for d in db['ship_sale_history'].find({'vehicle_uuid': {'$ne': None}}, {'vehicle_uuid': 1, 'msrp': 1}):
+        if _num(d.get('msrp')):
+            oh.setdefault(d['vehicle_uuid'], {'msrp': _num(d['msrp'])})
+    for d in db['ship_loadout_master'].find({}, {'cargo': 1, 'crew': 1, 'mass': 1, 'size': 1}):
+        sc[d['_id']] = {'cargo_capacity_scu': _num(d.get('cargo')), 'crew_max': _num(d.get('crew')),
+                        'mass_hull': _num(d.get('mass')), 'size_class': _num(d.get('size'))}
+    for d in db['uex_vehicles'].find({'uuid': {'$nin': [None, '']}}, {'uuid': 1, 'scu': 1, 'crew': 1, 'mass': 1}):
+        uex[d['uuid']] = {'cargo_capacity_scu': _num(d.get('scu')), 'crew_max': _crew_max(d.get('crew')),
+                          'mass_hull': _num(d.get('mass'))}
+    return {'rsi': rsi, 'openhangar': oh, 'scunpacked': sc, 'uex': uex}
+
+
+def _vehicle_wiki(doc: dict) -> dict:
+    raw = doc.get('raw') or {}
+    return {'msrp': _num(raw.get('msrp')), 'cargo_capacity_scu': _num(raw.get('cargo_capacity')),
+            'crew_max': _num((raw.get('crew') or {}).get('max')), 'mass_hull': _num(raw.get('mass_hull')),
+            'size_class': _num(raw.get('size_class'))}
+
+
+def _item_sources(db) -> dict:
+    sc, uex = {}, {}
+    for d in db['ship_item_master'].find({}, {'name': 1, 'class_name': 1, 'type': 1, 'sub_type': 1, 'size': 1,
+                                              'grade': 1, 'manufacturer': 1, 'manufacturer_name': 1, 'mass': 1}):
+        sc[d['_id']] = {'name': d.get('name'), 'type': d.get('type'), 'sub_type': d.get('sub_type') or None,
+                        'size': _num(d.get('size')), 'grade': d.get('grade'),
+                        'manufacturer_code': d.get('manufacturer'), 'manufacturer_name': d.get('manufacturer_name'),
+                        'mass': _num(d.get('mass')), '_class_name': d.get('class_name')}
+    for d in db['uex_items'].find({'wiki_uuid': {'$nin': [None, '']}},
+                                  {'wiki_uuid': 1, 'name': 1, 'size': 1, 'company_name': 1}):
+        uex[d['wiki_uuid']] = {'name': d.get('name'), 'size': _num(d.get('size')),
+                               'manufacturer_name': d.get('company_name')}
+    return {'scunpacked': sc, 'uex': uex}
+
+
+def _item_wiki(doc: dict) -> dict:
+    raw = doc.get('raw')
+    if not raw:     # 補充物品（不是 Wiki 來的）沒有 Wiki 的值
+        return {}
+    mfr = raw.get('manufacturer') or {}
+    return {'name': raw.get('name'), 'type': raw.get('type'), 'sub_type': raw.get('sub_type'),
+            'size': _num(raw.get('size')), 'grade': raw.get('grade'),
+            'manufacturer_code': mfr.get('code'), 'manufacturer_name': mfr.get('name'), 'mass': _num(raw.get('mass'))}
+
+
+# ── 合併 ──────────────────────────────────────────────────────────────
+
+def _resolve(fields, order, values: dict) -> tuple:
+    """values：{source: {欄位: 值}} → ({欄位: 值}, {欄位: 來源}, {欄位: {來源: 值}})"""
+    picked, used, seen = {}, {}, {}
+    for field in fields:
+        per = {s: values[s][field] for s in order if not _empty((values.get(s) or {}).get(field))}
+        if per:
+            seen[field] = per
+            src = next(iter(per))
+            picked[field], used[field] = per[src], src
+    return picked, used, seen
+
+
+def _merge_docs(col, docs: list, groups: dict, wiki_of: Callable, extra: Callable = None) -> int:
+    """groups：{group_key: (fields, order, sources)}；回傳更新筆數。"""
+    ops = []
+    for doc in docs:
+        wiki = wiki_of(doc)
+        sets, merge_fields, merge_values = {}, {}, {}
+        for fields, order, sources in groups.values():
+            values = {'wiki': wiki, **{s: sources[s].get(doc['_id']) or {} for s in sources}}
+            picked, used, seen = _resolve(fields, order, values)
+            for f, v in picked.items():
+                if doc.get(f) != v:
+                    sets[f] = v
+            merge_fields.update(used)
+            merge_values.update(seen)
+        old = doc.get('_merge') or {}
+        if old.get('fields') != merge_fields or old.get('values') != merge_values:
+            sets['_merge'] = {'fields': merge_fields, 'values': merge_values}
+        if extra:
+            sets.update(extra(doc, sets))
+        if sets:
+            ops.append(UpdateOne({'_id': doc['_id']}, {'$set': sets}))
+    for i in range(0, len(ops), 1000):
+        col.bulk_write(ops[i:i + 1000], ordered=False)
+    return len(ops)
+
+
+def merge_vehicles() -> dict:
+    db = get_db()
+    order = SourcePriority.get()
+    sources = _vehicle_sources(db)
+    groups = {k: (list(FIELD_GROUPS[k]['fields']), order[k], {s: sources[s] for s in order[k] if s != 'wiki'})
+              for k in ('vehicle_msrp', 'vehicle_stats')}
+    proj = {'raw.msrp': 1, 'raw.cargo_capacity': 1, 'raw.crew': 1, 'raw.mass_hull': 1, 'raw.size_class': 1,
+            '_merge': 1, **{f: 1 for k in groups for f in FIELD_GROUPS[k]['fields']}}
+    docs = list(db['vehicle_master'].find({}, proj))
+    updated = _merge_docs(db['vehicle_master'], docs, groups, _vehicle_wiki)
+    return {'vehicles': len(docs), 'updated': updated}
+
+
+def merge_items(stamp: Optional[datetime] = None) -> dict:
+    from src.sc_zh import item_name_zh
+    stamp = stamp or datetime.utcnow()
+    db = get_db()
+    col = db['item_master']
+    order = SourcePriority.get()['item_basic']
+    fields = list(FIELD_GROUPS['item_basic']['fields'])
+    sources = _item_sources(db)
+    groups = {'item_basic': (fields, order, {s: sources[s] for s in order if s != 'wiki'})}
+
+    # 1. 補上缺少的物品（依優先順序，第一個有這筆的非 Wiki 來源當 _source）
+    existing = {d['_id']: d for d in col.find({}, {'_source': 1, 'is_current': 1})}
+    inserted = revived = 0
+    present = set()
+    supplement_order = [s for s in order if s in SUPPLEMENT_SOURCES]
+    for src in supplement_order:
+        for uuid, vals in sources[src].items():
+            if not vals.get('name') or uuid in present:
+                continue
+            present.add(uuid)
+            old = existing.get(uuid)
+            if old is None:
+                col.insert_one({'_id': uuid, '_source': src, 'is_current': True, 'class_name': vals.get('_class_name'),
+                                'name': vals['name'], 'name_lower': vals['name'].lower(), 'tags': [],
+                                'first_seen_at': stamp, '_supplement_at': stamp})
+                inserted += 1
+            elif old.get('_source') in SUPPLEMENT_SOURCES and (old.get('_source') != src or not old.get('is_current')):
+                col.update_one({'_id': uuid}, {'$set': {'_source': src, 'is_current': True, 'retired_at': None}})
+                revived += 1
+    # 來源裡都不見了的補充物品 → 下架
+    retired = col.update_many({'_source': {'$in': list(SUPPLEMENT_SOURCES)}, '_id': {'$nin': list(present)},
+                               'is_current': {'$ne': False}},
+                              {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
+
+    # 2. 欄位合併
+    proj = {'raw.name': 1, 'raw.type': 1, 'raw.sub_type': 1, 'raw.size': 1, 'raw.grade': 1, 'raw.manufacturer': 1,
+            'raw.mass': 1, '_merge': 1, 'class_name': 1, 'name_lower': 1, **{f: 1 for f in fields}}
+    docs = list(col.find({}, proj))
+
+    def extra(doc, sets):
+        if 'name' not in sets:
+            return {}
+        return {'name_lower': sets['name'].lower(), 'name_zh': item_name_zh(sets['name'], doc.get('class_name') or '')}
+    updated = _merge_docs(col, docs, groups, _item_wiki, extra)
+    return {'items': len(docs), 'updated': updated, 'supplement_added': inserted, 'supplement_revived': revived,
+            'supplement_retired': retired, 'supplement_current': len(present)}
+
+
+#: 哪些同步項目跑完要重新合併哪些資料
+MERGE_AFTER_JOBS = {
+    'vehicles': ('vehicles',), 'ccu': ('vehicles',), 'openhangar': ('vehicles',),
+    'loadout': ('vehicles', 'items'), 'uex': ('vehicles', 'items'), 'items': ('items',),
+}
+GROUP_TARGET = {'vehicle_msrp': 'vehicles', 'vehicle_stats': 'vehicles', 'item_basic': 'items'}
+
+
+def run(targets) -> dict:
+    out = {}
+    if 'vehicles' in targets:
+        out['vehicles'] = merge_vehicles()
+    if 'items' in targets:
+        out['items'] = merge_items()
+    return out
+
+
+def conflicts(group: str, limit: int = 50) -> dict:
+    """後台用：某欄位群組裡「各來源的值不一樣」的資料。
+
+    回傳 {total, rows: [{_id, name, field, field_label, used, values: [{source, label, value}]}]}（rows 最多 limit 列）。
+    """
+    if group not in FIELD_GROUPS:
+        raise ValueError(f'沒有這個欄位群組：{group}')
+    g = FIELD_GROUPS[group]
+    proj = {'name': 1, **{f'_merge.fields.{f}': 1 for f in g['fields']}, **{f'_merge.values.{f}': 1 for f in g['fields']}}
+    rows, total = [], 0
+    for doc in get_db()[g['collection']].find({'is_current': {'$ne': False}, '_merge': {'$exists': True}}, proj):
+        merge = doc.get('_merge') or {}
+        for f, label in g['fields'].items():
+            per = (merge.get('values') or {}).get(f) or {}
+            if len({repr(v) for v in per.values()}) < 2:
+                continue
+            total += 1
+            if len(rows) < limit:
+                rows.append({'_id': doc['_id'], 'name': doc.get('name'), 'field': f, 'field_label': label,
+                             'used': (merge.get('fields') or {}).get(f),
+                             'values': [{'source': s, 'label': SOURCE_LABELS.get(s, s), 'value': v} for s, v in per.items()]})
+    return {'total': total, 'rows': rows}

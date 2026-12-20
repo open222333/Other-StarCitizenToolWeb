@@ -58,6 +58,7 @@ from src import SCDATA_TRANSLATION_INI_URL
 from src.models import translation as translation_model
 from src.models.mission import Faction, Mission
 from src.models import visibility
+from src import source_merge
 from src.models.item import VehicleMaster
 from src.models.starmap import Starmap
 from src import SCDATA_REQUEST_DELAY
@@ -563,6 +564,22 @@ def _sync_loaners(client, run_id: str, stamp: datetime) -> dict:
     return {'resource': 'loaners', 'collection': ship_loaner.COLLECTION, **stats}
 
 
+def _sync_game_version(client, stamp: datetime) -> dict:
+    """「遊戲版本」：SC CargoDeck 官方 MCP Server 的 get_cargodeck_status → 目前 LIVE／PTU 版本號
+    （game_version_status，只留最新一筆，見 src/game_version.py）。抓不到整輪失敗、保留上一次的結果。"""
+    from src import game_version
+    _report(force=True, phase='讀取 LIVE／PTU 版本')
+    try:
+        info = game_version.fetch(client)
+    except game_version.GameVersionError as err:
+        raise ScDataError(f'game_version: {err}') from err
+    result = game_version.save(info, stamp)
+    logger.info('scdata_sync: 遊戲版本 LIVE %s、PTU %s（變動：%s）', result['live'], result['ptu'] or '—',
+                '、'.join(result['changed']) or '無')
+    return {'resource': 'game_version', 'collection': game_version.COLLECTION,
+            'seen': 1, 'written': len(result['changed']), 'retired': 0}
+
+
 def _sync_wikelo(client, run_id: str, stamp: datetime) -> dict:
     """「維克洛」：Wiki API 的維克洛任務（filter[mission_giver]=Wikelo）逐筆抓明細 → wikelo_trades
     （需求物品與數量、獎勵、前置任務；見 src/models/wikelo.py）。
@@ -847,6 +864,13 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
             logger.exception('scdata_sync: 艦船圖片失敗')
             errors.append(f'ship_images: {err}')
 
+    elif key == 'game_version':
+        try:
+            stats.append(_sync_game_version(client('cargodeck'), stamp))
+        except Exception as err:
+            logger.exception('scdata_sync: 遊戲版本失敗')
+            errors.append(f'game_version: {err}')
+
     elif key == 'loaners':
         try:
             stats.append(_sync_loaners(client('rsi_support'), run_id, stamp))
@@ -874,6 +898,17 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
                 logger.info('scdata_sync: 地點 UEX 終端屬性更新 %d 筆', Starmap.apply_uex_terminals())
             except Exception:
                 logger.exception('scdata_sync: 地點 UEX 終端屬性更新失敗')
+
+    if key in source_merge.MERGE_AFTER_JOBS:
+        # 多來源合併（艦船美金價、基本數值、物品基本資料＋補上缺少的物品），依後台設定的來源優先順序（src/source_merge.py）
+        try:
+            _report(force=True, phase='依來源優先順序合併')
+            merged = source_merge.run(source_merge.MERGE_AFTER_JOBS[key])
+            logger.info('scdata_sync: %s 多來源合併 %s', key, merged)
+            if merged.get('items', {}).get('supplement_added') or merged.get('items', {}).get('supplement_revived'):
+                visibility.apply('items')
+        except Exception:
+            logger.exception('scdata_sync: %s 多來源合併失敗', key)
 
     if key in visibility.SYNC_JOB_DATASETS:
         # 「玩家頁面顯示」：依名稱自動判斷，再套上後台的手動設定（見 src/models/visibility.py）

@@ -339,8 +339,8 @@
 
     <!-- ══════════ 頂端工具列（捲動時固定） ══════════ -->
     <header class="scifi-topbar">
-      <!-- 三欄：左邊空白、中間玩家名稱（置中）、右邊配色與登出 -->
-      <span class="scifi-topbar__side" aria-hidden="true"></span>
+      <!-- 三欄：左邊遊戲版本（LIVE／PTU／本站資料，components/GameVersionBadge.vue）、中間玩家名稱（置中）、右邊配色與登出 -->
+      <div class="scifi-topbar__side"><GameVersionBadge /></div>
 
       <div class="scifi-topbar__center">
         <h1 v-if="isGuest || !player" class="scifi-topbar__title">
@@ -691,6 +691,7 @@ import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
 import { clearMyBlueprints } from '@/utils/myBlueprints'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import NewsBoard from '@/components/NewsBoard.vue'
+import GameVersionBadge from '@/components/GameVersionBadge.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
 import { PLAYER_HELP_PATH, PLAYER_HOME, safeRedirect } from '@/router'

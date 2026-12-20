@@ -321,6 +321,10 @@ export const itemApi = {
   syncJobs:      ()          => apiFetch('/item/sync-jobs'),
   updateSyncJob: (key, data) => apiFetch(`/item/sync-jobs/${key}`, { method: 'PUT', body: JSON.stringify(data || {}) }),
   cancelSyncJob: (key)       => apiFetch(`/item/sync-jobs/${key}/cancel`, { method: 'POST' }),
+  // 多來源合併的來源優先順序（src/source_merge.py）：各欄位群組的順序、改順序（存完立刻重新合併）、各來源值不同的資料
+  sourcePriority:    ()             => apiFetch('/item/source-priority'),
+  setSourcePriority: (group, order) => apiFetch(`/item/source-priority/${group}`, { method: 'PUT', body: JSON.stringify({ order }) }),
+  sourceConflicts:   (group)        => apiFetch(`/item/source-priority/${group}/conflicts`),
   // UEX API token（只有 admin）：GET 只回有沒有設定與末 4 碼；PUT {token}，空字串 = 清掉改用環境變數
   uexToken:      ()          => apiFetch('/item/sync-uex-token'),
   setUexToken:   (token)     => apiFetch('/item/sync-uex-token', { method: 'PUT', body: JSON.stringify({ token }) }),

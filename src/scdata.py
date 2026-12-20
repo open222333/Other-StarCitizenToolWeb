@@ -239,7 +239,8 @@ WIKI_QUERY_EXTRA: dict = {
 
 #: 同一個 collection 放好幾個上游資源時，各資源「自己那一份」的範圍（算筆數、下架都只看這一份）
 WIKI_SCOPES: dict = {
-    'items': {'_source': {'$ne': 'vehicle-items'}},
+    # 多來源合併補上的物品（_source 'scunpacked'／'uex'，src/source_merge.py）不歸 Wiki 管，Wiki 同步不會把它們下架
+    'items': {'_source': {'$nin': ['vehicle-items', 'scunpacked', 'uex']}},
     'vehicle-items': {'_source': 'vehicle-items'},
 }
 #: 跟著某個 Wiki 同步項目一起跑的其他 Wiki 資源
@@ -1595,6 +1596,15 @@ UPSTREAM_PROVIDERS: dict = {
         'limit': 'Zendesk 公開文章 API；每輪只打 1 次，排程每天一次',
         'url': 'https://support.robertsspaceindustries.com/hc/en-us/articles/360003093114-Loaner-Ship-Matrix',
     },
+    'cargodeck': {
+        'short': 'CargoDeck',
+        'name': 'SC CargoDeck 官方 MCP Server',
+        'base': 'https://sccargodeck.com/mcp',
+        'auth': '不需要',
+        'limit_level': 'soft',
+        'limit': '公開 MCP（唯讀、無狀態）、沒有公開配額；每輪只打 1 次（get_cargodeck_status），排程每小時一次',
+        'url': 'https://sccargodeck.com/mcp',
+    },
     'openhangar': {
         'short': 'Open Hangar',
         'name': 'Open Hangar 商店歷史（CC BY 4.0）',
@@ -1678,6 +1688,8 @@ def job_upstreams() -> dict:
     out['wikelo'] = [{'provider': 'wiki', 'url': f'{wiki}/missions?filter[mission_giver]={WIKELO_GIVER}&page[size]=100',
                       'note': '維克洛的任務清單'},
                      {'provider': 'wiki', 'url': f'{wiki}/missions/<uuid>', 'note': '每筆交易一次明細（需求、獎勵）'}]
+    out['game_version'] = [{'provider': 'cargodeck', 'url': 'https://sccargodeck.com/mcp',
+                            'note': 'MCP tools/call get_cargodeck_status（LIVE／PTU 版本號）'}]
     from src import rsi_loaners
     out['loaners'] = [{'provider': 'rsi_support', 'url': rsi_loaners.ARTICLE_API, 'note': '借用船清單文章（Loaner Ship Matrix）'}]
     from src import ship_images

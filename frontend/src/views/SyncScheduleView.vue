@@ -248,6 +248,9 @@
       </div>
     </div>
 
+    <!-- 來源優先順序（多來源合併，components/SourcePriorityCard.vue；src/source_merge.py） -->
+    <SourcePriorityCard :can-write="canSync" />
+
     <!-- 同步紀錄（可篩選結果／項目、分頁；後端 /item/sync-runs 的 ok／job／offset） -->
     <div class="d-flex align-items-center justify-content-between mb-2">
       <h6 class="fw-semibold mb-0">同步紀錄</h6>
@@ -364,6 +367,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { itemApi } from '@/api'
 import CronEditor from '@/components/CronEditor.vue'
+import SourcePriorityCard from '@/components/SourcePriorityCard.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
 import SfPager from '@/components/SfPager.vue'

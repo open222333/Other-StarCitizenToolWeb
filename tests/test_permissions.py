@@ -315,6 +315,7 @@ UNGUARDED_ALLOWLIST = {
     'app_item.get_ship_image',        # 艦船圖片（公開的圖檔，<img> 不會帶 token）
     'app_item.get_vehicle_stats',     # 載具解包船體數值（公開，資料庫 › 艦船詳細）        # 小工具選船篩選用的全部載具精簡資料
     'app_item.vehicle_facets',        # 上面幾支合成一次回應＋類型，玩家頁艦隊／持有船艦要用
+    'app_item.get_game_version',      # 遊戲版本（資料版本、LIVE／PTU 版本號），公開資訊
     'app_item.ship_prices',           # 船的商店價與上架狀況（RSI＋Open Hangar，公開資料）
     'app_item.ship_price_detail',     # 同上，一艘船的上架期間
     'app_item.item_facets',           # 物品篩選選單選項，公開遊戲資料

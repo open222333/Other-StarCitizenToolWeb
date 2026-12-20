@@ -218,6 +218,8 @@ SYNC_JOBS = [
     ('ai_models', 'AI 模型清單', '37 5 * * *'),
     # 艦船圖片：RSI Ship Matrix 的商店圖 → 本機資料夾（新船、網址變了、檔案不見才下載），見 src/ship_images.py；每週一次
     ('ship_images', '艦船圖片', '29 6 * * 3'),
+    # 遊戲目前的 LIVE／PTU 版本號（SC CargoDeck 官方 MCP Server），見 src/game_version.py；每小時一次
+    ('game_version', '遊戲版本', '11 * * * *'),
 ]
 JOB_KEYS = [k for k, _, _ in SYNC_JOBS]
 JOB_LABELS = {k: label for k, label, _ in SYNC_JOBS}

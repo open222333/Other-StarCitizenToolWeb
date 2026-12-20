@@ -407,6 +407,7 @@ MongoDB 是獨立節點這件事會直接影響移庫的一致性保證，見[�
 | GitHub raw（[scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)、[繁中翻譯包](https://github.com/cosmo-chang-1701/sc-translation-pack)） | 翻譯、礦物、地點、藍圖品質、配裝 | 沒公開配額，流量大會回 429 | 全部項目共 8 個檔案；JSON 檔沒變動時上游回 304，不重新下載（見 `scdata_json_files`） |
 | [RSI 官方商店](https://robertsspaceindustries.com/pledge/ship-upgrades)（升級工具背後的非公開端點） | CCU | 沒有公開配額 | 每輪 4 次請求（匿名 token、context、兩次 GraphQL），排程每 6 小時；不是文件化的 API，欄位可能隨官網改版變動 |
 | [Open Hangar](https://openhangar.space)（`/api/store/catalog`，資料 CC BY 4.0） | Open Hangar 歷史 | 沒有公開配額 | 每輪 1 次請求，排程每天一次；第三方整理的歷史，畫面上用到要標註來源 |
+| [SC CargoDeck](https://sccargodeck.com/mcp)（官方公開 MCP Server，`get_cargodeck_status`） | 遊戲版本 | 沒有公開配額 | 每輪 1 次請求，排程每小時一次；只取 LIVE／PTU 版本號（`src/game_version.py`），玩家頁頂端顯示 |
 | GitHub（[sc-cargo.space](https://github.com/sccargospace/sc-cargo.space)，MIT） | 飛船貨物網格 | 檔案清單走 GitHub API（未登入 60 次/小時），檔案走 raw | 清單 1 次＋每艘船 1 個檔案（約 100 個） |
 | Discord API | bot 指令 | 全域指令傳播最久約 1 小時 | — |
 
