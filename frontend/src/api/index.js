@@ -320,6 +320,8 @@ export const itemApi = {
   syncNow:       (data)      => apiFetch('/item/sync', { method: 'POST', body: JSON.stringify(data || {}) }),
   syncJobs:      ()          => apiFetch('/item/sync-jobs'),
   updateSyncJob: (key, data) => apiFetch(`/item/sync-jobs/${key}`, { method: 'PUT', body: JSON.stringify(data || {}) }),
+  // 一次改好幾項（全部儲存）：{key: {cron, enabled}}，全部驗證通過才寫入
+  updateSyncJobs: (jobs)     => apiFetch('/item/sync-jobs', { method: 'PUT', body: JSON.stringify({ jobs }) }),
   cancelSyncJob: (key)       => apiFetch(`/item/sync-jobs/${key}/cancel`, { method: 'POST' }),
   // 多來源合併的來源優先順序（src/source_merge.py）：各欄位群組的順序、改順序（存完立刻重新合併）、各來源值不同的資料
   sourcePriority:    ()             => apiFetch('/item/source-priority'),

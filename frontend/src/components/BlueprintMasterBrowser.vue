@@ -97,23 +97,10 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="loading && !rows.length">
-                <td :colspan="colspan" class="text-center py-4 text-muted">
-                  <span class="spinner-border spinner-border-sm me-2"></span>載入中…
-                </td>
-              </tr>
-              <tr v-else-if="loadFailed">
-                <td :colspan="colspan" class="text-center py-4">
-                  <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>讀取藍圖資料失敗。</span>
-                  <button type="button" class="btn btn-sm ms-1" :class="player ? 'btn-primary' : 'btn-outline-secondary'" @click="reload(offset)"><i class="bi bi-arrow-clockwise me-1"></i>重試</button>
-                </td>
-              </tr>
-              <tr v-else-if="!rows.length">
-                <td :colspan="colspan" class="text-center py-4 text-muted">
-                  {{ hasActiveFilters ? '沒有符合篩選條件的藍圖。' : '尚無藍圖資料' }}
-                </td>
-              </tr>
-              <template v-else>
+              <!-- 換頁時保留舊的列只變淡：沒有列時才顯示「載入中」 -->
+              <SfStateRow :colspan="colspan" :loading="loading && !rows.length" :error="loadFailed ? '讀取藍圖資料失敗。' : ''"
+                :empty="!rows.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的藍圖' : '尚無藍圖資料'"
+                :retry-class="player ? 'btn-primary' : 'btn-link p-0'" @retry="reload(offset)">
                 <template v-for="bp in rows" :key="bp._id">
                   <tr class="bp-row" :class="{ 'bp-registered': registerable && isRegistered(bp) }"
                     @click="toggle(bp)">
@@ -181,7 +168,7 @@
                       </div>
                       <div v-else-if="!detail">
                         <span class="text-warning">讀取配方失敗。</span>
-                        <button type="button" class="btn btn-sm ms-1" :class="player ? 'btn-primary' : 'btn-outline-secondary'" @click="loadDetail(bp)">
+                        <button type="button" class="btn btn-sm ms-1" :class="player ? 'btn-primary' : 'btn-secondary'" @click="loadDetail(bp)">
                           <i class="bi bi-arrow-clockwise me-1"></i>重試
                         </button>
                       </div>
@@ -232,7 +219,7 @@
                     </td>
                   </tr>
                 </template>
-              </template>
+              </SfStateRow>
             </tbody>
           </table>
         </div>
@@ -284,6 +271,7 @@ import AdminSearchField from '@/components/AdminSearchField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
+import SfStateRow from '@/components/SfStateRow.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import { loadTranslations, translate } from '@/utils/translations'
 import { useTableSort } from '@/composables/useTableSort'

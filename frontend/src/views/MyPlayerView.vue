@@ -649,10 +649,10 @@
   <PlayerAuthModal v-if="isGuest" v-model:open="authOpen" v-model:mode="authMode" @done="afterLogin" />
 
   <!-- 倉庫 › 新增／異動（跳出視窗：地點 → 物品 → 數量） -->
-  <StockWizard ref="stockWizardRef" :fetcher="playerAuth.playerFetch" :locations="locations" :loc-label="locLabel"
+  <StockWizard v-if="stockWizardMounted" ref="stockWizardInst" :fetcher="playerAuth.playerFetch" :locations="locations" :loc-label="locLabel"
     :loc-zh="locZh" :home-location="homeLocation" :history="history" :type-options="itemTypeOptions"
     :dismantle-options="dismantleOptions" @done="onStockDone" />
-  <BlueprintQualityModal ref="bpQualityRef" :fetcher="playerAuth.playerFetch" />
+  <BlueprintQualityModal v-if="bpQualityMounted" ref="bpQualityInst" :fetcher="playerAuth.playerFetch" />
   <BlueprintMissionsModal ref="bpMissionsRef" :fetcher="playerAuth.playerFetch" :registered-uuids="isGuest ? null : myBlueprintUuids" />
 
   <!-- ══════════ 手機底部導覽列（上方分頁列在手機上藏起來）：常用的四個＋「更多」 ══════════ -->
@@ -704,8 +704,7 @@ import SfState from '@/components/SfState.vue'
 import { useSheet } from '@/composables/useSheet'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { loadLocationAreas } from '@/utils/locationArea'
-import BlueprintQualityModal from '@/components/BlueprintQualityModal.vue'
-import StockWizard from '@/components/StockWizard.vue'
+import { useLazyComponent } from '@/composables/useLazyComponent'
 import SfModal from '@/components/SfModal.vue'
 import { itemTypeOption, itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
@@ -766,21 +765,26 @@ import MyBlueprintsPane from '@/components/MyBlueprintsPane.vue'
 import MyFleetPane from '@/components/MyFleetPane.vue'
 
 // 倉庫（共用篩選、物品庫存、庫存紀錄；composables/useMyInventory.js）
+const myInventoryState = useMyInventory({ get playerAuth() { return playerAuth }, get locLabel() { return locLabel }, get historyOpen() { return historyOpen }, get loadHistory() { return loadHistory } })
 const {
-  stockFilter, dismantleMap, myInventory, loadingInventory, filteredInventory, inventorySort, loadMyInventory, history, loadingHistory, historyLoaded, filteredHistory, historySort, warehouseFilterRows, warehouseFilterCounts, refreshWarehouse,
-} = useMyInventory({ get playerAuth() { return playerAuth }, get locLabel() { return locLabel }, get historyOpen() { return historyOpen }, get loadHistory() { return loadHistory } })
+  myInventory, loadMyInventory, history, loadingHistory, historyLoaded
+} = myInventoryState
 
 
 // 我的藍圖（名冊、共用搜尋條件、批量登記後重新載入、配方展開、刪除；composables/useMyBlueprintList.js）
+const myBlueprintState = useMyBlueprintList({ get playerAuth() { return playerAuth }, get isGuest() { return isGuest }, get itemsBpActive() { return itemsBpActive }, get bpDataOpen() { return bpDataOpen }, get fleetDataOpen() { return fleetDataOpen }, get itemsVehActive() { return itemsVehActive }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  myBlueprintUuids, onBulkRegistered, loadingBlueprints, bpFilterQuery, myBpTypes, dismantleMaterials, dismantleOptions, loadDismantleMaterials, bpHasMissionsOnly, bpUnregisteredOnly, itemsBpUnregisteredOnly, itemsBpUnregShown, itemsBpFilters, bpCardTarget, fleetCardTarget, bpFilters, bpSheetCount, bpFilterActive, clearBpFilter, visibleBlueprints, blueprintNameMeta, filteredBlueprints, myBpSort, blueprintError, loadBlueprints, recipeFor, bpQualityRef, showRecipe, removeBlueprint,
-} = useMyBlueprintList({ get playerAuth() { return playerAuth }, get isGuest() { return isGuest }, get itemsBpActive() { return itemsBpActive }, get bpDataOpen() { return bpDataOpen }, get fleetDataOpen() { return fleetDataOpen }, get itemsVehActive() { return itemsVehActive }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
+  myBlueprintUuids, onBulkRegistered, bpFilterQuery, myBpTypes, dismantleMaterials, dismantleOptions, loadDismantleMaterials, bpHasMissionsOnly, itemsBpUnregisteredOnly, itemsBpFilters, bpFilters, loadBlueprints, bpQuality
+} = myBlueprintState
+// 品質試算視窗（延遲載入）：範本的 v-if／ref 要用頂層變數
+const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQualityInst } = bpQuality
 
 
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
+const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, loadingFleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, fleetShipCount, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, PRICE_CURRENCY_OPTIONS, fleetSheetCount, myFleetHasFilter, fleetFilters, myFleetTypeOptions, myFleetSizeOptions, myFleetMfrOptions, myFleetRoleOptions, filteredFleet, myFleetSort, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetInfoFields, fleetUnitLoadouts, fleetEditRow, fleetEditOpen, openFleetEdit, openMyFleet, toggleMyFleet, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported, removeFleet,
-} = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
+  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+} = myFleetState
 
 
 const router     = useRouter()
@@ -1012,7 +1016,9 @@ function validSub(tabKey, sub) {
 const openOnMount = String(route.query.open || (legacyTab ? route.query.sub || '' : ''))
 // 倉庫 › 新增／異動：跳出視窗（components/StockWizard.vue）
 const openStockOnMount = initPane === 'warehouse' && ['add', 'adjust'].includes(openOnMount)
-const stockWizardRef = ref(null)
+// 第一次打開才載入（useLazyComponent）；stockWizardRef 是代理物件，呼叫端照舊 stockWizardRef.openNew()
+const stockWizard = useLazyComponent(() => import('@/components/StockWizard.vue'), ['openNew', 'openAdjust'])
+const { component: StockWizard, mounted: stockWizardMounted, inst: stockWizardInst, proxy: stockWizardRef } = stockWizard
 function onStockDone() {
   loadMyInventory()
   loadLocations()
@@ -1638,7 +1644,7 @@ onMounted(() => {
   // 直接以 ?tab=blueprints / ?tab=search&sub=blueprints 開場時補載
   loadForTab(activeTab.value, activeSub.value)
   if (legacyRewrite) syncUrl()   // 舊網址改寫成新的分頁
-  if (openStockOnMount && !isGuest.value) stockWizardRef.value?.openNew()
+  if (openStockOnMount && !isGuest.value) stockWizardRef.openNew()
 })
 
 onBeforeUnmount(() => {
@@ -1731,25 +1737,20 @@ useUrlSync('dm_', {
   }),
 })
 
-// ── 艦長室三個分頁的範本拆成子元件（components/MyWarehousePane.vue、MyBlueprintsPane.vue、MyFleetPane.vue）：
-//    它們用到的狀態與函式都從這裡 provide，子元件 inject 後原名使用（放在最後：這時所有名稱都已經定義好）
+// ── 艦長室三個分頁的範本拆成子元件（MyWarehousePane、MyBlueprintsPane、MyFleetPane）：
+//    倉庫／藍圖／艦隊的狀態各自整包 provide（composable 回傳的物件，子元件 inject('myInventory'／'myBlueprints'／'myFleet')
+//    後解構原名使用）—— composable 多回傳一個值，子元件直接拿得到，不用再改這裡。
+//    頁面共用、不屬於任何 composable 的值放 myPlayerPage（放在最後：這時所有名稱都已經定義好）
+provide('myInventory', myInventoryState)
+provide('myBlueprints', myBlueprintState)
+provide('myFleet', myFleetState)
 provide('myPlayerPage', {
-  INVENTORY_SORT_OPTIONS, MY_BP_SORT_OPTIONS, MY_FLEET_SORT_OPTIONS, PRICE_CURRENCIES, PRICE_CURRENCY_OPTIONS,
-  SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS, activePane, auecPerUsd, blueprintError, blueprintNameMeta, blueprintTypeLabel,
-  blueprintTypeOptions, bpCardTarget, bpDataOpen, bpFilterActive, bpFilterQuery, bpHasMissionsOnly, bpQualityRef,
-  bpSheetCount, bpUnregisteredOnly, clearBpFilter, clearMyFleetFilters, confirmDeleteKey, deletingKey, dismantleHits,
-  dismantleMap, dismantleOptions, filteredBlueprints, filteredFleet, filteredFleetShipCount, filteredHistory,
-  filteredInventory, fleet, fleetCardTarget, fleetDataOpen, fleetImportOpen, fleetInfoFields, fleetLoaded,
-  fleetScuOf, fleetUsdLabel, fleetSheetCount, fleetShipCount, fleetUnitLoadouts, fmtAuec, fmtAuecPerUsd, fmtUsd, formatTs, history,
-  historyOpen, historySort, inventorySort, isGuest, isPhone, itemTypeOptions, itemsBpActive, itemsBpUnregShown,
-  itemsBpUnregisteredOnly, itemsVehActive, loadBlueprints, loadFleet, loadingBlueprints, loadingFleet,
-  loadingHistory, loadingInventory, locLabel, locations, myBpSort, myBpTypes, myFleetAcquire, myFleetConceptOnly,
-  myFleetHasFilter, myFleetMfrOptions, myFleetMfrs, myFleetQuery, myFleetRange, myFleetRoleOptions, myFleetRoles,
-  myFleetSizeOptions, myFleetSizes, myFleetSort, myFleetTypeOptions, myFleetTypes, myInventory, nameLabel,
-  openBpMissions, openFleetEdit, openMyFleet, playerAuth, recipeFor, refreshWarehouse, removeBlueprint, removeFleet,
-  scuLabel, searchBlueprintNames, showRecipe, stockFilter, stockWizardRef, toggleMyFleet, vehicleRoleLabel,
-  vehicleSizeLabel, vehicleTypeLabel, visibleBlueprints, warehouseDrawerOpen, warehouseFilterCounts,
-  warehouseFilterRows,
+  INVENTORY_SORT_OPTIONS, MY_BP_SORT_OPTIONS, MY_FLEET_SORT_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
+  VEHICLE_ACQUIRE_OPTIONS, activePane, auecPerUsd, blueprintTypeLabel, blueprintTypeOptions, bpDataOpen,
+  confirmDeleteKey, deletingKey, dismantleHits, fleetDataOpen, fleetImportOpen, fmtAuec, fmtAuecPerUsd,
+  fmtUsd, formatTs, historyOpen, isGuest, isPhone, itemTypeOptions, itemsBpActive, itemsVehActive, locLabel,
+  locations, nameLabel, openBpMissions, playerAuth, scuLabel, searchBlueprintNames, stockWizardRef,
+  vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel, warehouseDrawerOpen,
 })
 </script>
 

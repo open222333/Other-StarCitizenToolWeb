@@ -15,7 +15,7 @@ from src.models.log import Log
 from src.models.mission import Mission
 
 from app.player.view import (  # noqa: E402
-    app_player, player_required, _self_player_doc,
+    app_player, parse_bulk_uuids, player_required, _self_player_doc,
 )
 
 
@@ -48,11 +48,8 @@ def list_my_blueprints():
     # 有連到主檔的補上遊戲資料（產出物、製作時間、材料數）。
     # 一次 $in 批次查，不要逐筆 find_one —— 玩家可能登記幾十張藍圖。
     uuids = [r['blueprint_uuid'] for r in rows if r.get('blueprint_uuid')]
-    masters = {}
-    if uuids:
-        for doc in BlueprintMaster._col().find(
-                {'_id': {'$in': uuids}}, BlueprintMaster.PROJECTION):
-            masters[doc['_id']] = doc
+    # name_zh 空的讀取時補查（by_ids 會過 _fill_zh），跟後台列表、「誰有這張圖」一致
+    masters = BlueprintMaster.by_ids(uuids)
     # 會給這張藍圖的任務數（玩家頁藍圖名稱可以點開看解鎖任務，0 就不做成連結）
     mission_counts = Mission.counts_for_blueprints(uuids)
 
@@ -183,28 +180,9 @@ def add_my_blueprints_bulk():
     """
     player = _self_player_doc()
     data = request.get_json(silent=True) or {}
-    raw = data.get('blueprint_uuids')
-    if not isinstance(raw, list) or not raw:
-        raise StockError('請先勾選要登記的藍圖。')
-
-    # ⚠️ 先看**原始長度**再做任何逐項處理。
-    #
-    # 舊版是「去重後才檢查上限」，所以 `['bp-1'] * 1500000` 這種 body
-    # （12MB，還在 MAX_CONTENT_LENGTH 16MB 之內）會先跑完 150 萬次
-    # str()/strip() 與一次 dict.fromkeys 才被擋下 —— 實測單一請求峰值
-    # 多吃 114MB 記憶體、耗時 1 秒，而限速是 20 次/分鐘，一個帳號就能
-    # 讓 gunicorn worker 反覆配置 GB 級記憶體。
-    if len(raw) > MAX_BULK_BLUEPRINTS:
-        raise StockError(f'一次最多只能登記 {MAX_BULK_BLUEPRINTS} 張，'
-                         f'這次送出了 {len(raw)} 筆。')
-
-    # uuid 是 36 字元的 GUID，給到 64 已經很寬鬆。不設上限的話 200 筆
-    # 超長字串會組出超過 Mongo 16MB 命令上限的 $in 查詢 → DocumentTooLarge
-    # → 未攔截的 500（StockError 之外的例外都是 500）。
-    uuids = [u for u in (str(item).strip() for item in raw)
-             if u and len(u) <= 64]
-    # 去重後才算「實際要處理幾筆」，跟畫面上的「已選 N 張」一致
-    uuids = list(dict.fromkeys(uuids))
+    # 檢查上限（先看原始長度）、單筆長度、去重：規則與理由見 parse_bulk_uuids
+    uuids = parse_bulk_uuids(data.get('blueprint_uuids'), MAX_BULK_BLUEPRINTS,
+                             '請先勾選要登記的藍圖。', '張')
 
     # 一次 $in 批次查主檔，順便拿到名稱（不接受 client 傳來的名稱）
     names = BlueprintMaster.names_by_ids(uuids)

@@ -22,5 +22,14 @@ export function ymd(v, fallback = '') {
   return Number.isNaN(d.getTime()) ? fallback : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/**
+ * 美金 → 「$1,234.5」（最多兩位小數）。沒有值或 0 顯示「—」：官網價／商店價 0 代表沒有價格（概念船、遊戲內才買得到）。
+ * 全站美金一律用這個（船價資料庫、艦船資料庫、我的艦隊、艦船比較；舊名 fmtUsd／shipPrices.usd 都轉到這裡）。
+ */
+export function usd(v) {
+  if (v === null || v === undefined || v === '' || !Number(v)) return '—'
+  return `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+}
+
 /** 整數加千分位 → 「12,345」（zh-TW） */
 export const int = n => Number(n).toLocaleString('zh-TW')

@@ -336,6 +336,15 @@ def test_player_blueprint_list_is_enriched_with_master(client, player_headers, s
     assert row['master']['ingredient_count'] == 3
 
 
+def test_player_blueprint_list_fills_zh_at_read(client, player_headers, seeded_master, seed_translations):
+    """「我的藍圖」：主檔 name_zh 是同步當下的快照（空的），讀取時要用英文名稱補查翻譯。"""
+    get_db()['blueprint_master'].update_one({'_id': API_ROW['uuid']}, {'$set': {'name_zh': None}})
+    seed_translations({'item_NameOmnisky_III': ('Omnisky III Cannon', '全天三型加農砲')})
+    client.post('/player/blueprints', headers=player_headers, json={'blueprint_uuid': API_ROW['uuid']})
+    row = client.get('/player/blueprints', headers=player_headers).get_json()['data'][0]
+    assert row['master']['name_zh'] == '全天三型加農砲'
+
+
 def test_dismantle_materials_and_items(client, auth_headers, seeded_master):
     """倉庫「拆解材料」：選項來自藍圖的拆解回收，查得到「拆解會回收這個材料的物品」（靠 output_item_uuid）。"""
     name = API_ROW['dismantle_returns'][0]['name']

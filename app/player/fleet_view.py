@@ -14,7 +14,7 @@ from src.models.item import VehicleMaster
 from src.models.log import Log
 
 from app.player.view import (  # noqa: E402
-    app_player, player_required, _self_player_doc,
+    app_player, parse_bulk_uuids, player_required, _self_player_doc,
 )
 
 
@@ -22,7 +22,7 @@ from app.player.view import (  # noqa: E402
 #  艦隊（玩家擁有的船／載具）—— 玩家自助
 # ═══════════════════════════════════════════════════════════
 #
-# 跟上面的藍圖自助區塊同一套規則：只能登記 vehicle_master 裡存在的 uuid、
+# 跟藍圖自助區塊（app/player/blueprint_view.py）同一套規則：只能登記 vehicle_master 裡存在的 uuid、
 # 名稱一律取自主檔（不接受 client 傳來的名稱，否則「誰有這艘船」會因為
 # 拼法不同分成好幾組）、只能動自己的資料。
 
@@ -75,15 +75,9 @@ def add_my_fleet_bulk():
     """
     player = _self_player_doc()
     data = request.get_json(silent=True) or {}
-    raw = data.get('vehicle_uuids')
-    if not isinstance(raw, list) or not raw:
-        raise StockError('請先勾選要登記的船／載具。')
-    # 先看原始長度再逐項處理，理由見 add_my_blueprints_bulk
-    if len(raw) > MAX_BULK_VEHICLES:
-        raise StockError(f'一次最多只能登記 {MAX_BULK_VEHICLES} 款，這次送出了 {len(raw)} 筆。')
-
-    uuids = [u for u in (str(item).strip() for item in raw) if u and len(u) <= 64]
-    uuids = list(dict.fromkeys(uuids))
+    # 檢查上限（先看原始長度）、單筆長度、去重：規則與理由見 parse_bulk_uuids（app/player/view.py）
+    uuids = parse_bulk_uuids(data.get('vehicle_uuids'), MAX_BULK_VEHICLES,
+                             '請先勾選要登記的船／載具。', '款')
 
     masters = VehicleMaster.by_ids(uuids)
     items = [{'uuid': u, 'name': masters[u].get('name')}

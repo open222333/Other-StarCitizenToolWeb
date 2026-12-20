@@ -219,3 +219,25 @@ def test_empty_database_that_was_never_synced_is_due(app):
     # 停用的不管
     get_db()['sync_jobs'].update_one({'_id': 'factions'}, {'$set': {'enabled': False}})
     assert 'factions' not in dict(SyncJobs.due_jobs(now=now))
+
+
+def test_update_many_all_or_nothing(client, auth_headers):
+    """後台「全部儲存」：全部驗證通過才寫入，有一項不對整批不存、回 errors 標出是哪一項。"""
+    from src.models.sync_schedule import SyncJobs
+    url = '/item/sync-jobs'
+    before = SyncJobs.get('items')['cron']
+    res = client.put(url, json={'jobs': {'items': {'cron': '0 3 * * *'}, 'vehicles': {'cron': 'bad cron'}}},
+                     headers=auth_headers)
+    body = res.get_json()
+    assert res.status_code == 400 and set(body['errors']) == {'vehicles'}
+    assert SyncJobs.get('items')['cron'] == before, '有錯就整批不寫'
+
+    res = client.put(url, json={'jobs': {'vehicles': {'cron': '5 3 * * *', 'enabled': False},
+                                         'items': {'cron': '0 3 * * *'}}}, headers=auth_headers)
+    assert res.status_code == 200
+    assert [j['key'] for j in res.get_json()['data']] == ['items', 'vehicles'], '依 SYNC_JOBS 順序'
+    assert SyncJobs.get('items')['cron'] == '0 3 * * *'
+    assert SyncJobs.get('vehicles')['enabled'] is False
+    assert client.put(url, json={'jobs': {}}, headers=auth_headers).status_code == 400
+    assert client.put(url, json={'jobs': {'nope': {'cron': '0 3 * * *'}}}, headers=auth_headers).status_code == 400
+    assert client.put(url, json={'jobs': {'items': {}}}).status_code == 401

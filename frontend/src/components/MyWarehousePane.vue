@@ -1,7 +1,7 @@
 <!--
   艦長室 › 倉庫：工具列、共用篩選（同時篩物品庫存與庫存紀錄）、庫存紀錄（展開區塊）、物品庫存列表。
   從 views/MyPlayerView.vue 拆出來（優化檢查 C5）：狀態與操作在 MyPlayerView／composables（useMyInventory、useMyBlueprintList、useMyFleet），
-  這裡用 inject('myPlayerPage') 拿同一份，範本照原樣。多根節點（不包外層 div）：搜尋卡維持是 .scifi-body（.sf-split）的直接子層。
+  這裡用 inject（myInventory／myBlueprints／myFleet＝各 composable 整包、myPlayerPage＝頁面共用值）拿同一份，範本照原樣。多根節點（不包外層 div）：搜尋卡維持是 .scifi-body（.sf-split）的直接子層。
 -->
 <template>
   <!-- ══════════ 倉庫 › 工具列：展開區塊的開關＋重新整理放最上面，開關不用捲到列表那邊 ══════════ -->
@@ -119,7 +119,15 @@ import SortSelect from '@/components/SortSelect.vue'
 
 
 const {
-  stockWizardRef, historyOpen, refreshWarehouse, isGuest, activePane, warehouseFilterRows, locations, warehouseFilterCounts, locLabel, itemTypeOptions, stockFilter, dismantleOptions, loadingHistory, filteredHistory, history, historySort, formatTs, loadingInventory, filteredInventory, myInventory, isPhone, inventorySort, INVENTORY_SORT_OPTIONS, dismantleHits, dismantleMap, warehouseDrawerOpen,
+  refreshWarehouse, warehouseFilterRows, warehouseFilterCounts, stockFilter, loadingHistory, filteredHistory,
+  history, historySort, loadingInventory, filteredInventory, myInventory, inventorySort, dismantleMap,
+} = inject('myInventory')
+const {
+  dismantleOptions,
+} = inject('myBlueprints')
+const {
+  stockWizardRef, historyOpen, isGuest, activePane, locations, locLabel, itemTypeOptions, formatTs, isPhone,
+  INVENTORY_SORT_OPTIONS, dismantleHits, warehouseDrawerOpen,
 } = inject('myPlayerPage')
 </script>
 

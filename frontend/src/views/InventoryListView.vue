@@ -23,7 +23,7 @@
       </AdminSearchField>
       <AdminSearchField v-if="filters.owner_type === 'player'" label="歸屬玩家" for-id="inv-player" col="col-6 col-md-3 col-xl-2">
         <input id="inv-player" v-model="filters.player" type="search" class="form-control form-control-sm"
-          placeholder="玩家 SCID / RSI handle">
+          placeholder="玩家遊戲 ID" list="inv-player-options" autocomplete="off">
       </AdminSearchField>
       <AdminSearchField label="物品" col="col-12 col-md-6 col-xl-3">
         <SearchBox v-model="nameQuery" placeholder="輸入物品名稱" />
@@ -93,77 +93,70 @@
     <!-- ── 分頁 ────────────────────────────────────────────── -->
     <SfPager class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading" admin @page="reload" />
 
-    <!-- ── 入庫／出庫 調整 Modal ── -->
-    <div class="modal fade" ref="adjustModalEl" tabindex="-1">
-      <div class="modal-dialog">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header border-0 pb-0">
-            <h5 class="modal-title">
-              <i :class="`bi ${adjustMode === 'add' ? 'bi-plus-lg text-success' : 'bi-dash-lg text-danger'} me-1`"></i>
-              {{ adjustMode === 'add' ? '入庫' : '出庫' }}
-            </h5>
-            <button type="button" class="btn-close" aria-label="關閉" @click="closeAdjust"></button>
-          </div>
-          <div class="modal-body">
-            <div v-if="adjustError" class="alert alert-danger py-2 small">{{ adjustError }}</div>
-            <div class="row g-2">
-              <div class="col-6">
-                <label class="form-label small">歸屬</label>
-                <select class="form-select form-select-sm" v-model="adjustForm.owner_type">
-                  <option value="guild">公會共享庫</option>
-                  <option value="player">個人庫</option>
-                </select>
-              </div>
-              <div class="col-6" v-if="adjustForm.owner_type === 'player'">
-                <label class="form-label small">玩家 SCID</label>
-                <input class="form-control form-control-sm" v-model="adjustForm.player">
-              </div>
-              <div class="col-12">
-                <label class="form-label small">物品（uuid 或完整名稱）</label>
-                <input class="form-control form-control-sm" v-model="adjustForm.item" placeholder="例如 Laser Repeater 或物品 uuid">
-              </div>
-              <div class="col-6">
-                <label class="form-label small">數量</label>
-                <input type="number" min="1" class="form-control form-control-sm" v-model.number="adjustForm.quantity">
-              </div>
-              <div class="col-6">
-                <label class="form-label small">位置</label>
-                <input class="form-control form-control-sm" v-model="adjustForm.location"
-                  list="inv-adjust-locations" autocomplete="off">
-                <datalist id="inv-adjust-locations">
-                  <option v-for="loc in adjustLocationOptions" :key="loc" :value="loc">{{ locationZh(loc) }}</option>
-                </datalist>
-              </div>
-              <div class="col-6">
-                <label class="form-label small">容器（可留空）</label>
-                <input class="form-control form-control-sm" v-model="adjustForm.container">
-              </div>
-              <div class="col-6">
-                <label class="form-label small">備註（可留空）</label>
-                <input class="form-control form-control-sm" v-model="adjustForm.note">
-              </div>
-            </div>
-          </div>
-          <div class="modal-footer border-0">
-            <button type="button" class="btn btn-secondary btn-sm" @click="closeAdjust">取消</button>
-            <button type="button"
-              :class="`btn btn-sm ${adjustMode === 'add' ? 'btn-success' : 'btn-danger'}`"
-              :disabled="adjustSubmitting"
-              @click="submitAdjust">
-              <span v-if="adjustSubmitting" class="spinner-border spinner-border-sm me-1"></span>
-              確認{{ adjustMode === 'add' ? '入庫' : '出庫' }}
-            </button>
-          </div>
+    <!-- ── 入庫／出庫（SfModal；錯誤用 toast，視窗不關） ── -->
+    <SfModal id="inv-adjust" v-model:open="adjustOpen" width="560px"
+      :title="adjustMode === 'add' ? '入庫' : '出庫'"
+      :icon="`bi ${adjustMode === 'add' ? 'bi-plus-lg text-success' : 'bi-dash-lg text-danger'}`">
+      <div class="row g-2">
+        <div class="col-6">
+          <label class="form-label small" for="inv-adjust-owner">歸屬</label>
+          <select id="inv-adjust-owner" class="form-select form-select-sm" v-model="adjustForm.owner_type">
+            <option value="guild">公會共享庫</option>
+            <option value="player">個人庫</option>
+          </select>
+        </div>
+        <div class="col-6" v-if="adjustForm.owner_type === 'player'">
+          <label class="form-label small" for="inv-adjust-player">玩家遊戲 ID</label>
+          <input id="inv-adjust-player" class="form-control form-control-sm" v-model="adjustForm.player"
+            list="inv-player-options" autocomplete="off">
+        </div>
+        <div class="col-12">
+          <label class="form-label small" for="inv-adjust-item">物品（uuid 或完整名稱）</label>
+          <input id="inv-adjust-item" class="form-control form-control-sm" v-model="adjustForm.item" placeholder="例如 Laser Repeater 或物品 uuid">
+        </div>
+        <div class="col-6">
+          <label class="form-label small" for="inv-adjust-qty">數量</label>
+          <input id="inv-adjust-qty" type="number" min="1" class="form-control form-control-sm" v-model.number="adjustForm.quantity">
+        </div>
+        <div class="col-6">
+          <label class="form-label small" for="inv-adjust-loc">位置</label>
+          <input id="inv-adjust-loc" class="form-control form-control-sm" v-model="adjustForm.location"
+            list="inv-adjust-locations" autocomplete="off">
+          <datalist id="inv-adjust-locations">
+            <option v-for="loc in adjustLocationOptions" :key="loc" :value="loc">{{ locationZh(loc) }}</option>
+          </datalist>
+        </div>
+        <div class="col-6">
+          <label class="form-label small" for="inv-adjust-container">容器（可留空）</label>
+          <input id="inv-adjust-container" class="form-control form-control-sm" v-model="adjustForm.container">
+        </div>
+        <div class="col-6">
+          <label class="form-label small" for="inv-adjust-note">備註（可留空）</label>
+          <input id="inv-adjust-note" class="form-control form-control-sm" v-model="adjustForm.note">
         </div>
       </div>
-    </div>
+      <div class="d-flex justify-content-end gap-2 mt-3">
+        <button type="button" class="btn btn-secondary btn-sm" @click="adjustOpen = false">取消</button>
+        <button type="button"
+          :class="`btn btn-sm ${adjustMode === 'add' ? 'btn-success' : 'btn-danger'}`"
+          :disabled="adjustSubmitting"
+          @click="submitAdjust">
+          <span v-if="adjustSubmitting" class="spinner-border spinner-border-sm me-1"></span>
+          確認{{ adjustMode === 'add' ? '入庫' : '出庫' }}
+        </button>
+      </div>
+    </SfModal>
+
+    <!-- 玩家名冊的遊戲 ID（搜尋卡「歸屬玩家」與入庫／出庫的玩家欄共用；名冊外的遊戲 ID 也能直接輸入） -->
+    <datalist id="inv-player-options">
+      <option v-for="p in playerStore.players" :key="p._id" :value="p.star_citizen_id">{{ p.player_name }}</option>
+    </datalist>
   </div>
 </template>
 
 <script setup>
 import { toast } from '@/utils/toast'
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { Modal } from 'bootstrap'
 import { useAuthStore } from '@/stores/auth'
 import { inventoryApi } from '@/api'
 import { loadStorageLocations, translate } from '@/utils/translations'
@@ -173,6 +166,8 @@ import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
+import SfModal from '@/components/SfModal.vue'
+import { usePlayerStore } from '@/stores/player'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { urlArr, urlStr } from '@/composables/useUrlSync'
 import { useTableSort } from '@/composables/useTableSort'
@@ -350,11 +345,10 @@ async function loadLocations() {
 }
 
 // ── 入庫／出庫 ──
-const adjustModalEl   = ref(null)
-let adjustModal        = null
+const adjustOpen        = ref(false)
+const playerStore       = usePlayerStore()
 const adjustMode        = ref('add')
 const adjustSubmitting  = ref(false)
-const adjustError       = ref('')
 const adjustForm = reactive({
   owner_type: 'guild', player: '', item: '', quantity: 1,
   location: '', container: '', note: '',
@@ -362,35 +356,28 @@ const adjustForm = reactive({
 
 function openAdjust(mode) {
   adjustMode.value = mode
-  adjustError.value = ''
   Object.assign(adjustForm, {
     owner_type: filters.owner_type, player: filters.player,
     item: '', quantity: 1, location: '', container: '', note: '',
   })
-  adjustModal.show()
+  adjustOpen.value = true
 }
 
 function openAdjustForRow(row) {
   adjustMode.value = 'remove'
-  adjustError.value = ''
   Object.assign(adjustForm, {
     owner_type: row.owner_type, player: row.player || '',
     item: row.item_id, quantity: 1, location: row.location || '',
     container: row.container || '', note: '',
   })
-  adjustModal.show()
+  adjustOpen.value = true
 }
 
-function closeAdjust() { adjustModal.hide() }
-
 async function submitAdjust() {
-  adjustError.value = ''
-  if (!adjustForm.item.trim()) { adjustError.value = '請輸入物品'; return }
-  if (!adjustForm.location.trim()) { adjustError.value = '請輸入位置'; return }
-  if (!adjustForm.quantity || adjustForm.quantity <= 0) { adjustError.value = '數量必須大於 0'; return }
-  if (adjustForm.owner_type === 'player' && !adjustForm.player.trim()) {
-    adjustError.value = '個人庫必須指定玩家'; return
-  }
+  if (!adjustForm.item.trim()) { flash('請輸入物品'); return }
+  if (!adjustForm.location.trim()) { flash('請輸入位置'); return }
+  if (!adjustForm.quantity || adjustForm.quantity <= 0) { flash('數量必須大於 0'); return }
+  if (adjustForm.owner_type === 'player' && !adjustForm.player.trim()) { flash('個人庫必須指定玩家'); return }
 
   adjustSubmitting.value = true
   const payload = {
@@ -407,21 +394,21 @@ async function submitAdjust() {
     : await inventoryApi.remove(payload)
   adjustSubmitting.value = false
 
-  if (!res) { adjustError.value = '網路錯誤，請稍後再試'; return }
-  const data = await res.json()
+  if (!res) { flash('網路錯誤，請稍後再試'); return }
+  const data = await res.json().catch(() => ({}))
   if (data.success) {
-    closeAdjust()
+    adjustOpen.value = false
     flash(adjustMode.value === 'add' ? '入庫成功' : '出庫成功', 'success')
     await reload(offset.value)
     await loadLocations()
   } else {
-    adjustError.value = data.message || '操作失敗'
+    flash(data.message || '操作失敗')
   }
 }
 
 onMounted(async () => {
-  adjustModal = new Modal(adjustModalEl.value)
-  await Promise.all([reload(startOffset), loadLocations()])
+  await Promise.all([reload(startOffset), loadLocations(),
+    playerStore.players.length ? null : playerStore.load()])
 })
 </script>
 

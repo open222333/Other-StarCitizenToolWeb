@@ -1,7 +1,7 @@
 <!--
   艦長室 › 藍圖：工具列、共用搜尋卡（開登記視窗或在資料庫 › 藍圖時 Teleport 過去）、我的藍圖列表（配方展開、品質試算、解鎖任務、刪除）。
   從 views/MyPlayerView.vue 拆出來（優化檢查 C5）：狀態與操作在 MyPlayerView／composables（useMyInventory、useMyBlueprintList、useMyFleet），
-  這裡用 inject('myPlayerPage') 拿同一份，範本照原樣。多根節點（不包外層 div）：搜尋卡維持是 .scifi-body（.sf-split）的直接子層。
+  這裡用 inject（myInventory／myBlueprints／myFleet＝各 composable 整包、myPlayerPage＝頁面共用值）拿同一份，範本照原樣。多根節點（不包外層 div）：搜尋卡維持是 .scifi-body（.sf-split）的直接子層。
 -->
 <template>
   <!-- ══════════ 藍圖 › 工具列（同倉庫：開關＋重新整理放最上面）══════════ -->
@@ -152,6 +152,14 @@ import SfState from '@/components/SfState.vue'
 const BlueprintCalculator = defineAsyncComponent(() => import('@/components/BlueprintCalculator.vue'))
 
 const {
-  bpDataOpen, loadBlueprints, isGuest, activePane, bpCardTarget, bpFilterQuery, searchBlueprintNames, playerAuth, nameLabel, blueprintNameMeta, bpSheetCount, clearBpFilter, myBpTypes, blueprintTypeOptions, bpHasMissionsOnly, bpUnregisteredOnly, itemsBpUnregShown, itemsBpUnregisteredOnly, bpFilterActive, isPhone, filteredBlueprints, visibleBlueprints, itemsBpActive, blueprintError, loadingBlueprints, myBpSort, MY_BP_SORT_OPTIONS, openBpMissions, blueprintTypeLabel, showRecipe, bpQualityRef, confirmDeleteKey, deletingKey, removeBlueprint, recipeFor,
+  loadBlueprints, bpCardTarget, bpFilterQuery, blueprintNameMeta, bpSheetCount, clearBpFilter, myBpTypes,
+  bpHasMissionsOnly, bpUnregisteredOnly, itemsBpUnregShown, itemsBpUnregisteredOnly, bpFilterActive,
+  filteredBlueprints, visibleBlueprints, blueprintError, loadingBlueprints, myBpSort, showRecipe,
+  bpQualityRef, removeBlueprint, recipeFor,
+} = inject('myBlueprints')
+const {
+  bpDataOpen, isGuest, activePane, searchBlueprintNames, playerAuth, nameLabel, blueprintTypeOptions,
+  isPhone, itemsBpActive, MY_BP_SORT_OPTIONS, openBpMissions, blueprintTypeLabel, confirmDeleteKey,
+  deletingKey,
 } = inject('myPlayerPage')
 </script>

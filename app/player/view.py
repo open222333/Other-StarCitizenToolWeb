@@ -98,6 +98,30 @@ def player_required(fn):
     return wrapper
 
 
+#: 批量登記的 uuid 長度上限：uuid 是 36 字元的 GUID，給到 64 已經很寬鬆
+BULK_UUID_MAX_LEN = 64
+
+
+def parse_bulk_uuids(raw, limit: int, empty_msg: str, unit: str) -> list:
+    """批量登記（藍圖、艦隊…）的 uuid 清單：檢查、清理、去重，回傳要處理的 uuid（保留原順序）。
+
+    ⚠️ 先看**原始長度**再做任何逐項處理。舊版是「去重後才檢查上限」，所以 `['bp-1'] * 1500000`
+    這種 body（12MB，還在 MAX_CONTENT_LENGTH 16MB 之內）會先跑完 150 萬次 str()/strip() 與一次
+    dict.fromkeys 才被擋下 —— 實測單一請求峰值多吃 114MB 記憶體、耗時 1 秒，限速 20 次/分鐘下
+    一個帳號就能讓 gunicorn worker 反覆配置 GB 級記憶體。
+
+    單筆超過 BULK_UUID_MAX_LEN 的丟掉：不設上限的話 200 筆超長字串會組出超過 Mongo 16MB 命令上限
+    的 $in 查詢 → DocumentTooLarge → 未攔截的 500。去重後才算「實際要處理幾筆」，跟畫面上的「已選 N 筆」一致。
+    錯誤一律丟 StockError（訊息直接給玩家看）。
+    """
+    if not isinstance(raw, list) or not raw:
+        raise StockError(empty_msg)
+    if len(raw) > limit:
+        raise StockError(f'一次最多只能登記 {limit} {unit}，這次送出了 {len(raw)} 筆。')
+    uuids = [u for u in (str(item).strip() for item in raw) if u and len(u) <= BULK_UUID_MAX_LEN]
+    return list(dict.fromkeys(uuids))
+
+
 _FORM_FIELDS = ('player_name', 'star_citizen_id', 'nickname',
                 'discord_name', 'discord_id', 'notes')
 

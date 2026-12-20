@@ -897,6 +897,16 @@ class BlueprintMaster(_MasterBase):
         **VISIBILITY_PROJECTION,
     }
 
+    @classmethod
+    def by_ids(cls, doc_ids) -> dict:
+        """一次查多個 uuid 的列表欄位（PROJECTION），回傳 `{uuid: doc}`；name_zh 空的讀取時補查（_fill_zh）。
+        不過濾 is_current（玩家可能登記著舊 patch 移除的藍圖）。"""
+        ids = [i for i in {str(i) for i in (doc_ids or []) if i} if i]
+        if not ids:
+            return {}
+        rows = cls._fill_zh(list(cls._col().find({'_id': {'$in': ids}}, {**cls.PROJECTION, 'output_class': 1})))
+        return {r['_id']: r for r in rows}
+
     # 含配方明細的完整投影（單筆查詢用）。一律排除 raw ——
     # 那是整包 API 原始 JSON，前端不需要，而且會讓回應大好幾倍。
     DETAIL_PROJECTION = {'raw': 0}

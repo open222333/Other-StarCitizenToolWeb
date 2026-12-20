@@ -1328,6 +1328,42 @@ def list_sync_jobs():
     }})
 
 
+@app_item.route('/sync-jobs', methods=['PUT'])
+@jwt_required()
+@require_role(*WRITE_ROLES)
+def update_sync_jobs():
+    """一次修改好幾個同步項目的排程（後台「全部儲存」）。全部驗證通過才寫入，任何一項錯誤整批不存。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: object
+          properties:
+            jobs: {type: object, description: "{key: {cron, enabled}}，只放有改的項目"}
+    responses:
+      200:
+        description: "成功：data 是更新後的各項"
+      400:
+        description: "有項目不對：errors 是 {key: 訊息}，整批沒有寫入"
+    """
+    from tasks.scdata_sync import running_jobs
+
+    changes = (request.get_json(silent=True) or {}).get('jobs')
+    try:
+        jobs = SyncJobs.update_many(changes, updated_by=get_jwt_identity())
+    except SyncScheduleError as err:
+        return jsonify({'success': False, 'message': str(err), 'errors': getattr(err, 'errors', {})}), 400
+    Log.create(get_jwt_identity(), 'update_sync_job',
+               '批次修改同步排程：' + '、'.join(f'{j["_id"]}（cron={j.get("cron")} 啟用={j.get("enabled")}）' for j in jobs))
+    running, counts = set(running_jobs()), _job_counts()
+    return jsonify({'success': True, 'data': [_serialize_job(j, running, counts) for j in jobs]})
+
+
 @app_item.route('/sync-jobs/<key>', methods=['PUT'])
 @jwt_required()
 @require_role(*WRITE_ROLES)

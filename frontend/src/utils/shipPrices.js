@@ -14,8 +14,8 @@ export const AVAIL = { always: '常駐', often: '常出現', sometimes: '偶爾'
 export const AVAIL_ORDER = Object.keys(AVAIL)
 export const availLabel = k => AVAIL[k] || '—'
 
-/** 美金價格顯示：$1,234.5；沒有值顯示 — */
-export const usd = v => (v == null ? '—' : `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`)
+/** 美金價格顯示：共用 utils/format.js 的 usd（$1,234.5；沒有值或 0 顯示 —） */
+export { usd } from '@/utils/format'
 
 export function loadShipPrices(fetcher) {
   if (pending) return pending

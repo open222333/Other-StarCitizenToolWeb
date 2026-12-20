@@ -37,11 +37,8 @@ export const ITEM_ACQUIRE_OPTIONS = [
   { value: 'sell', label: '能賣' },
 ]
 
-/** 官網現金價（vehicle_master.msrp，美金） */
-export function fmtUsd(value) {
-  if (value === null || value === undefined || value === '' || Number(value) === 0) return '—'
-  return `$${Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
-}
+/** 官網現金價（vehicle_master.msrp，美金）：共用 utils/format.js 的 usd */
+export { usd as fmtUsd } from '@/utils/format'
 
 /** 每 1 美金換多少遊戲幣：遊戲內最低購買價（aUEC）÷ 官網售價（美金）；任一邊沒有回 null */
 export function auecPerUsd(v) {

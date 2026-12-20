@@ -4,6 +4,7 @@ import { loadTranslations } from '@/utils/translations'
 import { materialLabel } from '@/utils/blueprintMaterial'
 import { onBlueprintsChanged, setMyBlueprints } from '@/utils/myBlueprints'
 import { useTableSort } from '@/composables/useTableSort'
+import { useLazyComponent } from '@/composables/useLazyComponent'
 
 /**
  * $p：用到的 MyPlayerView 其他狀態（getter，取用時才讀）：playerAuth、isGuest、itemsBpActive、bpDataOpen、fleetDataOpen、itemsVehActive、deletingKey、confirmDeleteKey
@@ -119,8 +120,10 @@ export function useMyBlueprintList($p) {
 
   // ── 展開某張藍圖的完整配方（點「N 種」材料時才抓，不預載）──────────
   const recipeFor     = ref(null)
-  // 品質試算：跳出視窗（components/BlueprintQualityModal.vue）
-  const bpQualityRef  = ref(null)
+  // 品質試算：跳出視窗（components/BlueprintQualityModal.vue），第一次打開才載入（useLazyComponent）；
+  // bpQualityRef 是代理物件，呼叫端照舊 bpQualityRef.open({...})
+  const bpQuality     = useLazyComponent(() => import('@/components/BlueprintQualityModal.vue'), ['open'])
+  const bpQualityRef  = bpQuality.proxy
 
   function showRecipe(bp) {
     // 再點一次收起來；配方與試算由 BlueprintCalculator 自己載入
@@ -173,7 +176,7 @@ export function useMyBlueprintList($p) {
     loadBlueprints,
     offBlueprintsChanged,
     recipeFor,
-    bpQualityRef,
+    bpQualityRef, bpQuality,
     showRecipe,
     removeBlueprint,
   }

@@ -352,6 +352,34 @@ class SyncJobs:
             cls._col().update_one({'_id': key}, {'$set': fields})
         return cls.get(key)
 
+    @classmethod
+    def update_many(cls, changes: dict, updated_by=None) -> list:
+        """一次改好幾項（後台「全部儲存」）：{key: {cron, enabled}}。
+
+        先全部驗證，任何一項不對就整批不寫、丟 SyncScheduleError（訊息逐項列出，errors 屬性是 {key: 訊息}）；
+        全部通過才寫入。回傳更新後的各項文件（依 SYNC_JOBS 順序）。
+        """
+        if not isinstance(changes, dict) or not changes:
+            raise SyncScheduleError('沒有要儲存的項目')
+        errors = {}
+        for key, data in changes.items():
+            if key not in JOB_KEYS:
+                errors[key] = f'不支援的同步項目：{key}'
+                continue
+            cron = (data or {}).get('cron')
+            if cron is not None:
+                try:
+                    parse_cron(str(cron).strip())
+                except SyncScheduleError as err:
+                    errors[key] = f'無效的 cron 表達式：{str(cron).strip()}（{err}）'
+        if errors:
+            err = SyncScheduleError('；'.join(f'{JOB_LABELS.get(k, k)}：{m}' for k, m in errors.items()))
+            err.errors = errors
+            raise err
+        return [cls.update(key, cron=(changes[key] or {}).get('cron'), enabled=(changes[key] or {}).get('enabled'),
+                           updated_by=updated_by)
+                for key in order_jobs(changes)]
+
     # ── 到期判斷 ───────────────────────────────────────────────
 
     @staticmethod

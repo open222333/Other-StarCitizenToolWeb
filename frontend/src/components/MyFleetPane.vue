@@ -1,7 +1,7 @@
 <!--
   艦長室 › 艦隊：工具列、共用搜尋卡（開登記視窗或在資料庫 › 艦船時 Teleport 過去）、我的艦隊列表。
   從 views/MyPlayerView.vue 拆出來（優化檢查 C5）：狀態與操作在 MyPlayerView／composables（useMyInventory、useMyBlueprintList、useMyFleet），
-  這裡用 inject('myPlayerPage') 拿同一份，範本照原樣。多根節點（不包外層 div）：搜尋卡維持是 .scifi-body（.sf-split）的直接子層。
+  這裡用 inject（myInventory／myBlueprints／myFleet＝各 composable 整包、myPlayerPage＝頁面共用值）拿同一份，範本照原樣。多根節點（不包外層 div）：搜尋卡維持是 .scifi-body（.sf-split）的直接子層。
 -->
 <template>
   <!-- ══════════ 艦隊（我的艦隊＋登記船艦資料／JSON 匯入） ══════════ -->
@@ -235,7 +235,20 @@ import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
 
 
 const {
-  fleetDataOpen, fleetImportOpen, loadFleet, fleetCardTarget, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions, itemsVehActive, myFleetAcquire, VEHICLE_ACQUIRE_OPTIONS, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions, myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, PRICE_CURRENCIES, SCU_RANGE, fleet, myFleetHasFilter, filteredFleet, filteredFleetShipCount, scuLabel, fleetScuOf, fleetUsdLabel, fleetShipCount, isPhone, loadingFleet, fleetLoaded, myFleetSort, MY_FLEET_SORT_OPTIONS, fleetUnitLoadouts, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd, fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, openFleetEdit, openMyFleet, toggleMyFleet, confirmDeleteKey, deletingKey, removeFleet, fleetInfoFields, isGuest, activePane,
+  fleetCardTarget,
+} = inject('myBlueprints')
+const {
+  loadFleet, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions,
+  myFleetAcquire, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
+  myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, fleet, myFleetHasFilter,
+  filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
+  fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
+  fleetInfoFields,
+} = inject('myFleet')
+const {
+  fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
+  scuLabel, isPhone, MY_FLEET_SORT_OPTIONS, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd,
+  fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, confirmDeleteKey, deletingKey, isGuest, activePane,
 } = inject('myPlayerPage')
 </script>
 

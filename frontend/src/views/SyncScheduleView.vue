@@ -140,6 +140,13 @@
 
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body p-0">
+        <!-- 改了好幾項時一次存（PUT /item/sync-jobs，全部驗證通過才寫入）；各列的「儲存」照舊可以單獨存 -->
+        <div v-if="canSync && dirtyJobs.length" class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom sync-dirty-bar">
+          <span class="small fw-semibold">已修改 {{ dirtyJobs.length }} 項</span>
+          <button type="button" class="btn btn-sm btn-primary" :disabled="savingAll" @click="saveAll">
+            <span v-if="savingAll" class="spinner-border spinner-border-sm me-1"></span>全部儲存</button>
+          <button type="button" class="btn btn-sm btn-secondary" :disabled="savingAll" @click="resetAll">全部取消</button>
+        </div>
         <div style="overflow-x:auto">
           <table class="table table-hover align-middle mb-0 small">
             <thead class="table-light">
@@ -357,6 +364,7 @@
     </div>
     <SfPager class="mt-2" :total="runTotal" :offset="runOffset" :limit="RUNS_LIMIT" :loading="runsLoading"
       :count="syncRuns.length" :has-more="syncRuns.length >= RUNS_LIMIT" admin @page="fetchSyncRuns" />
+    <ConfirmModal ref="confirmRef" />
   </div>
 </template>
 
@@ -364,10 +372,12 @@
 import { unlockInput } from '@/utils/secretInput'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { itemApi } from '@/api'
 import CronEditor from '@/components/CronEditor.vue'
 import SourcePriorityCard from '@/components/SourcePriorityCard.vue'
+import ConfirmModal from '@/components/ConfirmModal.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
 import SfPager from '@/components/SfPager.vue'
@@ -570,6 +580,58 @@ async function save(job) {
     saving[job.key] = false
   }
 }
+
+// ── 全部儲存（改了好幾項時一次存；任何一項不對整批不存，錯誤標在那一列）──
+const savingAll = ref(false)
+const dirtyJobs = computed(() => jobs.value.filter(isDirty))
+
+async function saveAll() {
+  const list = dirtyJobs.value
+  if (!list.length) return
+  for (const job of list) errors[job.key] = ''
+  savingAll.value = true
+  try {
+    const payload = Object.fromEntries(list.map(job => [job.key,
+      { cron: drafts[job.key].cron.trim(), enabled: drafts[job.key].enabled }]))
+    const res = await itemApi.updateSyncJobs(payload)
+    const body = res ? await res.json().catch(() => null) : null
+    if (!res?.ok || !body?.success) {
+      Object.assign(errors, body?.errors || {})
+      flash(body?.errors ? '有項目的排程不對，全部都沒有儲存' : (body?.message || '儲存失敗'), 'danger')
+      return
+    }
+    for (const updated of body.data) {
+      const i = jobs.value.findIndex(j => j.key === updated.key)
+      if (i >= 0) jobs.value[i] = updated
+      lastServer[updated.key] = { cron: updated.cron || '', enabled: !!updated.enabled }
+      syncDraft(updated, true)
+    }
+    flash(`已儲存 ${body.data.length} 項排程`)
+  } finally {
+    savingAll.value = false
+  }
+}
+
+function resetAll() {
+  for (const job of dirtyJobs.value) {
+    errors[job.key] = ''
+    syncDraft(job, true)
+  }
+}
+
+// 有沒存的排程：離開頁面（站內切換、關分頁）前先問
+const confirmRef = ref(null)
+onBeforeRouteLeave(async () => {
+  if (!dirtyJobs.value.length) return true
+  return confirmRef.value.confirm('有排程還沒儲存，離開後會不見。確定要離開？', { title: '尚未儲存', okText: '離開' })
+})
+function beforeUnload(e) {
+  if (!dirtyJobs.value.length) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+window.addEventListener('beforeunload', beforeUnload)
+onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
 
 // ── UEX API token（只有 admin；後端只回末 4 碼，見 src/models/app_setting.py）──
 const isAdmin = computed(() => auth.role === 'admin')
@@ -813,6 +875,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* 「已修改 N 項／全部儲存」：捲動時黏在畫面上方 */
+.sync-dirty-bar { position: sticky; top: 0; z-index: 2; background: var(--bs-warning-bg-subtle); }
 .cron-input { min-width: 9rem; max-width: 11rem; font-family: var(--bs-font-monospace); }
 .job-key { font-size: .72rem; }
 .uex-token-input { max-width: 22rem; font-family: var(--bs-font-monospace); }
