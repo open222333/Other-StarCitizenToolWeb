@@ -95,6 +95,11 @@
                       <span v-else class="text-muted">遊戲資料未標出產地</span>
                     </td>
                     <td class="text-end pe-3 sf-stack__actions">
+                      <!-- 售價（原礦／精煉品）、精煉（產量加成＋方式＋試算）：跟工具箱「礦物回波」同一套（MineralSellPanel／MineralRefinePanel） -->
+                      <button v-if="m.uex" type="button" class="btn btn-sm btn-success text-nowrap me-1" aria-haspopup="dialog"
+                        @click="openMarket(m, 'sell')"><i class="bi bi-currency-dollar me-1"></i>售價</button>
+                      <button type="button" class="btn btn-sm btn-primary text-nowrap me-1" aria-haspopup="dialog"
+                        @click="openMarket(m, 'refine')"><i class="bi bi-hammer me-1"></i>精煉</button>
                       <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-expanded="openKey === m.key ? 'true' : 'false'"
                         @click="toggle(m)">
                         <i class="bi me-1" :class="openKey === m.key ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
@@ -231,6 +236,19 @@
       </div>
     </SfState>
     <BlueprintDetailModal ref="bpDetailRef" :fetcher="fetcher" />
+    <!-- 售價／精煉視窗（一份，換礦物時換內容）；Teleport 到 body 外面包 .scifi-page 才吃得到主題（可能在別的視窗裡，例如維克洛） -->
+    <Teleport to="body">
+      <div class="scifi-page mdb-host">
+        <SfModal :id="`${marketUid}-sell`" v-model:open="sellOpen" width="900px" icon="bi bi-currency-dollar"
+          :title="marketTarget ? `售價 · ${marketTarget.label}` : '售價'">
+          <MineralSellPanel v-if="marketTarget && sellOpen" :key="marketTarget.group.resource_key" :market="market" :group="marketTarget.group" show-empty />
+        </SfModal>
+        <SfModal :id="`${marketUid}-refine`" v-model:open="refineOpen" width="1000px" icon="bi bi-hammer"
+          :title="marketTarget ? `精煉 · ${marketTarget.label}` : '精煉'">
+          <MineralRefinePanel v-if="marketTarget && refineOpen" :key="marketTarget.group.resource_key" :market="market" :group="marketTarget.group" show-empty />
+        </SfModal>
+      </div>
+    </Teleport>
     <BlueprintMissionsModal ref="missionsRef" :fetcher="fetcher" />
   </div>
 </template>
@@ -245,6 +263,10 @@ import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
 import MineralPrices from '@/components/MineralPrices.vue'
+import MineralSellPanel from '@/components/MineralSellPanel.vue'
+import MineralRefinePanel from '@/components/MineralRefinePanel.vue'
+import SfModal from '@/components/SfModal.vue'
+import { useMineralMarket } from '@/composables/useMineralMarket'
 import { rewardLabel } from '@/utils/mission'
 import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
@@ -267,6 +289,20 @@ const props = defineProps({
   /** 搜尋條件、排序、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
   urlPrefix: { type: String, default: '' },
 })
+
+// ── 售價／精煉視窗（composables/useMineralMarket.js：跟工具箱「礦物回波」同一套資料與試算）──
+const market = useMineralMarket(props.fetcher)
+const marketUid = `mdb-${Math.random().toString(36).slice(2, 8)}`
+const marketTarget = ref(null)   // { label, group }
+const sellOpen = ref(false)
+const refineOpen = ref(false)
+const marketGroups = new Map()   // 礦物 key → group（同一種礦物用同一個物件，market.card() 才會重用快取）
+function openMarket(m, kind) {
+  if (!marketGroups.has(m.key)) marketGroups.set(m.key, { resource_key: m.key, resource_name: m.name, uex: m.uex })
+  marketTarget.value = { label: m.name_zh || m.name, group: marketGroups.get(m.key) }
+  if (kind === 'sell') sellOpen.value = true
+  else refineOpen.value = true
+}
 
 /** 地點的礦床群組 → 採集方式（其餘群組：打撈、殘骸、化石、戰利品箱不列） */
 const METHODS = [
@@ -537,6 +573,8 @@ watch(rows, (list) => {
 </script>
 
 <style scoped>
+/* 售價／精煉視窗 Teleport 到 body 的外層：只為了吃主題，本身不佔版面 */
+.mdb-host { display: contents; }
 .mdb-detail { background: var(--sf-chip-bg); }
 .mdb-sub { --bs-table-bg: transparent; font-size: var(--sf-fs-base); }
 .mdb-sub th { font-size: var(--sf-fs-xs); color: var(--sf-text-muted); font-weight: 600; }

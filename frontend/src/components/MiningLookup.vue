@@ -39,6 +39,8 @@
   精煉站估算容量 %（/mining/refinery-capacities，用終端名稱對上）；精煉方式表列 UEX 全部方式的
   產率／成本／速度等級，有玩家紀錄才帶產出率等數值。精煉試算有玩家紀錄的產出率時算數字
   （含預估收入／利潤 vs 直接賣原礦，用售價表的最高賣價），沒有就只列站點 × 方式的推薦排序。
+  售價、精煉這兩塊是共用元件（components/MineralSellPanel.vue、MineralRefinePanel.vue，資料與試算在
+  composables/useMineralMarket.js），資料庫「礦物」每一列的「售價」「精煉」按鈕開的視窗也是它們。
 -->
 <template>
   <div class="mining-echo">
@@ -229,238 +231,10 @@
             <p v-else class="mining-echo__hint mb-0">
               單顆訊號值：—
             </p>
-            <!-- 售價（UEX）：原礦與精煉品各自能賣的終端，賣價高的在前、先列 5 筆 -->
-            <div v-for="s in c.sell" :key="s.id" class="mt-2">
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="mining-echo__hint">售價 · {{ s.label }}<span v-if="s.code" class="sf-chip sf-chip--accent ms-1">{{ s.code }}</span>（{{ s.loading ? '載入中' : `${s.rows.length} 個終端` }}）：</span>
-                <button v-if="s.rows.length > SELL_PREVIEW" type="button" class="btn btn-sm btn-info ms-auto"
-                  @click="sellOpen[s.id] = !sellOpen[s.id]">{{ sellOpen[s.id] ? '收起' : '顯示全部' }}</button>
-              </div>
-              <div v-if="!s.loading && !s.rows.length" class="mining-echo__hint">—</div>
-              <div v-else-if="s.rows.length" style="overflow-x:auto">
-                <table class="table align-middle mb-0 mining-echo__table">
-                  <thead>
-                    <tr>
-                      <SortTh :sort="sellSort" field="name" class="ps-2">終端</SortTh>
-                      <SortTh :sort="sellSort" field="system">星系</SortTh>
-                      <SortTh :sort="sellSort" field="price" class="text-end">賣價／SCU</SortTh>
-                      <SortTh :sort="sellSort" field="date" class="pe-2 text-end">更新</SortTh>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="r in sellRows(s)" :key="r.key">
-                      <td class="ps-2">{{ r.name }}<span v-if="r.place && r.place !== r.name" class="mining-echo__hint ms-1">{{ locationZh(r.place) }}</span></td>
-                      <td>{{ r.system ? locationZh(r.system) : '—' }}</td>
-                      <td class="text-end fw-bold">{{ fmtPrice(r.price) }} <small class="mining-echo__hint">aUEC</small></td>
-                      <td class="pe-2 text-end text-nowrap mining-echo__hint">{{ fmtDate(r.date) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <!-- 精煉產量加成（UEX）：每個精煉站對這種礦物的 %，預設加成高的在前、先列 5 筆 -->
-            <div v-if="c.refinery.length" class="mt-2">
-              <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="mining-echo__hint">精煉產量加成（{{ c.refinery.length }} 個精煉站）：</span>
-                <button v-if="c.refinery.length > REFINERY_PREVIEW" type="button" class="btn btn-sm btn-info ms-auto"
-                  @click="toggleRefinery(g)">{{ refineryOpen[g.resource_key] ? '收起' : '顯示全部' }}</button>
-              </div>
-              <div style="overflow-x:auto">
-                <table class="table align-middle mb-0 mining-echo__table">
-                  <thead>
-                    <tr>
-                      <SortTh :sort="refinerySort" field="terminal" class="ps-2">精煉站</SortTh>
-                      <SortTh :sort="refinerySort" field="system">星系</SortTh>
-                      <SortTh :sort="refinerySort" field="value" class="text-end" :class="{ 'pe-2': !refineryHasTrend && !refineryHasCapacity }">產量加成</SortTh>
-                      <template v-if="refineryHasTrend">
-                        <SortTh :sort="refinerySort" field="week" class="text-end">近 7 天</SortTh>
-                        <SortTh :sort="refinerySort" field="month" class="text-end" :class="{ 'pe-2': !refineryHasCapacity }">近 30 天</SortTh>
-                      </template>
-                      <SortTh v-if="refineryHasCapacity" :sort="refinerySort" field="capacity" class="pe-2 text-end">估算容量</SortTh>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="y in c.refineryRows" :key="y.terminal + y.commodity">
-                      <td class="ps-2">{{ y.terminal }}<span v-if="y.place && y.place !== y.terminal" class="mining-echo__hint ms-1">{{ locationZh(y.place) }}</span></td>
-                      <td>{{ y.system ? locationZh(y.system) : '—' }}</td>
-                      <td class="text-end fw-bold" :class="[y.value > 0 ? 'sf-good' : y.value < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasTrend && !refineryHasCapacity }]">{{ fmtYield(y.value) }}</td>
-                      <template v-if="refineryHasTrend">
-                        <td class="text-end" :class="y.week > 0 ? 'sf-good' : y.week < 0 ? 'sf-bad' : ''">{{ fmtYield(y.week) }}</td>
-                        <td class="text-end" :class="[y.month > 0 ? 'sf-good' : y.month < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasCapacity }]">{{ fmtYield(y.month) }}</td>
-                      </template>
-                      <td v-if="refineryHasCapacity" class="pe-2 text-end">{{ y.capacity !== null ? `${Number(y.capacity.toFixed(1)).toLocaleString('en-US')}%` : '—' }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <!-- 精煉方式：UEX 方式清單的等級（產率／成本／速度）＋玩家回報的精煉紀錄（refineries_audits，最新遊戲版本）依方式彙整 -->
-            <div v-if="c.methodTable.length" class="mt-2">
-              <div class="mining-echo__hint mb-1">
-                精煉方式（{{ c.methodTable.length }}<template v-if="refineryVersion && c.methods.length">，玩家回報 {{ refineryVersion }}</template>）：
-              </div>
-              <div style="overflow-x:auto">
-                <table class="table align-middle mb-0 mining-echo__table">
-                  <thead>
-                    <tr>
-                      <SortTh :sort="methodSort" field="method" class="ps-2">方式</SortTh>
-                      <SortTh :sort="methodSort" field="r_yield" class="text-end">產率等級</SortTh>
-                      <SortTh :sort="methodSort" field="r_cost" class="text-end">成本等級</SortTh>
-                      <SortTh :sort="methodSort" field="r_speed" class="text-end">速度等級</SortTh>
-                      <SortTh :sort="methodSort" field="yield_pct" class="text-end">產出率</SortTh>
-                      <SortTh :sort="methodSort" field="cost_per_scu" class="text-end">成本／SCU</SortTh>
-                      <SortTh :sort="methodSort" field="minutes_per_scu" class="text-end">時間／SCU</SortTh>
-                      <SortTh :sort="methodSort" field="samples" class="pe-2 text-end">紀錄數</SortTh>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="m in c.methodRows" :key="m.method">
-                      <td class="ps-2">{{ m.method }}</td>
-                      <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(m.r_yield) }}</td>
-                      <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(m.r_cost) }}</td>
-                      <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(m.r_speed) }}</td>
-                      <td class="text-end fw-bold">{{ m.yield_pct !== null ? `${m.yield_pct}%` : '—' }}</td>
-                      <td class="text-end">{{ m.cost_per_scu !== null ? `${Number(m.cost_per_scu.toFixed(1)).toLocaleString('en-US')} aUEC` : '—' }}</td>
-                      <td class="text-end">{{ fmtMinutes(m.minutes_per_scu) }}</td>
-                      <td class="pe-2 text-end">{{ m.samples ? m.samples.toLocaleString('en-US') : '—' }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <!-- 精煉試算（這張卡片的礦物）：
-                 有玩家紀錄的產出率 → 數字試算：原礦量 × 方式產出率 ×（1＋站點加成）；成本／時間用每 SCU 的平均；收入／利潤用最高賣價
-                 沒有 → 只列「推薦組合」：站點加成高→方式產率等級高→成本等級低→速度等級高，不算 SCU -->
-            <div v-for="rv in [c.refine]" v-show="rv.mode" :key="rv.base" class="mining-echo__refine mt-3">
-              <div class="mining-echo__hint fw-semibold mb-2">精煉試算</div>
-              <template v-if="rv.mode === 'numeric'">
-              <div class="row g-2 align-items-end">
-                <div class="col-12 col-sm-6">
-                  <label class="mining-echo__hint mb-1 d-block" :for="`${mineralListId}-${rv.base}-rf-station`">精煉站</label>
-                  <select :id="`${mineralListId}-${rv.base}-rf-station`" :value="rv.station" class="form-select form-select-sm"
-                    @change="setRefine(rv.base, { station: $event.target.value })">
-                    <option value="">不指定（加成 0%）</option>
-                    <option v-for="y in rv.stations" :key="y.terminal" :value="y.terminal">{{ y.terminal }}（{{ fmtYield(y.value) }}）</option>
-                  </select>
-                </div>
-                <div class="col-12 col-sm-6">
-                  <label class="mining-echo__hint mb-1 d-block" :for="`${mineralListId}-${rv.base}-rf-method`">精煉方式</label>
-                  <select :id="`${mineralListId}-${rv.base}-rf-method`" :value="rv.method" class="form-select form-select-sm"
-                    @change="setRefine(rv.base, { method: $event.target.value })">
-                    <option v-for="m in rv.methods" :key="m.method" :value="m.method">{{ m.method }}（{{ m.yield_pct }}%）</option>
-                  </select>
-                </div>
-                <div class="col-12">
-                  <label class="mining-echo__hint mb-1 d-block" :for="`${mineralListId}-${rv.base}-rf-qty`">原礦量</label>
-                  <div class="d-flex align-items-center gap-2">
-                    <input :value="rv.qty" type="range" class="flex-grow-1 mining-echo__range" min="1" :max="REFINE_SLIDER_MAX" step="1"
-                      :style="{ '--me-fill': `${Math.min(rv.qty, REFINE_SLIDER_MAX) / REFINE_SLIDER_MAX * 100}%` }"
-                      aria-label="原礦量（拉條）" @input="setRefine(rv.base, { qty: Number($event.target.value) })">
-                    <input :id="`${mineralListId}-${rv.base}-rf-qty`" :value="rv.qty" type="number" class="form-control form-control-sm mining-echo__qty"
-                      min="0" :max="REFINE_QTY_MAX" step="any"
-                      @change="setRefine(rv.base, { qty: clampRefineQty($event.target.value) }); $event.target.value = card(g).refine.qty">
-                    <span class="mining-echo__hint">SCU</span>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="rv.result" class="mining-echo__stats mt-3">
-                <div class="mining-echo__stat mining-echo__stat--accent">
-                  <div class="mining-echo__stat-label">預估產出</div>
-                  <div class="mining-echo__stat-value">{{ fmtScu(rv.result.output) }} <small>SCU</small></div>
-                </div>
-                <div class="mining-echo__stat">
-                  <div class="mining-echo__stat-label">預估成本</div>
-                  <div class="mining-echo__stat-value">{{ rv.result.cost !== null ? fmtInt(rv.result.cost) : '—' }} <small v-if="rv.result.cost !== null">aUEC</small></div>
-                </div>
-                <div class="mining-echo__stat">
-                  <div class="mining-echo__stat-label">預估時間</div>
-                  <div class="mining-echo__stat-value">{{ fmtDuration(rv.result.minutes) }}</div>
-                </div>
-                <template v-for="pf in [rv.profit]" :key="'pf'">
-                  <div class="mining-echo__stat" :class="{ 'mining-echo__stat--accent': pf.better === 'refine' }">
-                    <div class="mining-echo__stat-label">預估收入</div>
-                    <div class="mining-echo__stat-value" :class="{ 'mining-echo__stat-value--ok': pf.better === 'refine' }">{{ pf.income !== null ? fmtInt(pf.income) : '—' }} <small v-if="pf.income !== null">aUEC</small></div>
-                  </div>
-                  <div class="mining-echo__stat" :class="{ 'mining-echo__stat--accent': pf.better === 'refine' }">
-                    <div class="mining-echo__stat-label">預估利潤</div>
-                    <div class="mining-echo__stat-value" :class="pf.better === 'refine' ? 'mining-echo__stat-value--ok' : pf.profit !== null && pf.profit < 0 ? 'sf-bad' : ''">{{ pf.profit !== null ? fmtInt(pf.profit) : '—' }} <small v-if="pf.profit !== null">aUEC</small></div>
-                  </div>
-                  <div class="mining-echo__stat" :class="{ 'mining-echo__stat--accent': pf.better === 'raw' }">
-                    <div class="mining-echo__stat-label">直接賣原礦</div>
-                    <div class="mining-echo__stat-value" :class="{ 'mining-echo__stat-value--ok': pf.better === 'raw' }">{{ pf.raw !== null ? fmtInt(pf.raw) : '—' }} <small v-if="pf.raw !== null">aUEC</small></div>
-                  </div>
-                </template>
-              </div>
-
-              <!-- 所有「站點 × 方式」組合，預設產出多的在前（點欄位名稱排序），先列 10 筆；點一列就套用 -->
-              <div v-if="rv.combos.length" class="mt-3">
-                <div class="d-flex align-items-center gap-2 mb-1">
-                  <span class="mining-echo__hint">站點 × 方式組合（{{ rv.combos.length }}）：</span>
-                  <button v-if="rv.combos.length > COMBO_PREVIEW" type="button" class="btn btn-sm btn-info ms-auto"
-                    @click="setRefine(rv.base, { open: !rv.open })">{{ rv.open ? '收起' : '顯示全部' }}</button>
-                </div>
-                <div style="overflow-x:auto">
-                  <table class="table align-middle mb-0 mining-echo__table">
-                    <thead>
-                      <tr>
-                        <SortTh :sort="comboSort" field="station" class="ps-2">精煉站</SortTh>
-                        <SortTh :sort="comboSort" field="method">方式</SortTh>
-                        <SortTh :sort="comboSort" field="output" class="text-end">產出</SortTh>
-                        <SortTh :sort="comboSort" field="cost" class="text-end">成本</SortTh>
-                        <SortTh :sort="comboSort" field="minutes" class="pe-2 text-end">時間</SortTh>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="c in rv.comboRows" :key="c.station + '|' + c.method"
-                        :class="{ 'mining-echo__row--picked': c.station === rv.station && c.method === rv.method }"
-                        role="button" tabindex="0" :aria-pressed="c.station === rv.station && c.method === rv.method ? 'true' : 'false'"
-                        @click="setRefine(rv.base, { station: c.station, method: c.method })"
-                        @keydown.enter.self.prevent="setRefine(rv.base, { station: c.station, method: c.method })"
-                        @keydown.space.self.prevent="setRefine(rv.base, { station: c.station, method: c.method })">
-                        <td class="ps-2">{{ c.station || '不指定' }}<span v-if="c.bonus" class="ms-1" :class="c.bonus > 0 ? 'sf-good' : 'sf-bad'">{{ fmtYield(c.bonus) }}</span></td>
-                        <td>{{ c.method }}</td>
-                        <td class="text-end fw-bold">{{ fmtScu(c.output) }} SCU</td>
-                        <td class="text-end">{{ c.cost !== null ? `${fmtInt(c.cost)} aUEC` : '—' }}</td>
-                        <td class="pe-2 text-end">{{ fmtDuration(c.minutes) }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-              </template>
-              <div v-else>
-                <div class="d-flex align-items-center gap-2 mb-1">
-                  <span class="mining-echo__hint">推薦組合（{{ rv.ranked.length }}）：</span>
-                  <button v-if="rv.ranked.length > COMBO_PREVIEW" type="button" class="btn btn-sm btn-info ms-auto"
-                    @click="setRefine(rv.base, { open: !rv.open })">{{ rv.open ? '收起' : '顯示全部' }}</button>
-                </div>
-                <div style="overflow-x:auto">
-                  <table class="table align-middle mb-0 mining-echo__table">
-                    <thead>
-                      <tr>
-                        <th class="ps-2 text-end">#</th>
-                        <th>精煉站</th>
-                        <th>方式</th>
-                        <th class="text-end">產率等級</th>
-                        <th class="text-end">成本等級</th>
-                        <th class="pe-2 text-end">速度等級</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="(c, i) in rv.rankedRows" :key="c.station + '|' + c.method">
-                        <td class="ps-2 text-end mining-echo__hint">{{ i + 1 }}</td>
-                        <td>{{ c.station || '—' }}<span v-if="c.station" class="ms-1" :class="c.bonus > 0 ? 'sf-good' : c.bonus < 0 ? 'sf-bad' : ''">{{ fmtYield(c.bonus) }}</span></td>
-                        <td>{{ c.method || '—' }}</td>
-                        <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(c.r_yield) }}</td>
-                        <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(c.r_cost) }}</td>
-                        <td class="pe-2 text-end text-nowrap mining-echo__level">{{ fmtLevel(c.r_speed) }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <!-- 售價（UEX）：原礦與精煉品各自能賣的終端（components/MineralSellPanel.vue，資料庫「礦物」的「售價」視窗也用它） -->
+            <MineralSellPanel :market="market" :group="g" class="mt-2" />
+            <!-- 精煉產量加成、精煉方式、精煉試算（components/MineralRefinePanel.vue，資料庫「礦物」的「精煉」視窗也用它） -->
+            <MineralRefinePanel :market="market" :group="g" class="mt-2" />
             <!-- 包含這種礦物的礦床（勾選「顯示包含此礦物的礦床」才列） -->
             <div v-if="showContaining" class="mt-2">
               <div class="mining-echo__hint mb-1">包含這種礦物的礦床（機率 100%，{{ c.contain.length }}）：</div>
@@ -499,9 +273,10 @@ import SfToggle from '@/components/SfToggle.vue'
 import { ref, computed, reactive, watch, effectScope, onScopeDispose } from 'vue'
 import SortTh from '@/components/SortTh.vue'
 import { useTableSort } from '@/composables/useTableSort'
-import { getJson } from '@/utils/getJson'
-import { loadLocationZh, locationZh } from '@/utils/uexCommodity'
-import { mineralBaseName, ownSignatures as mineralOwnSignatures } from '@/utils/miningSignature'
+import { ownSignatures as mineralOwnSignatures } from '@/utils/miningSignature'
+import { useMineralMarket } from '@/composables/useMineralMarket'
+import MineralSellPanel from '@/components/MineralSellPanel.vue'
+import MineralRefinePanel from '@/components/MineralRefinePanel.vue'
 
 const props = defineProps({
   /** 帶身分的 fetch（後台用 apiFetch、玩家頁用 playerFetch），回傳 Response 或 null */
@@ -517,17 +292,11 @@ const props = defineProps({
   active: { type: Boolean, default: true },
 })
 
+// 售價、精煉產量加成、精煉方式、精煉試算（composables/useMineralMarket.js）；loadData 會用到，要先建立
+const market = useMineralMarket(props.fetcher)
+
 // ── 資料載入（第一次 active 變 true 時才載入一次）───────────────────
 const deposits = ref([])
-// 精煉站產量加成（UEX）：[{base, commodity, terminal, place, system, value, week, month}]，base＝去掉 (Ore)／(Raw) 的小寫名稱
-const refineryYields = ref([])
-// 精煉方式清單（UEX）：[{id, name, code, ratings: {yield, cost, speed}}]，ratings 是等級不是實際數值
-const refineryMethodList = ref([])
-// 精煉站估算容量（UEX）：[{terminal, place, system, capacity_pct}]
-const refineryCapacities = ref([])
-// 精煉方式（玩家回報紀錄彙整）：[{base, commodity, method, samples, yield_pct, cost_per_scu, minutes_per_scu}]
-const refineryMethodRows = ref([])
-const refineryVersion = ref('')
 const locations = ref([])
 const loadingDeposits = ref(false)
 let loaded = false
@@ -537,22 +306,11 @@ async function loadData() {
   loaded = true
   loadingDeposits.value = true
   try {
-    const [depRes, locRes, yieldRes, methodRes, capRes] = await Promise.all([
+    market.loadRefinery()   // 精煉資料（產量加成、方式、估算容量），跟礦床資料一起開始載
+    const [depRes, locRes] = await Promise.all([
       props.fetcher('/mining/deposits'),
       props.fetcher('/mining/locations'),
-      props.fetcher('/mining/refinery-yields'),
-      props.fetcher('/mining/refinery-methods'),
-      props.fetcher('/mining/refinery-capacities'),
     ])
-    const methodData = methodRes ? await methodRes.json().catch(() => null) : null
-    refineryMethodRows.value = methodData?.success ? (methodData.data?.rows || []) : []
-    refineryMethodList.value = methodData?.success ? (methodData.data?.methods || []) : []
-    const capData = capRes ? await capRes.json().catch(() => null) : null
-    refineryCapacities.value = capData?.success ? (capData.data || []) : []
-    refineryVersion.value = methodData?.success ? (methodData.data?.version || '') : ''
-    const yieldData = yieldRes ? await yieldRes.json().catch(() => null) : null
-    refineryYields.value = yieldData?.success ? (yieldData.data || []) : []
-    loadLocationZh(refineryYields.value.flatMap(y => [y.place, y.system]))
     const depData = depRes ? await depRes.json().catch(() => null) : null
     deposits.value = depData?.success ? (depData.data || []) : []
     const locData = locRes ? await locRes.json().catch(() => null) : null
@@ -767,216 +525,11 @@ const displayGroups = computed(() => {
   return out
 })
 
-// ── 精煉產量加成：用礦物英文名去掉 (Ore)／(Raw)／Raw 前綴後對 UEX 商品名稱（後端 base 欄位同規則）──
-// ── 售價（UEX）：礦物關聯到的精煉品（uex.id）與原礦（uex.raw_id）在各終端的賣價 ──────────
-//    卡片出現時才查（GET /mining/sell-prices，一次最多 20 種），查過的留著
-const SELL_PREVIEW = 5
-const SELL_BATCH = 20
-const sellPrices = reactive({})      // commodity id → rows（undefined＝還沒查、null＝查詢中）
-const sellOpen = reactive({})
-const sellSort = useTableSort(null, { key: 'price', dir: 'desc' })
-function sellSections(group) {
-  const u = group.uex
-  if (!u) return []
-  const out = []
-  if (u.id) out.push({ id: String(u.id), label: u.is_raw ? '原礦' : '精煉品', code: u.code })
-  if (u.raw_id && String(u.raw_id) !== String(u.id)) out.push({ id: String(u.raw_id), label: '原礦', code: u.raw_code })
-  return out.map(s => ({ ...s, loading: !Array.isArray(sellPrices[s.id]), rows: sellPrices[s.id] || [] }))
-}
-function sellRows(section) {
-  const rows = sellSort.sortList(section.rows)
-  return sellOpen[section.id] ? rows : rows.slice(0, SELL_PREVIEW)
-}
-async function loadSellPrices(ids) {
-  const todo = ids.filter(id => sellPrices[id] === undefined)
-  if (!todo.length) return
-  todo.forEach(id => { sellPrices[id] = null })
-  for (let i = 0; i < todo.length; i += SELL_BATCH) {
-    const chunk = todo.slice(i, i + SELL_BATCH)
-    const { ok, data } = await getJson(props.fetcher, `/mining/sell-prices?${chunk.map(id => `id=${encodeURIComponent(id)}`).join('&')}`)
-    for (const id of chunk) {
-      sellPrices[id] = (ok ? (data?.[id] || []) : []).map(r => ({
-        key: r.terminal?.id || r.terminal?.name, name: r.terminal?.name || '—', place: r.terminal?.place,
-        system: r.terminal?.star_system, price: r.price_sell, date: r.date_modified,
-      }))
-      loadLocationZh(sellPrices[id].flatMap(r => [r.place, r.system]))
-    }
-  }
-}
-watch(displayGroups, groups => {
-  loadSellPrices(groups.flatMap(g => sellSections(g).map(s => s.id)))
-}, { immediate: true })
-function fmtPrice(v) {
-  return v === null || v === undefined ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })
-}
-function fmtDate(ts) {
-  const n = Number(ts)
-  if (!n) return '—'
-  const d = new Date(n * 1000)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-const REFINERY_PREVIEW = 5
-const refineryOpen = reactive({})
-// 估算容量用終端名稱（不分大小寫）對上精煉站
-const capacityByTerminal = computed(() => {
-  const map = new Map()
-  for (const c of refineryCapacities.value) if (c.terminal) map.set(c.terminal.toLowerCase(), c.capacity_pct)
-  return map
-})
-const refineryByBase = computed(() => {
-  const map = new Map()
-  for (const y of refineryYields.value) {
-    if (!map.has(y.base)) map.set(y.base, [])
-    map.get(y.base).push({
-      ...y, week: y.week ?? null, month: y.month ?? null,
-      capacity: capacityByTerminal.value.get((y.terminal || '').toLowerCase()) ?? null,
-    })
-  }
-  return map
-})
-// 近 7／30 天、估算容量：整份資料都沒有就整欄不顯示
-const refineryHasTrend = computed(() => refineryYields.value.some(y => (y.week ?? null) !== null || (y.month ?? null) !== null))
-const refineryHasCapacity = computed(() => refineryCapacities.value.length > 0)
-function refineryFor(group) {
-  return refineryByBase.value.get(mineralBaseName(group.resource_name)) || []
-}
-const refinerySort = useTableSort(null, { key: 'value', dir: 'desc' })
-function refineryRows(group) {
-  const rows = refinerySort.sortList(refineryFor(group))
-  return refineryOpen[group.resource_key] ? rows : rows.slice(0, REFINERY_PREVIEW)
-}
-function toggleRefinery(group) {
-  refineryOpen[group.resource_key] = !refineryOpen[group.resource_key]
-}
-const methodByBase = computed(() => {
-  const map = new Map()
-  for (const m of refineryMethodRows.value) {
-    if (!map.has(m.base)) map.set(m.base, [])
-    map.get(m.base).push(m)
-  }
-  return map
-})
-function methodsFor(group) {
-  return methodByBase.value.get(mineralBaseName(group.resource_name)) || []
-}
-// 方式評等：方式名稱（小寫）→ {yield, cost, speed}
-const methodRatings = computed(() => {
-  const map = new Map()
-  for (const m of refineryMethodList.value) map.set(m.name.toLowerCase(), m.ratings || {})
-  return map
-})
-// 卡片的精煉方式表：UEX 全部方式（含等級）＋這種礦物的玩家紀錄（有就帶數值，沒有就 —）
-function methodTable(group) {
-  const stats = new Map(methodsFor(group).map(m => [m.method.toLowerCase(), m]))
-  const names = [...refineryMethodList.value.map(m => m.name), ...methodsFor(group).map(m => m.method)]
-  const seen = new Set()
-  const rows = []
-  for (const name of names) {
-    const k = name.toLowerCase()
-    if (seen.has(k)) continue
-    seen.add(k)
-    const r = methodRatings.value.get(k) || {}
-    const st = stats.get(k)
-    rows.push({
-      method: name, r_yield: r.yield ?? null, r_cost: r.cost ?? null, r_speed: r.speed ?? null,
-      yield_pct: st?.yield_pct ?? null, cost_per_scu: st?.cost_per_scu ?? null,
-      minutes_per_scu: st?.minutes_per_scu ?? null, samples: st?.samples ?? 0,
-    })
-  }
-  return rows
-}
-const methodSort = useTableSort(null, { key: 'r_yield', dir: 'desc' })
-// 等級顯示：整份方式資料的等級都是 1–5 的整數就用 ★，否則一律顯示數字
-const levelAsStars = computed(() => {
-  const vals = refineryMethodList.value.flatMap(m => Object.values(m.ratings || {}))
-  return vals.length > 0 && vals.every(v => Number.isInteger(v) && v >= 1 && v <= 5)
-})
-function fmtLevel(v) {
-  if (v === null || v === undefined) return '—'
-  return levelAsStars.value ? '★'.repeat(v) : Number(v).toLocaleString('en-US')
-}
-
-// ── 精煉試算（每張礦物卡片各自一組）：選精煉站、方式，輸入原礦量 ──────────────
-//    產出 = 原礦量 × 方式產出率 ×（1 + 站點加成）；成本、時間 = 原礦量 × 每 SCU 平均（站點不影響）
-//    沒選過就用「產出率最高的方式」＋「加成最高的站」；選過的存在 refineState[base]
-//    預估收入＝產出 × 精煉品最高賣價、利潤＝收入 − 成本，對照「直接賣原礦」＝原礦量 × 原礦最高賣價
-//    這種礦沒有玩家紀錄的產出率時（mode 'ranked'），只列站點 × 方式的推薦排序，不算 SCU
-const REFINE_SLIDER_MAX = 1000
-const REFINE_QTY_MAX = 100000
-const COMBO_PREVIEW = 10
-const REFINE_DEFAULT_QTY = 100
-const refineState = reactive({})
-function setRefine(base, patch) {
-  refineState[base] = { ...(refineState[base] || {}), ...patch }
-}
-const comboSort = useTableSort(null, { key: 'output', dir: 'desc' })
-
-function calcRefine(qty, method, bonus) {
-  return {
-    output: qty * (method.yield_pct / 100) * (1 + (bonus || 0) / 100),
-    cost: method.cost_per_scu !== null ? qty * method.cost_per_scu : null,
-    minutes: method.minutes_per_scu !== null ? qty * method.minutes_per_scu : null,
-  }
-}
-// 推薦組合（沒有玩家紀錄時）：站點加成高 → 產率等級高 → 成本等級低 → 速度等級高
-function rankCombos(stations, methods) {
-  const desc = (a, b) => (b ?? -Infinity) - (a ?? -Infinity)
-  const asc = (a, b) => (a ?? Infinity) - (b ?? Infinity)
-  const out = []
-  for (const s of (stations.length ? stations : [{ terminal: '', value: null }])) {
-    for (const m of (methods.length ? methods : [{ method: '', r_yield: null, r_cost: null, r_speed: null }])) {
-      out.push({ station: s.terminal, bonus: s.value, method: m.method, r_yield: m.r_yield, r_cost: m.r_cost, r_speed: m.r_speed })
-    }
-  }
-  return out.sort((a, b) => desc(a.bonus, b.bonus) || desc(a.r_yield, b.r_yield) || asc(a.r_cost, b.r_cost)
-    || desc(a.r_speed, b.r_speed) || a.station.localeCompare(b.station) || a.method.localeCompare(b.method))
-}
-// 某個 UEX 商品 id 的最高賣價（還沒查到或沒有就是 null）
-function bestSellPrice(id) {
-  const rows = id ? sellPrices[String(id)] : null
-  if (!Array.isArray(rows)) return null
-  const prices = rows.map(r => Number(r.price)).filter(v => Number.isFinite(v) && v > 0)
-  return prices.length ? Math.max(...prices) : null
-}
-// 收入／利潤（精煉後賣最高價）vs 直接賣原礦（最高價），較多的標出來
-function calcProfit(group, qty, result) {
-  const u = group.uex || {}
-  const refinedPrice = u.id && !u.is_raw ? bestSellPrice(u.id) : null
-  const rawPrice = bestSellPrice(u.is_raw ? u.id : u.raw_id)
-  const income = refinedPrice !== null ? result.output * refinedPrice : null
-  const profit = income !== null && result.cost !== null ? income - result.cost : null
-  const raw = rawPrice !== null ? qty * rawPrice : null
-  const refineNet = profit ?? income
-  let better = ''
-  if (refineNet !== null && raw !== null) better = refineNet >= raw ? 'refine' : 'raw'
-  return { income, profit, raw, better }
-}
-// base＝mineralBaseName；methods／stations 是排好序的靜態資料、allMethods＝methodTable（都由 card() 快取傳進來）
-function refineView(group, { base, methods, stations, allMethods }) {
-  const st = refineState[base] || {}
-  const method = methods.some(m => m.method === st.method) ? st.method : (methods[0]?.method || '')
-  const station = st.station === '' || stations.some(y => y.terminal === st.station) ? st.station : (stations[0]?.terminal || '')
-  const qty = st.qty ?? REFINE_DEFAULT_QTY
-  const picked = methods.find(m => m.method === method)
-  const result = picked ? calcRefine(qty, picked, stations.find(y => y.terminal === station)?.value) : null
-  const combos = []
-  for (const s of (stations.length ? stations : [{ terminal: '', value: 0 }])) {
-    for (const m of methods) combos.push({ station: s.terminal, bonus: s.value, method: m.method, ...calcRefine(qty, m, s.value) })
-  }
-  const sortedCombos = comboSort.sortList(combos)
-  const open = !!st.open
-  const mode = methods.length ? 'numeric' : (stations.length || allMethods.length ? 'ranked' : '')
-  const ranked = mode === 'ranked' ? rankCombos(stations, allMethods) : []
-  return { base, mode, methods, stations, method, station, qty, result, combos, open,
-    profit: result ? calcProfit(group, qty, result) : null,
-    comboRows: open ? sortedCombos : sortedCombos.slice(0, COMBO_PREVIEW),
-    ranked, rankedRows: open ? ranked : ranked.slice(0, COMBO_PREVIEW) }
-}
+// ── 售價、精煉產量加成、精煉方式、精煉試算：composables/useMineralMarket.js（資料庫「礦物」的視窗也用同一套）──
+watch(displayGroups, groups => market.loadSellFor(groups), { immediate: true })
 
 // ── 每張礦物卡片的資料快取：每種礦物（resource_key）一組 computed，只在自己的依賴變了才重算 ──
-//    （拉原礦量的拉條只會重算那一張卡片的試算，不會把每張卡片的精煉方式表、站點、售價區塊都重建一次）
-//    排序（sellSort／refinerySort／methodSort／comboSort／containSort）是 computed 的依賴，點表頭照常更新
+//    （售價、精煉的部分在 MineralSellPanel／MineralRefinePanel，各自用 market.card()）
 const cardScope = effectScope()
 onScopeDispose(() => cardScope.stop())
 const cardCache = new Map()   // resource_key → { group, view }
@@ -984,56 +537,16 @@ function card(group) {
   const hit = cardCache.get(group.resource_key)
   if (hit && hit.group === group) return hit.view
   const view = cardScope.run(() => {
-    const base = mineralBaseName(group.resource_name)
-    const methods = computed(() => methodsFor(group))
-    const refinery = computed(() => refineryFor(group))
-    const table = computed(() => methodTable(group))
-    const yieldMethods = computed(() => methods.value.filter(m => m.yield_pct !== null).slice().sort((a, b) => b.yield_pct - a.yield_pct))
-    const stations = computed(() => refinery.value.slice().sort((a, b) => b.value - a.value))
     const contain = computed(() => containingDeposits(group))
     return reactive({
-      base,
       own: computed(() => ownSignatures(group)),
       locations: computed(() => locationsFor(group)),
-      sell: computed(() => sellSections(group)),
-      refinery,
-      refineryRows: computed(() => refineryRows(group)),
-      methods,
-      methodTable: table,
-      methodRows: computed(() => methodSort.sortList(table.value)),
-      refine: computed(() => refineView(group, { base, methods: yieldMethods.value, stations: stations.value, allMethods: table.value })),
       contain,
       containRows: computed(() => containSort.sortList(contain.value)),
     })
   })
   cardCache.set(group.resource_key, { group, view })
   return view
-}
-
-function clampRefineQty(value) {
-  const v = Number(value)
-  if (Number.isNaN(v) || v < 0) return 0
-  return Math.min(REFINE_QTY_MAX, v)
-}
-function fmtScu(v) {
-  if (v === null || v === undefined) return '—'
-  return Number(v.toFixed(2)).toLocaleString('en-US')
-}
-function fmtDuration(minutes) {
-  if (minutes === null || minutes === undefined) return '—'
-  if (minutes < 1) return `${Math.round(minutes * 60)} 秒`
-  if (minutes < 60) return `${Math.round(minutes)} 分`
-  const h = Math.floor(minutes / 60)
-  return `${h} 時 ${Math.round(minutes - h * 60)} 分`
-}
-function fmtMinutes(m) {
-  if (m === null || m === undefined) return '—'
-  return m < 1 ? `${Math.round(m * 60)} 秒` : `${Number(m.toFixed(1))} 分`
-}
-
-function fmtYield(v) {
-  if (v === null || v === undefined) return '—'
-  return `${v > 0 ? '+' : ''}${Number(v.toFixed(1))}%`
 }
 
 // ── 包含這種礦物的礦床：只列機率 100%（這種礦床一定含有這種礦物）的那幾筆，
@@ -1251,7 +764,6 @@ function locationsFor(group) {
   padding: 1.1rem 1.25rem;
 }
 .mining-echo__panel--empty { color: var(--me-text-dim); }
-.mining-echo__refine { border-top: 1px dashed var(--me-border); padding-top: 0.75rem; }
 .mining-echo__panel--result { border-color: var(--me-border-hi); }
 .mining-echo__panel--table { padding: 0; }
 .mining-echo__panel--table table { color: var(--me-text); }
@@ -1309,7 +821,6 @@ function locationsFor(group) {
 }
 .mining-echo__stat-value small { font-size: .7em; font-weight: 600; opacity: .75; }
 .mining-echo__stat-value--ok { color: rgb(var(--bs-success-rgb)); }
-.mining-echo__level { color: var(--me-accent); letter-spacing: .05em; }
 
 .mining-echo__grid {
   display: grid;
@@ -1379,18 +890,4 @@ function locationsFor(group) {
 .mining-echo__part { padding-left: .75rem; }
 .mining-echo__panel--pinned { border-color: var(--me-border-hi); }
 .mining-echo__pin-icon { color: var(--me-accent); }
-.mining-echo__qty { width: 7rem; }
-.mining-echo__row--picked td { background: rgba(var(--sf-accent-rgb), .12); }
-.mining-echo__table tbody tr[role="button"] { cursor: pointer; }
-.mining-echo__range {
-  -webkit-appearance: none; appearance: none; height: .45rem; border-radius: 999px; cursor: pointer;
-  background: linear-gradient(to right, var(--me-accent) var(--me-fill, 10%), var(--me-border) var(--me-fill, 10%));
-}
-.mining-echo__range::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 1.1rem; height: 1.1rem; border-radius: 50%;
-  background: var(--me-accent); border: 2px solid var(--sf-text-strong);
-}
-.mining-echo__range::-moz-range-thumb {
-  width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--me-accent); border: 2px solid var(--sf-text-strong);
-}
 </style>
