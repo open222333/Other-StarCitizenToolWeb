@@ -33,8 +33,8 @@
           </thead>
           <tbody>
             <tr v-for="y in c.refineryRows" :key="y.terminal + y.commodity">
-              <td class="ps-2">{{ y.terminal }}<span v-if="y.place && y.place !== y.terminal" class="mining-echo__hint ms-1">{{ locationZh(y.place) }}</span></td>
-              <td>{{ y.system ? locationZh(y.system) : '—' }}</td>
+              <td class="ps-2">{{ y.terminal }}<span v-if="y.place && y.place !== y.terminal" class="mining-echo__hint ms-1">{{ locationLabel(y.place) }}</span></td>
+              <td>{{ y.system ? locationLabel(y.system) : '—' }}</td>
               <td class="text-end fw-bold" :class="[y.value > 0 ? 'sf-good' : y.value < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasTrend && !refineryHasCapacity }]">{{ fmtYield(y.value) }}</td>
               <template v-if="refineryHasTrend">
                 <td class="text-end" :class="y.week > 0 ? 'sf-good' : y.week < 0 ? 'sf-bad' : ''">{{ fmtYield(y.week) }}</td>
@@ -219,7 +219,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import SortTh from '@/components/SortTh.vue'
-import { locationZh } from '@/utils/uexCommodity'
+import { locationLabel } from '@/utils/uexCommodity'
 
 const props = defineProps({
   /** composables/useMineralMarket.js 的回傳 */

@@ -95,11 +95,16 @@
                       <span v-else class="text-muted">遊戲資料未標出產地</span>
                     </td>
                     <td class="text-end pe-3 sf-stack__actions">
-                      <!-- 售價（原礦／精煉品）、精煉（產量加成＋方式＋試算）：跟工具箱「礦物回波」同一套（MineralSellPanel／MineralRefinePanel） -->
+                      <!-- 用在哪些藍圖／任務、買賣價格（收購＝礦物回波的售價表＋購買地點）、精煉（產量加成＋方式＋試算）都是跳出視窗；
+                           售價與精煉跟工具箱「礦物回波」同一套（MineralSellPanel／MineralRefinePanel） -->
+                      <button type="button" class="btn btn-sm btn-secondary text-nowrap me-1" aria-haspopup="dialog"
+                        @click="openRelated(m, 'bp')"><i class="bi bi-hammer me-1"></i>藍圖</button>
+                      <button type="button" class="btn btn-sm btn-secondary text-nowrap me-1" aria-haspopup="dialog"
+                        @click="openRelated(m, 'ms')"><i class="bi bi-flag me-1"></i>任務</button>
                       <button v-if="m.uex" type="button" class="btn btn-sm btn-success text-nowrap me-1" aria-haspopup="dialog"
-                        @click="openMarket(m, 'sell')"><i class="bi bi-currency-dollar me-1"></i>售價</button>
+                        @click="openMarket(m, 'sell')"><i class="bi bi-currency-dollar me-1"></i>買賣價格</button>
                       <button type="button" class="btn btn-sm btn-primary text-nowrap me-1" aria-haspopup="dialog"
-                        @click="openMarket(m, 'refine')"><i class="bi bi-hammer me-1"></i>精煉</button>
+                        @click="openMarket(m, 'refine')"><i class="bi bi-tools me-1"></i>精煉</button>
                       <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-expanded="openKey === m.key ? 'true' : 'false'"
                         @click="toggle(m)">
                         <i class="bi me-1" :class="openKey === m.key ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
@@ -157,75 +162,6 @@
                         </tbody>
                       </table>
 
-                      <!-- 用在哪些藍圖 -->
-                      <div class="mdb-sec mt-3">用在哪些藍圖
-                        <span v-if="bpOf(m).rows" class="small text-muted fw-normal ms-1">{{ bpOf(m).rows.length }} 張</span>
-                      </div>
-                      <div v-if="bpOf(m).loading" class="small text-muted"><span class="spinner-border spinner-border-sm me-1"></span>載入中…</div>
-                      <div v-else-if="bpOf(m).error" class="small text-danger">{{ bpOf(m).error }}
-                        <button type="button" class="btn btn-sm btn-secondary ms-2" @click="loadBlueprints(m, true)">重試</button></div>
-                      <p v-else-if="bpOf(m).rows && !bpOf(m).rows.length" class="small text-muted mb-0">沒有藍圖用到這種礦物。</p>
-                      <template v-else-if="bpOf(m).rows">
-                        <input v-if="bpOf(m).rows.length > 8" v-model="bpQuery" type="search" class="form-control form-control-sm mb-2 mdb-bpq"
-                          placeholder="篩選藍圖名稱或類型" aria-label="篩選藍圖">
-                        <table class="table table-sm align-middle mb-0 mdb-sub">
-                          <thead>
-                            <tr><th>藍圖</th><th>類型</th><th class="text-end">用量</th><th class="ps-3">取得</th><th></th></tr>
-                          </thead>
-                          <tbody>
-                            <tr v-for="b in bpShown(m)" :key="b._id">
-                              <td data-label="藍圖" class="fw-semibold">{{ b.name_zh || b.name }}
-                                <span v-if="b.name_zh" class="small text-muted fw-normal ms-1">{{ b.name }}</span></td>
-                              <td data-label="類型" class="small">{{ blueprintTypeZh(b.output_type) || b.output_type_label || b.output_type || '—' }}</td>
-                              <td data-label="用量" class="text-end text-nowrap">{{ useLabel(b) }}</td>
-                              <td data-label="取得" class="ps-3">
-                                <span v-if="b.is_available_by_default" class="sf-chip sf-chip--accent">預設可用</span>
-                                <span v-else-if="b.mission_count" class="sf-chip">任務 {{ b.mission_count }} 個</span>
-                                <span v-else class="small text-muted">—</span>
-                              </td>
-                              <td class="text-end text-nowrap">
-                                <span v-if="!b.is_available_by_default" class="d-inline-block me-1">
-                                  <BlueprintRegisterButton :uuid="b._id" :name="b.name_zh || b.name" /></span>
-                                <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-label="`${b.name_zh || b.name} 藍圖詳細`"
-                                  @click="openBlueprint(b, m)"><i class="bi bi-hammer me-1"></i>詳細</button>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                        <button v-if="bpFiltered(m).length > bpShown(m).length" type="button" class="btn btn-sm btn-secondary mt-2"
-                          @click="bpAll = true">顯示全部 {{ bpFiltered(m).length }} 張</button>
-                      </template>
-
-                      <!-- 用在哪些任務（要運送這種礦物的任務） -->
-                      <div class="mdb-sec mt-3">用在哪些任務
-                        <span v-if="msOf(m).rows" class="small text-muted fw-normal ms-1">{{ msOf(m).rows.length }} 個</span>
-                      </div>
-                      <div v-if="msOf(m).loading" class="small text-muted"><span class="spinner-border spinner-border-sm me-1"></span>載入中…</div>
-                      <div v-else-if="msOf(m).error" class="small text-danger">{{ msOf(m).error }}
-                        <button type="button" class="btn btn-sm btn-secondary ms-2" @click="loadMissions(m, true)">重試</button></div>
-                      <p v-else-if="msOf(m).rows && !msOf(m).rows.length" class="small text-muted mb-0">沒有任務要運送這種礦物。</p>
-                      <template v-else-if="msOf(m).rows">
-                        <table class="table table-sm align-middle mb-0 mdb-sub">
-                          <thead><tr><th>任務</th><th class="text-end">運送量</th><th class="text-end">報酬</th><th></th></tr></thead>
-                          <tbody>
-                            <tr v-for="ms in msOf(m).rows.slice(0, MS_PAGE)" :key="ms._id">
-                              <td data-label="任務" class="fw-semibold">{{ ms.title_zh || ms.title }}</td>
-                              <td data-label="運送量" class="text-end text-nowrap">{{ fmtHaul(ms.haul) }}</td>
-                              <td data-label="報酬" class="text-end text-nowrap">{{ rewardLabel(ms) }}</td>
-                              <td class="text-end">
-                                <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-label="`${ms.title_zh || ms.title} 任務詳細`"
-                                  @click="openMissions(m, [ms])"><i class="bi bi-flag me-1"></i>詳細</button>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                        <button v-if="msOf(m).rows.length > MS_PAGE" type="button" class="btn btn-sm btn-secondary mt-2"
-                          @click="openMissions(m, msOf(m).rows)">全部 {{ msOf(m).rows.length }} 個任務</button>
-                      </template>
-
-                      <!-- 買賣價格（UEX） -->
-                      <div class="mdb-sec mt-3">買賣價格</div>
-                      <MineralPrices :uex="m.uex" :fetcher="fetcher" />
                     </td>
                   </tr>
                 </template>
@@ -235,21 +171,95 @@
         </div>
       </div>
     </SfState>
-    <BlueprintDetailModal ref="bpDetailRef" :fetcher="fetcher" />
-    <!-- 售價／精煉視窗（一份，換礦物時換內容）；Teleport 到 body 外面包 .scifi-page 才吃得到主題（可能在別的視窗裡，例如維克洛） -->
+    <!-- 藍圖／任務／買賣價格／精煉視窗（一份，換礦物時換內容）；Teleport 到 body 外面包 .scifi-page 才吃得到主題（可能在別的視窗裡，例如維克洛） -->
     <Teleport to="body">
       <div class="scifi-page mdb-host">
-        <SfModal :id="`${marketUid}-sell`" v-model:open="sellOpen" width="900px" icon="bi bi-currency-dollar"
-          :title="marketTarget ? `售價 · ${marketTarget.label}` : '售價'">
-          <MineralSellPanel v-if="marketTarget && sellOpen" :key="marketTarget.group.resource_key" :market="market" :group="marketTarget.group" show-empty />
+        <SfModal :id="`${marketUid}-sell`" v-model:open="sellOpen" width="1000px" icon="bi bi-currency-dollar"
+          :title="marketTarget ? `買賣價格 · ${marketTarget.label}` : '買賣價格'">
+          <template v-if="marketTarget && sellOpen">
+            <div class="mdb-sec">收購（售價）</div>
+            <MineralSellPanel :key="`s-${marketTarget.group.resource_key}`" :market="market" :group="marketTarget.group" show-empty />
+            <div class="mdb-sec mt-3">購買</div>
+            <MineralPrices :key="`b-${marketTarget.group.resource_key}`" :uex="marketTarget.group.uex" :fetcher="fetcher" :sides="['buy']" />
+          </template>
         </SfModal>
         <SfModal :id="`${marketUid}-refine`" v-model:open="refineOpen" width="1000px" icon="bi bi-hammer"
           :title="marketTarget ? `精煉 · ${marketTarget.label}` : '精煉'">
           <MineralRefinePanel v-if="marketTarget && refineOpen" :key="marketTarget.group.resource_key" :market="market" :group="marketTarget.group" show-empty />
         </SfModal>
+        <SfModal :id="`${marketUid}-bp`" v-model:open="bpOpen" width="1000px" icon="bi bi-hammer"
+          :title="rel ? `用在哪些藍圖 · ${rel.name_zh || rel.name}` : '用在哪些藍圖'">
+          <template v-if="rel && bpOpen">
+            <div v-if="bpOf(rel).rows?.length" class="small text-muted mb-2">共 {{ bpOf(rel).rows.length }} 張</div>
+            <div v-if="bpOf(rel).loading" class="small text-muted"><span class="spinner-border spinner-border-sm me-1"></span>載入中…</div>
+            <div v-else-if="bpOf(rel).error" class="small text-danger">{{ bpOf(rel).error }}
+              <button type="button" class="btn btn-sm btn-secondary ms-2" @click="loadBlueprints(rel, true)">重試</button></div>
+            <p v-else-if="bpOf(rel).rows && !bpOf(rel).rows.length" class="small text-muted mb-0">沒有藍圖用到這種礦物。</p>
+            <template v-else-if="bpOf(rel).rows">
+              <input v-if="bpOf(rel).rows.length > 8" v-model="bpQuery" type="search" class="form-control form-control-sm mb-2 mdb-bpq"
+                placeholder="篩選藍圖名稱或類型" aria-label="篩選藍圖">
+              <table class="table table-sm align-middle mb-0 mdb-sub">
+                <thead>
+                  <tr><th>藍圖</th><th>類型</th><th class="text-end">用量</th><th class="ps-3">取得</th><th></th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="b in bpShown(rel)" :key="b._id">
+                    <td data-label="藍圖" class="fw-semibold">{{ b.name_zh || b.name }}
+                      <span v-if="b.name_zh" class="small text-muted fw-normal ms-1">{{ b.name }}</span></td>
+                    <td data-label="類型" class="small">{{ blueprintTypeZh(b.output_type) || b.output_type_label || b.output_type || '—' }}</td>
+                    <td data-label="用量" class="text-end text-nowrap">{{ useLabel(b) }}</td>
+                    <td data-label="取得" class="ps-3">
+                      <span v-if="b.is_available_by_default" class="sf-chip sf-chip--accent">預設可用</span>
+                      <span v-else-if="b.mission_count" class="sf-chip">任務 {{ b.mission_count }} 個</span>
+                      <span v-else class="small text-muted">—</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                      <span v-if="!b.is_available_by_default" class="d-inline-block me-1">
+                        <BlueprintRegisterButton :uuid="b._id" :name="b.name_zh || b.name" /></span>
+                      <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-label="`${b.name_zh || b.name} 藍圖詳細`"
+                        @click="openBlueprint(b, rel)"><i class="bi bi-hammer me-1"></i>詳細</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <button v-if="bpFiltered(rel).length > bpShown(rel).length" type="button" class="btn btn-sm btn-secondary mt-2"
+                @click="bpAll = true">顯示全部 {{ bpFiltered(rel).length }} 張</button>
+            </template>
+          </template>
+        </SfModal>
+        <SfModal :id="`${marketUid}-ms`" v-model:open="msOpen" width="1000px" icon="bi bi-flag"
+          :title="rel ? `用在哪些任務 · ${rel.name_zh || rel.name}` : '用在哪些任務'">
+          <template v-if="rel && msOpen">
+            <div v-if="msOf(rel).rows?.length" class="small text-muted mb-2">共 {{ msOf(rel).rows.length }} 個</div>
+            <div v-if="msOf(rel).loading" class="small text-muted"><span class="spinner-border spinner-border-sm me-1"></span>載入中…</div>
+            <div v-else-if="msOf(rel).error" class="small text-danger">{{ msOf(rel).error }}
+              <button type="button" class="btn btn-sm btn-secondary ms-2" @click="loadMissions(rel, true)">重試</button></div>
+            <p v-else-if="msOf(rel).rows && !msOf(rel).rows.length" class="small text-muted mb-0">沒有任務要運送這種礦物。</p>
+            <template v-else-if="msOf(rel).rows">
+              <table class="table table-sm align-middle mb-0 mdb-sub">
+                <thead><tr><th>任務</th><th class="text-end">運送量</th><th class="text-end">報酬</th><th></th></tr></thead>
+                <tbody>
+                  <tr v-for="ms in msOf(rel).rows.slice(0, MS_PAGE)" :key="ms._id">
+                    <td data-label="任務" class="fw-semibold">{{ ms.title_zh || ms.title }}</td>
+                    <td data-label="運送量" class="text-end text-nowrap">{{ fmtHaul(ms.haul) }}</td>
+                    <td data-label="報酬" class="text-end text-nowrap">{{ rewardLabel(ms) }}</td>
+                    <td class="text-end">
+                      <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-label="`${ms.title_zh || ms.title} 任務詳細`"
+                        @click="openMissions(rel, [ms])"><i class="bi bi-flag me-1"></i>詳細</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <button v-if="msOf(rel).rows.length > MS_PAGE" type="button" class="btn btn-sm btn-secondary mt-2"
+                @click="openMissions(rel, msOf(rel).rows)">全部 {{ msOf(rel).rows.length }} 個任務</button>
+            </template>
+          </template>
+        </SfModal>
+        <!-- 藍圖詳細、任務詳細：放在最後，從上面的視窗開時疊在最上層 -->
+        <BlueprintDetailModal ref="bpDetailRef" :fetcher="fetcher" />
+        <BlueprintMissionsModal ref="missionsRef" :fetcher="fetcher" />
       </div>
     </Teleport>
-    <BlueprintMissionsModal ref="missionsRef" :fetcher="fetcher" />
   </div>
 </template>
 
@@ -491,9 +501,23 @@ const sort = useTableSort(rows, { key: 'name', accessors: { name: m => m.name_zh
 const openKey = ref('')
 function toggle(m) {
   openKey.value = openKey.value === m.key ? '' : m.key
-  bpQuery.value = ''
-  bpAll.value = false
-  if (openKey.value) { loadBlueprints(m); loadMissions(m) }
+}
+
+// ── 用在哪些藍圖／任務：跳出視窗（一份，換礦物時換內容），打開才載入 ──
+const rel = ref(null)
+const bpOpen = ref(false)
+const msOpen = ref(false)
+function openRelated(m, kind) {
+  rel.value = m
+  if (kind === 'bp') {
+    bpQuery.value = ''
+    bpAll.value = false
+    loadBlueprints(m)
+    bpOpen.value = true
+  } else {
+    loadMissions(m)
+    msOpen.value = true
+  }
 }
 // 只看一種礦物（focus）：名稱帶進搜尋，第一筆自動展開
 watch(() => props.focus, (v) => { if (v) { query.value = v; openKey.value = '' } }, { immediate: true })

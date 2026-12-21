@@ -124,6 +124,17 @@ export function locationZh(name) {
   return translate('location', name) || name || ''
 }
 
+/** 地點顯示「中文（英文）」；沒有中文（或中文跟英文一樣）就只顯示英文 */
+export function locationLabel(name) {
+  const zh = translate('location', name)
+  return zh && zh !== name ? `${zh}（${name}）` : (name || '')
+}
+
+/** 地點路徑（['Stanton', 'ArcCorp', 'Area18']）每一段都是「中文（英文）」，用 › 連起來 */
+export function locationPathFull(path) {
+  return (path || []).filter(Boolean).map(locationLabel).join(' › ')
+}
+
 export function loadLocationZh(names) {
   loadTranslations('location', (names || []).filter(Boolean))
 }

@@ -100,7 +100,7 @@
       <SfState v-if="resultsLoading || resultsFailed" :loading="resultsLoading" :error="resultsFailed"
         loading-text="查詢中…" @retry="loadLocations" />
       <div v-else-if="!locations.length" class="cbf-empty">
-        <div class="mb-1">沒有交易終端同時買得到這 {{ selected.length }} 種商品<template v-if="areaPicked.length">（限 {{ areaPicked.map(x => locationZh(x) || x).join('、') }}）</template>。</div>
+        <div class="mb-1">沒有交易終端同時買得到這 {{ selected.length }} 種商品<template v-if="areaPicked.length">（限 {{ areaPicked.map(locationLabel).join('、') }}）</template>。</div>
         <div class="small text-muted">
           各自買得到的地點數：
           <template v-for="(c, i) in coverage" :key="c.id">
@@ -119,13 +119,13 @@
           <button type="button" class="sf-tree-row sf-tree-row--ship"
             :aria-expanded="openIds.has(loc.terminal.id) ? 'true' : 'false'" @click="toggleOpen(loc.terminal.id)">
             <i class="bi" :class="openIds.has(loc.terminal.id) ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
-            <span class="sf-tree-title">{{ loc.terminal.name }}</span>
-            <span v-if="loc.terminal.star_system" class="sf-tree-chip">{{ locationZh(loc.terminal.star_system) }}</span>
-            <span class="sf-tree-meta cbf-meta">{{ locationPathLabel(loc.terminal.location.slice(1)) }}</span>
+            <span class="sf-tree-title">{{ locationLabel(loc.terminal.name) }}</span>
+            <span v-if="loc.terminal.star_system" class="sf-tree-chip">{{ locationLabel(loc.terminal.star_system) }}</span>
+            <span class="sf-tree-meta cbf-meta">{{ locationPathFull(loc.terminal.location.slice(1)) }}</span>
           </button>
           <div v-if="openIds.has(loc.terminal.id)" class="sf-tree-level">
             <div class="sf-tree-info">
-              {{ locationPathLabel(loc.terminal.location) }}
+              {{ locationPathFull(loc.terminal.location) }}
               <template v-if="loc.terminal.max_container_size"> · 最大貨櫃 {{ loc.terminal.max_container_size }} SCU</template>
             </div>
             <div v-for="item in loc.items" :key="item.id" class="sf-tree-leaf">
@@ -151,7 +151,7 @@ import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SfState from '@/components/SfState.vue'
 import {
   commodityLabel, commodityZh, fmtAuec, fmtScu, fmtUexTime, loadCommodityZh, loadLocationZh,
-  locationPathLabel, locationZh, uexStatusLabel,
+  locationLabel, locationPathFull, uexStatusLabel,
 } from '@/utils/uexCommodity'
 
 const props = defineProps({
@@ -193,7 +193,7 @@ const selectedCommodities = computed(() => selected.value.map(id => byId.value.g
 
 const kindOptions = computed(() =>
   [...new Set(commodities.value.map(c => c.kind).filter(Boolean))].sort().map(k => ({ value: k, label: k })))
-const areaLabel = v => (locationZh(v) && locationZh(v) !== v ? `${locationZh(v)}（${v}）` : v)
+const areaLabel = locationLabel
 const uniqOpts = vals => [...new Set(vals.filter(Boolean))].sort((a, b) => a.localeCompare(b))
   .map(v => ({ value: v, label: areaLabel(v) }))
 const systemOptions = computed(() => starSystems.value.map(s => ({ value: s, label: areaLabel(s) })))
@@ -309,7 +309,7 @@ async function loadLocations() {
   coverage.value = r.data?.commodities || []
   // 結果少的時候直接展開，不用一個一個點
   openIds.value = new Set(locations.value.length <= 3 ? locations.value.map(l => l.terminal.id) : [])
-  loadLocationZh(locations.value.flatMap(l => l.terminal.location))
+  loadLocationZh(locations.value.flatMap(l => [...(l.terminal.location || []), l.terminal.name]))
 }
 
 watch([selected, systems], () => {

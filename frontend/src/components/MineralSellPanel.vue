@@ -26,8 +26,8 @@
           </thead>
           <tbody>
             <tr v-for="r in sellRows(s)" :key="r.key">
-              <td class="ps-2">{{ r.name }}<span v-if="r.place && r.place !== r.name" class="mining-echo__hint ms-1">{{ locationZh(r.place) }}</span></td>
-              <td>{{ r.system ? locationZh(r.system) : '—' }}</td>
+              <td class="ps-2">{{ r.name }}<span v-if="r.place && r.place !== r.name" class="mining-echo__hint ms-1">{{ locationLabel(r.place) }}</span></td>
+              <td>{{ r.system ? locationLabel(r.system) : '—' }}</td>
               <td class="text-end fw-bold">{{ fmtPrice(r.price) }} <small class="mining-echo__hint">aUEC</small></td>
               <td class="pe-2 text-end text-nowrap mining-echo__hint">{{ fmtDate(r.date) }}</td>
             </tr>
@@ -41,7 +41,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import SortTh from '@/components/SortTh.vue'
-import { locationZh } from '@/utils/uexCommodity'
+import { locationLabel } from '@/utils/uexCommodity'
 
 const props = defineProps({
   /** composables/useMineralMarket.js 的回傳 */
