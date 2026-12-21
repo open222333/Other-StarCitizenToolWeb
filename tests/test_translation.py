@@ -124,6 +124,20 @@ def test_location_lookup_prefers_location_keys_and_ignores_case(client, seed_tra
     assert Z.location_name_zh('Nowhere') is None
 
 
+def test_location_lookup_falls_back_to_starmap_keys(client, seed_translations):
+    """太空站（People's Service Station 等）的 key 不在地點類前綴底下：查不到時改用星圖地點的規則，
+    定居點、倉庫地點才會跟「設置定居點」清單一樣顯示中文。"""
+    seed_translations({
+        'RR_P2_L4': ("People's Service Station Lambda", '人民服務站 Lambda'),
+        'Stanton1_Lorville': ('Lorville', '羅威爾'),
+    })
+    assert Z.location_name_zh("People's Service Station Lambda") == '人民服務站 Lambda'
+    data = client.get('/item/translations', query_string={'domain': 'location',
+                                                         'text': "People's Service Station Lambda"}).get_json()['data']
+    assert data["People's Service Station Lambda"] == '人民服務站 Lambda'
+    assert Z.location_name_zh('Lorville') == '羅威爾'
+
+
 def test_known_location_names(client, seed_translations):
     seed_translations({
         'Stanton': ('Stanton', '斯坦頓'),

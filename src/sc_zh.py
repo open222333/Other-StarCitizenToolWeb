@@ -312,8 +312,14 @@ _LOCATION_PREFIXES = ['stanton', 'pyro', 'nyx', 'asteroidcluster_', 'fob_', 'mis
 
 
 def location_name_zh(en_name: str, lang: str = DEFAULT_LANG) -> Optional[str]:
-    """地點英文名稱 → 翻譯，查不到回傳 None。"""
-    return T.by_english(en_name, [_manual('location')] + _LOCATION_PREFIXES, lang)
+    """地點英文名稱 → 翻譯，查不到回傳 None。
+
+    先用地點類 key（_LOCATION_PREFIXES）嚴格比對；查不到再用星圖地點的規則（starmap_name_zh：
+    destination／ui_dest_／area_name_… 等 key、寬鬆比對）。太空站這類名稱（例如 Pyro／Nyx 的
+    People's Service Station、Rest Stop）的 key 不在 StantonN／PyroN 底下，只用第一段會查不到——
+    「設置定居點」的清單（星圖主檔）有中文、選好後頂端與倉庫顯示的卻是英文。
+    """
+    return T.by_english(en_name, [_manual('location')] + _LOCATION_PREFIXES, lang) or starmap_name_zh(en_name, lang)
 
 
 #: 星系本體與其下的星球、衛星、降落點、太空站、Lagrange 點（StantonN／PyroN／NyxN…）。
