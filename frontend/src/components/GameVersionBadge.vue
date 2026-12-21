@@ -17,6 +17,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
+import { publicApi } from '@/api'
 import { dateTime } from '@/utils/format'
 
 const info = ref(null)
@@ -27,8 +28,8 @@ function sinceTitle(channel, since) {
 
 onMounted(async () => {
   try {
-    const res = await fetch('/item/game-version')
-    const body = res.ok ? await res.json() : null
+    const res = await publicApi.gameVersion()
+    const body = res?.ok ? await res.json() : null
     if (body?.success) info.value = body.data
   } catch {
     // 抓不到就不顯示

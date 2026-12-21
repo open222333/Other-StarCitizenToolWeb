@@ -66,3 +66,15 @@ def test_save_and_status(client):
 
 def test_version_tuple():
     assert gv.version_tuple('4.10.3-LIVE.1') > gv.version_tuple('4.9.0') and gv.version_tuple('x') == ()
+
+
+def test_data_version_cached_until_sync(client):
+    """資料版本以物品／載具同步的 run_id 快取：主檔變了但沒有新同步就回舊值，同步後才重查。"""
+    db = get_db()
+    db['sync_jobs'].insert_many([{'_id': 'items', 'last_run_id': 'r1'}, {'_id': 'vehicles', 'last_run_id': 'r1'}])
+    db['vehicle_master'].insert_one({'_id': 'a', 'is_current': True, 'game_version': '4.10.3-LIVE.1'})
+    assert gv.data_version() == '4.10.3-LIVE.1'
+    db['vehicle_master'].insert_one({'_id': 'b', 'is_current': True, 'game_version': '5.0.0-LIVE.2'})
+    assert gv.data_version() == '4.10.3-LIVE.1', '同一輪同步內用快取'
+    db['sync_jobs'].update_one({'_id': 'vehicles'}, {'$set': {'last_run_id': 'r2'}})
+    assert gv.data_version() == '5.0.0-LIVE.2'

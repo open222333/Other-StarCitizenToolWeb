@@ -7,7 +7,11 @@
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body p-3">
       <h6 class="fw-semibold mb-3">來源優先順序</h6>
-      <div v-if="loading" class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>讀取中…</div>
+      <div v-if="loading" class="text-muted small" role="status"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>載入中…</div>
+      <div v-else-if="loadError" class="small" role="alert">
+        <span class="text-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ loadError }}</span>
+        <button type="button" class="btn btn-sm btn-link p-0 ms-1" @click="load">重試</button>
+      </div>
       <div v-else class="row g-3">
         <div v-for="g in groups" :key="g.key" class="col-12 col-lg-4">
           <div class="border rounded p-2 h-100 d-flex flex-column">
@@ -31,17 +35,22 @@
                 <span v-if="saving === g.key" class="spinner-border spinner-border-sm me-1"></span>儲存</button>
               <button v-if="canWrite && dirty(g)" type="button" class="btn btn-secondary btn-sm" @click="reset(g)">取消</button>
               <button type="button" class="btn btn-info btn-sm ms-auto" @click="toggleConflicts(g.key)">
-                值不同<span v-if="conflicts[g.key]" class="ms-1">（{{ conflicts[g.key].total }}）</span></button>
+                值不同<span v-if="conflicts[g.key] && !conflicts[g.key].error" class="ms-1">（{{ conflicts[g.key].total }}）</span></button>
             </div>
             <div v-if="openConflicts === g.key" class="mt-2">
-              <div v-if="!conflicts[g.key]" class="small text-muted">讀取中…</div>
-              <div v-else-if="!conflicts[g.key].rows.length" class="small text-muted">各來源的值都一致。</div>
+              <div v-if="!conflicts[g.key]" class="small text-muted" role="status"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>載入中…</div>
+              <div v-else-if="conflicts[g.key].error" class="small" role="alert">
+                <span class="text-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ conflicts[g.key].error }}</span>
+                <button type="button" class="btn btn-sm btn-link p-0 ms-1" @click="loadConflicts(g.key)">重試</button>
+              </div>
+              <div v-else-if="!conflicts[g.key].rows.length" class="small text-muted">各來源的值都一致</div>
               <div v-else class="table-responsive spc-conflicts">
                 <table class="table table-sm small mb-0">
                   <thead><tr><th>名稱</th><th>欄位</th><th>各來源</th></tr></thead>
                   <tbody>
                     <tr v-for="r in conflicts[g.key].rows" :key="`${r._id}-${r.field}`">
-                      <td>{{ r.name || r._id }}</td>
+                      <td>{{ r.name_zh || r.name || r._id }}
+                        <div v-if="r.name_zh && r.name && r.name_zh !== r.name" class="text-muted small">{{ r.name }}</div></td>
                       <td class="text-nowrap">{{ r.field_label }}</td>
                       <td>
                         <div v-for="v in r.values" :key="v.source" :class="{ 'fw-semibold': v.source === r.used }">
@@ -70,6 +79,7 @@ import { toast } from '@/utils/toast'
 defineProps({ canWrite: { type: Boolean, default: false } })
 
 const loading = ref(true)
+const loadError = ref('')
 const groups = ref([])
 const drafts = reactive({})
 const saving = ref('')
@@ -78,8 +88,10 @@ const openConflicts = ref('')
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   const res = await itemApi.sourcePriority()
   const body = res ? await res.json().catch(() => null) : null
+  if (!(res?.ok && body?.success)) loadError.value = body?.message || '讀取來源優先順序失敗。'
   groups.value = body?.success ? body.data : []
   for (const g of groups.value) drafts[g.key] = [...g.order]
   loading.value = false
@@ -114,9 +126,11 @@ async function save(g) {
 }
 
 async function loadConflicts(key) {
+  delete conflicts[key]
   const res = await itemApi.sourceConflicts(key)
   const body = res ? await res.json().catch(() => null) : null
-  conflicts[key] = body?.success ? body.data : { total: 0, rows: [] }
+  // 失敗不要當成「沒有衝突」：記錯誤，畫面顯示錯誤＋重試
+  conflicts[key] = res?.ok && body?.success ? body.data : { total: 0, rows: [], error: body?.message || '讀取失敗。' }
 }
 
 function toggleConflicts(key) {

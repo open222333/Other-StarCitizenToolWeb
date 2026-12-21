@@ -37,6 +37,12 @@ export async function apiFetch(path, options = {}, _retry = true) {
 }
 
 // ── 使用者 & 模板 API ────────────────────────────────────────────
+// ── 公開 API（不帶後台 token、401 也不導去後台登入；玩家頁訪客也會用）──
+export const publicApi = {
+  // 遊戲版本：本站資料版本、遊戲 LIVE／PTU（玩家頁頂端 GameVersionBadge）
+  gameVersion: () => fetch('/item/game-version').catch(() => null),
+}
+
 export const userApi = {
   list:           ()         => apiFetch('/user/'),
   create:         (data)     => apiFetch('/user/',                 { method: 'POST',   body: JSON.stringify(data) }),
@@ -236,6 +242,8 @@ export const vehicleApi = {
     { method: 'PUT', body: JSON.stringify({ display_name: displayName }) }),
   // 後台「玩家擁有艦船」：玩家登記的船（每筆登記一列）
   playerFleet:   (params) => apiFetch(`/item/fleet${qs(params)}`),
+  // 後台玩家詳細：某位玩家的艦隊合計（玩家 _id 精確比對）
+  playerFleetSummary: (playerId) => apiFetch(`/item/fleet/summary${qs({ player_id: playerId })}`),
   // 遊戲內購買價／租船價（UEX）：某艘船的地點清單；後台價格表原始內容（kind：purchase／rental）
   prices:        (id) => apiFetch(`/item/vehicles/${encodeURIComponent(id)}/prices`),
   uexPrices:     (params) => apiFetch(`/item/uex-vehicle-prices${qs(params)}`),

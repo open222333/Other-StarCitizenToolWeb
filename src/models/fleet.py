@@ -454,6 +454,30 @@ class Fleet:
         return out, total
 
     @classmethod
+    def summary_for_player(cls, player_id: str):
+        """某位玩家的艦隊合計（後台玩家詳細）：{models 款數, ships 艘數, usd 官網價合計, usd_missing 沒有官網價的款數}。
+
+        用玩家 _id 精確比對、不分頁（不受列表 200 筆上限影響）；官網價是載具主檔的 msrp（多來源合併後，RSI 優先），
+        × 艘數，跟玩家頁「我的艦隊」的官網價同一個算法（沒填數量當 0）。玩家 id 格式不對回 None。
+        """
+        try:
+            pid = ObjectId(player_id)
+        except Exception:
+            return None
+        rows = list(cls._col().find({'player_id': pid, 'deleted_at': None}, {'vehicle_uuid': 1, 'quantity': 1}))
+        masters = VehicleMaster.by_ids(r.get('vehicle_uuid') for r in rows)
+        ships, usd, missing = 0, 0.0, 0
+        for r in rows:
+            qty = int(r.get('quantity') or 0)
+            msrp = (masters.get(r.get('vehicle_uuid')) or {}).get('msrp')
+            ships += qty
+            if isinstance(msrp, (int, float)) and msrp > 0:
+                usd += msrp * qty
+            else:
+                missing += 1
+        return {'models': len(rows), 'ships': ships, 'usd': round(usd, 2), 'usd_missing': missing}
+
+    @classmethod
     def _admin_page(cls, query, player, vehicle_uuids, sort, sort_dir, limit, offset, loose=False) -> tuple:
         match: dict = {'deleted_at': None}
         if vehicle_uuids is not None:

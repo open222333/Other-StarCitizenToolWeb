@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Optional
 
 from src.mongo import get_db
+from src.sync_version import LatestCache, run_ids
 
 MCP_URL = 'https://sccargodeck.com/mcp'
 TOOL = 'get_cargodeck_status'
@@ -112,13 +113,21 @@ def save(info: dict, stamp: Optional[datetime] = None) -> dict:
     return {'changed': changed, 'live': info.get('live'), 'ptu': info.get('ptu')}
 
 
-def data_version() -> Optional[str]:
-    """本站主檔實際的遊戲版本（現行物品／載具最新的 game_version，完整字串）。"""
+def _data_version_uncached() -> Optional[str]:
     db = get_db()
     found = set()
     for name in ('vehicle_master', 'item_master'):
         found.update(v for v in db[name].distinct('game_version', {'is_current': True}) if v)
     return max(found, key=version_tuple) if found else None
+
+
+#: 資料版本只在物品／載具同步後才會變：以兩者最後的 run_id 當版本快取（src/sync_version.py）
+_data_version_cache = LatestCache(lambda: {'v': _data_version_uncached()})
+
+
+def data_version() -> Optional[str]:
+    """本站主檔實際的遊戲版本（現行物品／載具最新的 game_version，完整字串）；物品、載具同步後才重查。"""
+    return _data_version_cache.get(run_ids('items', 'vehicles'))['v']
 
 
 def status() -> dict:

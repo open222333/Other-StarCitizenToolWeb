@@ -260,8 +260,10 @@ def merge_items(stamp: Optional[datetime] = None) -> dict:
             present.add(uuid)
             old = existing.get(uuid)
             if old is None:
+                # name_zh 一起寫：中文關鍵字搜尋比對的是這個欄位（讀取時 _fill_zh 只補顯示）
                 col.insert_one({'_id': uuid, '_source': src, 'is_current': True, 'class_name': vals.get('_class_name'),
                                 'name': vals['name'], 'name_lower': vals['name'].lower(), 'tags': [],
+                                'name_zh': item_name_zh(vals['name'], vals.get('_class_name') or '') or None,
                                 'first_seen_at': stamp, '_supplement_at': stamp})
                 inserted += 1
             elif old.get('_source') in SUPPLEMENT_SOURCES and (old.get('_source') != src or not old.get('is_current')):
@@ -274,13 +276,18 @@ def merge_items(stamp: Optional[datetime] = None) -> dict:
 
     # 2. 欄位合併
     proj = {'raw.name': 1, 'raw.type': 1, 'raw.sub_type': 1, 'raw.size': 1, 'raw.grade': 1, 'raw.manufacturer': 1,
-            'raw.mass': 1, '_merge': 1, 'class_name': 1, 'name_lower': 1, **{f: 1 for f in fields}}
+            'raw.mass': 1, '_merge': 1, 'class_name': 1, 'name_lower': 1, 'name_zh': 1, '_source': 1,
+            **{f: 1 for f in fields}}
     docs = list(col.find({}, proj))
 
     def extra(doc, sets):
-        if 'name' not in sets:
-            return {}
-        return {'name_lower': sets['name'].lower(), 'name_zh': item_name_zh(sets['name'], doc.get('class_name') or '')}
+        if 'name' in sets:
+            return {'name_lower': sets['name'].lower(), 'name_zh': item_name_zh(sets['name'], doc.get('class_name') or '')}
+        # 補充物品（不是 Wiki 來的，沒有 mapper 寫的 name_zh）：中文是空的就補（翻譯後來才有的也會補上）
+        if doc.get('_source') in SUPPLEMENT_SOURCES and not doc.get('name_zh') and doc.get('name'):
+            zh = item_name_zh(doc['name'], doc.get('class_name') or '')
+            return {'name_zh': zh} if zh else {}
+        return {}
     updated = _merge_docs(col, docs, groups, _item_wiki, extra)
     return {'items': len(docs), 'updated': updated, 'supplement_added': inserted, 'supplement_revived': revived,
             'supplement_retired': retired, 'supplement_current': len(present)}
@@ -295,12 +302,25 @@ GROUP_TARGET = {'vehicle_msrp': 'vehicles', 'vehicle_stats': 'vehicles', 'item_b
 
 
 def run(targets) -> dict:
+    """重新合併 targets（'vehicles'／'items'）。有補上或恢復物品時，順便重新判斷物品的「玩家可見」
+    （補上的物品要套自動判斷與後台手動設定）——同步後與後台改優先順序兩個呼叫端都只呼叫這裡。"""
     out = {}
     if 'vehicles' in targets:
         out['vehicles'] = merge_vehicles()
     if 'items' in targets:
         out['items'] = merge_items()
+        if out['items'].get('supplement_added') or out['items'].get('supplement_revived'):
+            from src.models import visibility
+            out['items']['visibility_updated'] = visibility.apply('items')
     return out
+
+
+def _name_zh(collection: str, doc: dict):
+    """「值不同」列表的中文名稱（主檔的 name_zh 快照是空的就讀取時查，跟其他列表一致）。"""
+    from src.sc_zh import item_name_zh, vehicle_name_zh
+    if collection == 'vehicle_master':
+        return vehicle_name_zh(doc.get('class_name') or '', doc.get('name') or '', game_name=doc.get('game_name') or '')
+    return doc.get('name_zh') or item_name_zh(doc.get('name') or '', doc.get('class_name') or '')
 
 
 def conflicts(group: str, limit: int = 50) -> dict:
@@ -311,7 +331,7 @@ def conflicts(group: str, limit: int = 50) -> dict:
     if group not in FIELD_GROUPS:
         raise ValueError(f'沒有這個欄位群組：{group}')
     g = FIELD_GROUPS[group]
-    proj = {'name': 1, **{f'_merge.fields.{f}': 1 for f in g['fields']}, **{f'_merge.values.{f}': 1 for f in g['fields']}}
+    proj = {'name': 1, 'name_zh': 1, 'class_name': 1, 'game_name': 1, **{f'_merge.fields.{f}': 1 for f in g['fields']}, **{f'_merge.values.{f}': 1 for f in g['fields']}}
     rows, total = [], 0
     for doc in get_db()[g['collection']].find({'is_current': {'$ne': False}, '_merge': {'$exists': True}}, proj):
         merge = doc.get('_merge') or {}
@@ -321,7 +341,8 @@ def conflicts(group: str, limit: int = 50) -> dict:
                 continue
             total += 1
             if len(rows) < limit:
-                rows.append({'_id': doc['_id'], 'name': doc.get('name'), 'field': f, 'field_label': label,
+                rows.append({'_id': doc['_id'], 'name': doc.get('name'), 'name_zh': _name_zh(g['collection'], doc),
+                             'field': f, 'field_label': label,
                              'used': (merge.get('fields') or {}).get(f),
                              'values': [{'source': s, 'label': SOURCE_LABELS.get(s, s), 'value': v} for s, v in per.items()]})
     return {'total': total, 'rows': rows}

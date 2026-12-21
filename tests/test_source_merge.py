@@ -82,3 +82,31 @@ def test_wiki_scope_excludes_supplements():
                                    {'_id': 'b', '_source': 'scunpacked', 'is_current': True},
                                    {'_id': 'c', 'is_current': True}])
     assert {d['_id'] for d in db['item_master'].find(WIKI_SCOPES['items'])} == {'a', 'c'}
+
+
+def test_supplement_items_get_name_zh_and_visibility(seed_translations):
+    """補上的物品要寫 name_zh（中文搜尋比對這個欄位），也要套「玩家可見」的判斷（run() 統一處理）。"""
+    db = get_db()
+    seed_translations({'item_NameSHLD_X': ('Missing Shield', '補上的護盾')})
+    db['ship_item_master'].insert_one({'_id': 'i2', 'name': 'Missing Shield', 'class_name': 'SHLD_X', 'type': 'Shield'})
+    out = sm.run(['items'])
+    doc = db['item_master'].find_one({'_id': 'i2'})
+    assert doc['name_zh'] == '補上的護盾'
+    assert 'visibility_updated' in out['items'] and doc.get('player_visible') is not None
+
+    # 翻譯後來才有：下一次合併補上
+    db['ship_item_master'].insert_one({'_id': 'i3', 'name': 'Later Cooler', 'class_name': 'COOL_Y', 'type': 'Cooler'})
+    sm.run(['items'])
+    assert db['item_master'].find_one({'_id': 'i3'}).get('name_zh') is None
+    seed_translations({'item_NameCOOL_Y': ('Later Cooler', '之後才有的冷卻器')})
+    sm.run(['items'])
+    assert db['item_master'].find_one({'_id': 'i3'})['name_zh'] == '之後才有的冷卻器'
+
+
+def test_conflicts_have_name_zh(client, auth_headers, seed_translations):
+    _seed_vehicles()
+    seed_translations({'vehicle_NameAvenger': ('Avenger', '復仇者')})
+    get_db()['vehicle_master'].update_one({'_id': 'v1'}, {'$set': {'class_name': 'Avenger'}})
+    sm.merge_vehicles()
+    row = client.get('/item/source-priority/vehicle_msrp/conflicts', headers=auth_headers).get_json()['data']['rows'][0]
+    assert row['name'] == 'Avenger' and row['name_zh']

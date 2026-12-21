@@ -144,12 +144,12 @@ const stats = computed(() => [
   { icon: '⚖️', label: '總體積 (SCU)', count: stockScu.value },
   // 艦隊：登記的艘數＋官網價合計（vehicle_master.msrp × 數量，跟玩家頁「我的艦隊」的官網價同一個算法）；
   // 「查看清單」連到艦船頁「玩家擁有艦船」只帶這位玩家（網址 fo_player，見 FleetOwnersBrowser.vue）
-  { icon: '🚀', label: '艦隊（艘）', count: fleetShips.value,
-    to: player.value?.star_citizen_id
+  { icon: '🚀', label: fleetError.value ? '艦隊（讀取失敗）' : '艦隊（艘）', count: fleetError.value ? '—' : fleetShips.value,
+    to: player.value?.star_citizen_id && !fleetError.value
       ? { path: adminPath('/vehicles'), query: { tab: 'owned', fo_player: player.value.star_citizen_id } }
       : null },
   { icon: '💵', label: fleetUsdMissing.value ? `艦隊官網價（${fleetUsdMissing.value} 款無官網價）` : '艦隊官網價',
-    count: usd(fleetUsd.value) },
+    count: fleetError.value ? '—' : usd(fleetUsd.value) },
 ])
 
 function fmtDate(d) { return d ? new Date(d).toLocaleDateString('zh-TW') : '—' }
@@ -170,26 +170,19 @@ async function loadStock(scid) {
   loadingStock.value = false
 }
 
-// 艦隊（GET /item/fleet?player=：部分比對，所以再用玩家 _id 過濾，只算這一位；200 款一頁就夠）
+// 艦隊合計（GET /item/fleet/summary?player_id=：後端用玩家 _id 精確比對、不分頁，官網價算法同玩家頁「我的艦隊」）
 const fleetShips      = ref(0)
 const fleetUsd        = ref(0)
 const fleetUsdMissing = ref(0)
-async function loadFleet(scid) {
-  const res = await vehicleApi.playerFleet({ player: scid, limit: 200 })
+const fleetError      = ref(false)
+async function loadFleet() {
+  fleetError.value = false
+  const res = await vehicleApi.playerFleetSummary(route.params.id)
   const data = res ? await res.json().catch(() => null) : null
-  if (!data?.success) return
-  const mine = (data.data || []).filter(r => r.player?._id === route.params.id)
-  let ships = 0, total = 0, missing = 0
-  for (const r of mine) {
-    const qty = Number(r.quantity) || 1
-    const price = Number(r.vehicle?.msrp)
-    ships += qty
-    if (price > 0) total += price * qty
-    else missing += 1
-  }
-  fleetShips.value = ships
-  fleetUsd.value = total
-  fleetUsdMissing.value = missing
+  if (!(res?.ok && data?.success)) { fleetError.value = true; return }
+  fleetShips.value = data.data.ships
+  fleetUsd.value = data.data.usd
+  fleetUsdMissing.value = data.data.usd_missing
 }
 
 async function loadBlueprintCount() {
@@ -210,6 +203,6 @@ onMounted(async () => {
   const current = store.byId(route.params.id)
   if (!current) { notFound.value = true; return }
 
-  await Promise.all([loadStock(current.star_citizen_id), loadBlueprintCount(), loadFleet(current.star_citizen_id)])
+  await Promise.all([loadStock(current.star_citizen_id), loadBlueprintCount(), loadFleet()])
 })
 </script>

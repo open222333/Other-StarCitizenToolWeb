@@ -903,10 +903,8 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
         # 多來源合併（艦船美金價、基本數值、物品基本資料＋補上缺少的物品），依後台設定的來源優先順序（src/source_merge.py）
         try:
             _report(force=True, phase='依來源優先順序合併')
-            merged = source_merge.run(source_merge.MERGE_AFTER_JOBS[key])
+            merged = source_merge.run(source_merge.MERGE_AFTER_JOBS[key])   # 補上物品時會順便套「玩家可見」
             logger.info('scdata_sync: %s 多來源合併 %s', key, merged)
-            if merged.get('items', {}).get('supplement_added') or merged.get('items', {}).get('supplement_revived'):
-                visibility.apply('items')
         except Exception:
             logger.exception('scdata_sync: %s 多來源合併失敗', key)
 

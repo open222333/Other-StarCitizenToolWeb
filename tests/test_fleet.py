@@ -737,3 +737,16 @@ def test_vehicle_auto_unified_name(client, alice, seed_translations):
     from src.models.item import VehicleMaster
     doc = VehicleMaster.set_display_name('h1', '聖盾 錘頭鯊 砲艇')
     assert doc['name_zh'] == '聖盾 錘頭鯊 砲艇' and doc['name_zh_auto'] == '聖盾 錘頭鯊'
+
+
+def test_admin_fleet_summary_exact_player(client, auth_headers, alice, bob, seed_vehicles):
+    """後台玩家詳細的艦隊合計：用玩家 _id 精確比對（不會混到名稱相近的玩家）、官網價 × 艘數、無官網價另計。"""
+    get_db()['vehicle_master'].update_one({'_id': 'v-avenger'}, {'$set': {'msrp': 55}})
+    _bulk(client, alice, ['v-avenger', 'v-cutlass'], quantity=2)
+    _bulk(client, bob, ['v-avenger'])
+    pid = str(get_db()['players'].find_one({'star_citizen_id': 'AlicePilot'})['_id'])
+    url = '/item/fleet/summary'
+    data = client.get(url, query_string={'player_id': pid}, headers=auth_headers).get_json()['data']
+    assert data == {'models': 2, 'ships': 4, 'usd': 110, 'usd_missing': 1}
+    assert client.get(url, query_string={'player_id': 'bad'}, headers=auth_headers).status_code == 400
+    assert client.get(url, query_string={'player_id': pid}, headers=alice).status_code in (401, 403)

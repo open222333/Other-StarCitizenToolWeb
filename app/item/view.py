@@ -760,6 +760,29 @@ def set_vehicle_display_name(vehicle_id):
     return jsonify({'success': True, 'data': doc})
 
 
+@app_item.route('/fleet/summary', methods=['GET'])
+@admin_api(*READ_ROLES)
+def player_fleet_summary():
+    """後台玩家詳細：某位玩家的艦隊合計（款數、艘數、官網價合計、沒有官網價的款數），用玩家 _id 精確比對。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: query, name: player_id, type: string, required: true}
+    responses:
+      200:
+        description: "{models, ships, usd, usd_missing}"
+      400:
+        description: 缺少或格式不對的 player_id
+    """
+    from src.models.fleet import Fleet
+    data = Fleet.summary_for_player((request.args.get('player_id') or '').strip())
+    if data is None:
+        return jsonify({'success': False, 'message': 'player_id 格式不對'}), 400
+    return jsonify({'success': True, 'data': data})
+
+
 @app_item.route('/fleet', methods=['GET'])
 @admin_api(*READ_ROLES)
 def list_player_fleet():
@@ -1257,10 +1280,7 @@ def set_source_priority(group):
         order = source_merge.SourcePriority.set(group, body.get('order'), username)
     except ValueError as exc:
         return jsonify({'success': False, 'message': str(exc)}), 400
-    merged = source_merge.run([source_merge.GROUP_TARGET[group]])
-    if merged.get('items', {}).get('supplement_added') or merged.get('items', {}).get('supplement_revived'):
-        from src.models import visibility
-        visibility.apply('items')
+    merged = source_merge.run([source_merge.GROUP_TARGET[group]])   # 補上物品時會順便套「玩家可見」
     Log.create(username, 'set_source_priority',
                f"來源優先順序 {source_merge.FIELD_GROUPS[group]['label']}：{' → '.join(order)}", success=True)
     return jsonify({'success': True, 'data': {'order': order, 'merged': merged}})
