@@ -7,6 +7,7 @@
   結果上方的「貨物規劃」開關（可選）打開後，航段表每站有「貨物」按鈕設定裝卸（RouteLegsTable.vue、StopCargoEditor.vue）。
   結果上方有這艘船的「網格」（CargoGridButton.vue）與「貨櫃試算」（CrateCalcButton.vue）按鈕，各自跳出視窗。
   結果預設在跳出視窗（SfModal）裡，可切回原版接在表單下面（popupResult）；結果最下面「完成」可選結束或終點設為起點。
+  結果上方「規劃紀錄」：這趟每次規劃／重新規劃／調整順序各一筆，可切回（composables/useRouteTrip.js，存在這台瀏覽器）；按結束或終點設為起點才清空。
   表單（地點、船、貨運）記在這台瀏覽器（localStorage）。
   表單底下「儲存路線」「我的路線」「分享」見 components/RouteSaveShare.vue；開分享網址（?r=代碼）會填入表單並自動規劃。
 -->
@@ -196,8 +197,8 @@
               <!-- 儲存（這台瀏覽器）／我的路線／分享短網址（components/RouteSaveShare.vue） -->
               <RouteSaveShare :fetcher="fetcher" :snapshot="routeSnapshot" :can-save="!!start.id"
                 :place-name="id => (id && placeById.get(id) ? placeLabel(placeById.get(id)) : '')" @load="loadRoute" />
-              <button v-if="popupResult && result && !resultOpen" type="button" class="btn btn-sm btn-info"
-                @click="resultOpen = true"><i class="bi bi-window-stack me-1"></i>查看航線</button>
+              <button v-if="popupResult && (result || tripRecords.length) && !resultOpen" type="button" class="btn btn-sm btn-info"
+                @click="openResult"><i class="bi bi-window-stack me-1"></i>查看航線</button>
               <button type="button" class="btn btn-sm btn-warning" @click="clearForm">
                 <i class="bi bi-eraser me-1"></i>清除
               </button>
@@ -229,6 +230,19 @@
     </SfModal>
     <div id="rp-result-inline"></div>
     <Teleport defer :to="popupResult ? '#rp-result-modal' : '#rp-result-inline'">
+    <!-- 這趟的規劃紀錄：再按「規劃航線」不會蓋掉前面的，點一筆切回去（連同已去過、貨物規劃）；按「結束」才清空 -->
+    <nav v-if="tripRecords.length && (popupResult || result || planning || planError)" class="rp-trip mb-2" aria-label="這趟的規劃紀錄">
+      <span class="rp-trip__label"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>規劃紀錄</span>
+      <div class="rp-trip__list">
+        <button v-for="(r, i) in tripRecords" :key="r.id" type="button" class="btn btn-sm btn-subtab rp-trip__item"
+          :class="{ active: tripAttached && tripIndex === i }" :aria-pressed="tripAttached && tripIndex === i ? 'true' : 'false'"
+          :disabled="planning" :title="r.label" @click="trip.select(i)">
+          <span class="rp-trip__no">{{ i + 1 }}</span>{{ TRIP_KIND[r.kind] || r.kind }}
+          <span class="rp-trip__time">{{ tripTime(r.at) }}</span>
+          <span class="rp-trip__desc">{{ r.label }}</span>
+        </button>
+      </div>
+    </nav>
     <SfState v-if="planning || planError || result" :loading="planning" :error="planError" :empty="false"
       loading-text="規劃中…" @retry="plan">
       <div v-if="result" :class="cardClass">
@@ -297,6 +311,7 @@ import SfToggle from '@/components/SfToggle.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import RouteSaveShare from '@/components/RouteSaveShare.vue'
+import { useRouteTrip } from '@/composables/useRouteTrip'
 import { toast } from '@/utils/toast'
 import PlacePicker from '@/components/PlacePicker.vue'
 import FuelStartInput from '@/components/FuelStartInput.vue'
@@ -564,15 +579,29 @@ const reordering = ref(false)
 const reorderError = ref('')
 
 // 上一次成功的規劃參數（調整順序時沿用：中途重新規劃過的話起點、終點、油量是新的）
-let lastReq = null
+const lastReq = ref(null)
 
 // 中途重新規劃：從目前位置出發，還沒去的站＋插入的站自動排序；原本要回起點／指定終點的照舊
 const replannedFrom = ref(null)
+
+// 這趟的規劃紀錄（composables/useRouteTrip.js）：每次規劃／重新規劃／調整順序記一筆，可切回；按「結束」或「終點設為起點」才清空
+const trip = useRouteTrip({ result, visited, stopCargo, seedCargo, manualOrder, replannedFrom, planKey, lastReq })
+const { records: tripRecords, index: tripIndex, attached: tripAttached } = trip
+const TRIP_KIND = { plan: '規劃', replan: '重新規劃', reorder: '調整順序' }
+const tripTime = iso => {
+  const t = new Date(iso)
+  return Number.isNaN(t.getTime()) ? '' : t.toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' })
+}
+// 結果視窗：目前沒有結果但有紀錄（例如剛載入別的路線）就切回目前那一筆
+function openResult() {
+  if (!result.value && tripRecords.value.length) trip.select(tripIndex.value >= 0 ? tripIndex.value : tripRecords.value.length - 1)
+  resultOpen.value = true
+}
 async function replan(p) {
   const waypoints = p.remaining.filter(l => l.action === 'stop').map(l => l.to.id)
   for (const id of p.inserts || []) if (!waypoints.includes(id)) waypoints.push(id)
   // 原本的終點（回到起點＝原起點）
-  const endId = lastReq?.end_mode === 'start' ? lastReq.start : lastReq?.end_mode === 'fixed' ? lastReq.end : ''
+  const endId = lastReq.value?.end_mode === 'start' ? lastReq.value.start : lastReq.value?.end_mode === 'fixed' ? lastReq.value.end : ''
   if (!waypoints.length && !endId) {
     reorderError.value = '沒有還沒去的站點，請插入一個站點'
     return
@@ -580,8 +609,8 @@ async function replan(p) {
   reordering.value = true
   reorderError.value = ''
   const req = {
-    ...lastReq, start: p.current.id, waypoints, cargo: [], end_mode: endId ? 'fixed' : 'none', end: endId,
-    auto_order: true, start_fuel: p.fuel != null ? { mode: 'amount', value: p.fuel } : lastReq?.start_fuel,
+    ...lastReq.value, start: p.current.id, waypoints, cargo: [], end_mode: endId ? 'fixed' : 'none', end: endId,
+    auto_order: true, start_fuel: p.fuel != null ? { mode: 'amount', value: p.fuel } : lastReq.value?.start_fuel,
   }
   const res = await props.fetcher('/starmap/nav/route', { method: 'POST', body: JSON.stringify(req) })
   const body = res ? await res.json().catch(() => null) : null
@@ -591,13 +620,14 @@ async function replan(p) {
     return
   }
   result.value = body.data
-  lastReq = req
+  lastReq.value = req
   visited.value = []
   manualOrder.value = false
   replannedFrom.value = p.current
   // 貨物規劃：現在艙內的貨（跑完的站做完的裝卸）當成新起點的「已在艙內」
   stopCargo.value = p.cargoCarry?.length ? { start: p.cargoCarry } : {}
   seedCargo.value = null
+  trip.commit('replan', `從 ${placeLabel(p.current)} 出發，${waypoints.length} 站`)
 }
 
 async function reorder(legs) {
@@ -605,7 +635,7 @@ async function reorder(legs) {
   reorderError.value = ''
   const res = await props.fetcher('/starmap/nav/route', {
     method: 'POST',
-    body: JSON.stringify({ ...lastReq, waypoints: legs.filter(l => l.action === 'stop').map(l => l.to.id), auto_order: false }),
+    body: JSON.stringify({ ...lastReq.value, waypoints: legs.filter(l => l.action === 'stop').map(l => l.to.id), auto_order: false }),
   })
   const body = res ? await res.json().catch(() => null) : null
   reordering.value = false
@@ -615,10 +645,13 @@ async function reorder(legs) {
   }
   result.value = body.data
   manualOrder.value = true
+  trip.commit('reorder', `${legs.filter(l => l.action === 'stop').length} 站照新順序`)
 }
 
 async function plan() {
   if (!canPlan.value) return
+  // 目前那一筆留在紀錄裡（不會被這次規劃蓋掉），畫面先跟它脫鉤
+  trip.detach()
   planning.value = true
   if (popupResult.value) resultOpen.value = true
   planError.value = ''
@@ -653,8 +686,10 @@ async function plan() {
     return
   }
   result.value = body.data
-  lastReq = req
+  lastReq.value = req
   if (!result.value.plans.some(p => p.key === planKey.value)) planKey.value = result.value.plans[0]?.key
+  const startName = placeById.value.get(req.start) ? placeLabel(placeById.value.get(req.start)) : (start.text || '')
+  trip.commit('plan', `${startName} 出發，${req.waypoints.length} 站`)
 }
 
 // 完成：跑完這趟後「結束」（清掉結果）或「終點設為起點」（目前方案最後一站變成下一趟起點，終點重設）。
@@ -667,6 +702,7 @@ const finishTarget = computed(() => {
 })
 const finishName = computed(() => finishTarget.value ? (finishTarget.value.name_zh || finishTarget.value.name) : '')
 function resetResult() {
+  trip.detach()
   result.value = null
   planError.value = ''
   visited.value = []
@@ -679,6 +715,7 @@ function resetResult() {
 }
 function endTrip() {
   resetResult()
+  trip.clear()
 }
 function finishRoute() {
   const p = finishTarget.value
@@ -686,6 +723,7 @@ function finishRoute() {
   Object.assign(start, { id: p.id, text: placeLabel(p) })
   Object.assign(endPlace, { id: '', text: '' })
   resetResult()
+  trip.clear()
 }
 
 function clearForm() {
@@ -711,6 +749,15 @@ watch(() => [props.active, route.query.r], ([on, code]) => {
 </script>
 
 <style scoped>
+/* 這趟的規劃紀錄：一排可以橫向捲的按鈕（最新的在右邊） */
+.rp-trip { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.rp-trip__label { flex: 0 0 auto; font-weight: 600; font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
+.rp-trip__list { display: flex; gap: .35rem; overflow-x: auto; padding-bottom: 2px; min-width: 0; }
+.rp-trip__item { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: .35rem; max-width: 22rem; min-height: 36px; }
+.rp-trip__no { font-weight: 700; }
+.rp-trip__time { font-size: var(--sf-fs-xs); opacity: .8; }
+.rp-trip__desc { font-size: var(--sf-fs-xs); opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12rem; }
+@media (pointer: coarse) { .rp-trip__item { min-height: 44px; } }
 .rp-index { min-width: 1.5rem; text-align: center; color: var(--sf-text-muted); }
 /* 起點／終點的序號：「起」「終」字樣 */
 .rp-index--tag { font-weight: 700; color: var(--sf-accent-text, var(--sf-accent)); }
