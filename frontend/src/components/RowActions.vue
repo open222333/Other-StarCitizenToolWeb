@@ -113,7 +113,7 @@ onBeforeUnmount(() => { observer?.disconnect(); close() })
 .sf-rowact > .btn { margin: 0 !important; }
 .sf-rowact--inline { display: contents; }
 .scifi-page .sf-rowact__menu {
-  position: fixed; z-index: 1055; min-width: 11rem; max-width: min(20rem, calc(100vw - 16px));
+  position: fixed; z-index: 1090; min-width: 11rem; max-width: min(20rem, calc(100vw - 16px));
   display: flex; flex-direction: column; gap: .3rem;
 }
 /* 選單裡的按鈕：一行一顆、整排寬、文字靠左（保留各自的底色） */

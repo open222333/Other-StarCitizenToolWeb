@@ -290,6 +290,8 @@ UNGUARDED_ALLOWLIST = {
     'app_starmap.nav_sequence',
     'app_starmap.nav_replan',
     'app_starmap.nav_cargo_grids',
+    'app_starmap.nav_share_create',     # 分享航線表單：只存白名單欄位的快照（src/models/route_share.py）
+    'app_starmap.nav_share_get',
     # 配裝模擬（玩家頁「配裝模擬」）：公開的艦船掛點與配件數值（scunpacked-data），唯讀
     'app_loadout.loadout_ships',
     'app_loadout.loadout_ship',

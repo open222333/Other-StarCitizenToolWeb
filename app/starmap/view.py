@@ -219,6 +219,53 @@ def nav_route():
     return jsonify({'success': True, 'data': data})
 
 
+@app_starmap.route('/nav/share', methods=['POST'])
+@public_api
+@limiter.limit('20 per minute')
+def nav_share_create():
+    """分享航線規劃表單：存一份快照，回傳短代碼（src/models/route_share.py）。不用登入。
+    ---
+    tags: [Starmap]
+    parameters:
+      - in: body
+        name: body
+        schema: {type: object, description: "航線表單（start、stops、end、endMode、shipId…）"}
+    responses:
+      200:
+        description: "{code}"
+      400:
+        description: 格式錯誤、沒有起點或太大
+    """
+    from src.models import route_share
+    try:
+        code = route_share.create(request.get_json(silent=True))
+    except route_share.RouteShareError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    return jsonify({'success': True, 'data': {'code': code}})
+
+
+@app_starmap.route('/nav/share/<code>', methods=['GET'])
+@public_api
+@limiter.limit('60 per minute')
+def nav_share_get(code):
+    """讀分享的航線表單（網址 ?r=<代碼>）。不用登入。
+    ---
+    tags: [Starmap]
+    parameters:
+      - {in: path, name: code, type: string, required: true}
+    responses:
+      200:
+        description: 表單快照
+      404:
+        description: 找不到
+    """
+    from src.models import route_share
+    data = route_share.get(code)
+    if data is None:
+        return jsonify({'success': False, 'message': '找不到這條分享的路線'}), 404
+    return jsonify({'success': True, 'data': data})
+
+
 @app_starmap.route('/nav/commodities', methods=['GET'])
 @public_api
 def nav_commodities():

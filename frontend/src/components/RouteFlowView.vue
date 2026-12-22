@@ -23,7 +23,9 @@
           <i v-if="isVisited(n.key)" class="bi bi-check-lg"></i><template v-else>{{ i }}</template>
         </button>
         <div class="rfv-body">
-          <div class="rfv-name">{{ shortName(n.to) }}</div>
+          <!-- 站名「中文（英文）」：格子窄，英文換到第二行（較小字），太長各自用省略號 -->
+          <div class="rfv-name" :title="placeLabel(n.to)">{{ shortName(n.to) }}</div>
+          <div v-if="enName(n.to)" class="rfv-en">（{{ enName(n.to) }}）</div>
           <div class="rfv-icons">
             <span v-if="n.kind" class="rfv-kind">{{ n.kind }}</span>
             <i v-if="n.refuel || n.short" class="bi bi-fuel-pump-fill rfv-warn" title="出發前需補充燃料"></i>
@@ -172,6 +174,8 @@ let ro = null
 
 // 站名：只要名稱（中文優先），完整的在細節裡
 const shortName = p => p?.name_zh || p?.name || ''
+// 有中文名稱（跟英文不同）時才另外顯示英文
+const enName = p => (p?.name_zh && p.name_zh !== p.name ? p.name || '' : '')
 
 // ── 細節浮窗 ──
 const rootEl = ref(null)
@@ -268,7 +272,7 @@ onBeforeUnmount(() => {
 .rfv-node.is-next { box-shadow: inset 3px 0 0 var(--sf-accent); }
 .rfv-node.is-warn { border-color: rgba(var(--bs-warning-rgb), .6); }
 .rfv-node.is-visited .rfv-body { opacity: .5; }
-.rfv-node.is-visited .rfv-name { text-decoration: line-through; }
+.rfv-node.is-visited .rfv-name, .rfv-node.is-visited .rfv-en { text-decoration: line-through; }
 /* 格子之間的箭頭：放在每一格左邊 */
 .rfv-arrow { position: absolute; font-size: 1rem; color: var(--sf-text-muted); line-height: 1; pointer-events: none; }
 .dir-r > .rfv-arrow { left: -10px; top: 50%; transform: translate(-50%, -50%); }
@@ -288,6 +292,7 @@ onBeforeUnmount(() => {
 .rfv-node.is-next .rfv-mark { border-color: var(--sf-accent); }
 .rfv-body { min-width: 0; flex: 1 1 auto; }
 .rfv-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.rfv-en { font-size: var(--sf-fs-xs); color: var(--sf-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
 .rfv-icons { display: flex; align-items: center; gap: .35rem; font-size: .78rem; color: var(--sf-text-muted); min-height: 1rem; white-space: nowrap; }
 .rfv-kind { color: var(--sf-accent-text, var(--sf-accent)); }
 .rfv-warn { color: rgb(var(--bs-warning-rgb)); }

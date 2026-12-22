@@ -8,6 +8,7 @@
   結果上方有這艘船的「網格」（CargoGridButton.vue）與「貨櫃試算」（CrateCalcButton.vue）按鈕，各自跳出視窗。
   結果預設在跳出視窗（SfModal）裡，可切回原版接在表單下面（popupResult）；結果最下面「完成」可選結束或終點設為起點。
   表單（地點、船、貨運）記在這台瀏覽器（localStorage）。
+  表單底下「儲存路線」「我的路線」「分享」見 components/RouteSaveShare.vue；開分享網址（?r=代碼）會填入表單並自動規劃。
 -->
 <template>
   <div>
@@ -191,7 +192,10 @@
               <SfToggle v-if="SHOW_CARGO" v-model="externalCargo">外掛貨櫃（只停外部貨運站）</SfToggle>
               <SfToggle v-model="popupResult">結果用跳出視窗</SfToggle>
             </div>
-            <div class="ms-auto d-flex gap-2">
+            <div class="ms-auto d-flex flex-wrap justify-content-end gap-2">
+              <!-- 儲存（這台瀏覽器）／我的路線／分享短網址（components/RouteSaveShare.vue） -->
+              <RouteSaveShare :fetcher="fetcher" :snapshot="routeSnapshot" :can-save="!!start.id"
+                :place-name="id => (id && placeById.get(id) ? placeLabel(placeById.get(id)) : '')" @load="loadRoute" />
               <button v-if="popupResult && result && !resultOpen" type="button" class="btn btn-sm btn-info"
                 @click="resultOpen = true"><i class="bi bi-window-stack me-1"></i>查看航線</button>
               <button type="button" class="btn btn-sm btn-warning" @click="clearForm">
@@ -211,6 +215,14 @@
     <SfModal id="rp-form-cargo" v-model:open="formCargoOpen" :title="formCargoTitle" icon="bi bi-box-seam" width="900px">
       <StopCargoEditor v-if="formCargoOpen && formCargoKey" id="rp-fc" :key="formCargoKey" simple
         :entries="formCargoOf(formCargoKey)" :items="formCargoItems" :commodities="base.commodities.value" @update:entries="v => setFormCargo(formCargoKey, v)" />
+    </SfModal>
+    <!-- 打開分享網址（?r=代碼）而表單已經有東西：先問要不要取代 -->
+    <SfModal id="rp-shared" v-model:open="sharedAsk" title="開啟分享的路線" icon="bi bi-share" width="520px">
+      <p class="mb-3">要用分享的路線取代目前的表單並開始規劃嗎？</p>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-sm btn-secondary" @click="sharedAsk = false">保留目前的表單</button>
+        <button type="button" class="btn btn-sm btn-primary" @click="applyShared">取代並規劃</button>
+      </div>
     </SfModal>
     <SfModal id="rp-result" v-model:open="resultOpen" title="航線規劃" icon="bi bi-signpost-split" width="1440px">
       <div id="rp-result-modal"></div>
@@ -282,7 +294,10 @@
 import PlaceCargoTags from '@/components/PlaceCargoTags.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfToggle from '@/components/SfToggle.vue'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import RouteSaveShare from '@/components/RouteSaveShare.vue'
+import { toast } from '@/utils/toast'
 import PlacePicker from '@/components/PlacePicker.vue'
 import FuelStartInput from '@/components/FuelStartInput.vue'
 import RouteLegsTable from '@/components/RouteLegsTable.vue'
@@ -407,15 +422,70 @@ const hubReady = computed(() => !hubOn.value || (!!hubPlace.id && hubEvery.value
 
 const plain = p => ({ id: p.id, text: p.text })
 const plainStop = s => ({ ...plain(s), on: s.on, auto: s.auto, cargo: s.cargo })
-// 記在這台瀏覽器（composables/useStoredState.js：getter 讀到的都會自動追蹤，加設定只要改這裡跟讀的地方）
-persistState(STORAGE_KEY, () => ({
+// 路線本身（儲存、分享用；不含顯示方式這類個人偏好）。欄位跟後端 src/models/route_share.py 的 normalize 對應
+const routeSnapshot = () => ({
   start: plain(start), end: plain(endPlace), endMode: endMode.value, stops: stops.map(plainStop),
   cargo: cargo.map(c => ({ pickup: plain(c.pickup), dropoff: plain(c.dropoff), scu: c.scu })),
   autoOrder: autoOrder.value, shipId: shipId.value, shipText: shipText.value, qdId: qdId.value,
   externalCargo: externalCargo.value, startFuel: startFuel.value,
-  hubOn: hubOn.value, hub: plain(hubPlace), hubEvery: hubEvery.value, popupResult: popupResult.value,
-  cargoPlanOn: cargoPlanOn.value, startCargo: startCargo.value, endCargo: endCargo.value, view: view.value, flowDir: flowDir.value,
+  hubOn: hubOn.value, hub: plain(hubPlace), hubEvery: hubEvery.value,
+  startCargo: startCargo.value, endCargo: endCargo.value,
+})
+// 記在這台瀏覽器（composables/useStoredState.js：getter 讀到的都會自動追蹤，加設定只要改這裡跟讀的地方）
+persistState(STORAGE_KEY, () => ({
+  ...routeSnapshot(), popupResult: popupResult.value,
+  cargoPlanOn: cargoPlanOn.value, view: view.value, flowDir: flowDir.value,
 }))
+
+// 載入一份路線（我的路線、分享網址）：整份表單換掉，結果清掉
+function applyRoute(d) {
+  d = d && typeof d === 'object' ? d : {}
+  Object.assign(start, newPlace(d.start))
+  Object.assign(endPlace, newPlace(d.end))
+  endMode.value = ['none', 'start', 'fixed'].includes(d.endMode) ? d.endMode : 'none'
+  stops.splice(0, stops.length, ...(Array.isArray(d.stops) ? d.stops : []).slice(0, MAX_STOPS).map(newStop))
+  stops.forEach((s, i) => { if (i >= MAX_ON) s.on = false })
+  cargo.splice(0, cargo.length, ...(Array.isArray(d.cargo) ? d.cargo : []).slice(0, MAX_CARGO).map(newCargo))
+  autoOrder.value = d.autoOrder !== false
+  shipId.value = d.shipId || ''
+  shipText.value = d.shipText || ''
+  qdId.value = d.qdId || ''
+  externalCargo.value = !!d.externalCargo
+  startFuel.value = { mode: d.startFuel?.mode === 'amount' ? 'amount' : 'pct',
+    value: Number(d.startFuel?.value) >= 0 && d.startFuel?.value !== null && d.startFuel?.value !== undefined ? Number(d.startFuel.value) : null }
+  hubOn.value = d.hubOn === true
+  Object.assign(hubPlace, newPlace(d.hub))
+  hubEvery.value = Number(d.hubEvery) >= 1 ? Math.round(Number(d.hubEvery)) : 3
+  startCargo.value = asList(d.startCargo)
+  endCargo.value = asList(d.endCargo)
+  resetResult()
+}
+function loadRoute(d) { applyRoute(d) }
+
+// ── 分享網址（?r=代碼）：讀快照 → 表單有東西先問 → 填入並自動規劃；處理完把 r 從網址拿掉 ──
+const route = useRoute()
+const router = useRouter()
+const sharedAsk = ref(false)
+let sharedData = null
+async function openShared(code) {
+  const res = await props.fetcher(`/starmap/nav/share/${encodeURIComponent(code)}`)
+  const body = res ? await res.json().catch(() => null) : null
+  const { r, ...rest } = route.query
+  if (r !== undefined) router.replace({ query: rest })
+  if (!res?.ok || !body?.success) return toast(body?.message || '讀不到分享的路線', 'warning')
+  sharedData = body.data
+  if (start.id || stops.some(s => s.id)) sharedAsk.value = true
+  else applyShared()
+}
+async function applyShared() {
+  sharedAsk.value = false
+  if (!sharedData) return
+  applyRoute(sharedData)
+  sharedData = null
+  await nextTick()
+  toast('已載入分享的路線')
+  if (canPlan.value) plan()
+}
 
 // ── 地點、船、量子引擎（跟「合約分配」共用，見 utils/navBase.js）──
 const base = useNavBase(props.fetcher)
@@ -633,6 +703,11 @@ function clearForm() {
 
 const current = computed(() => result.value?.plans.find(p => p.key === planKey.value) || null)
 const planLabel = key => result.value?.plans.find(p => p.key === key)?.label || key
+
+// 分享網址：切到這一頁、網址有 r 才處理（放最後：openShared 會用到上面的 canPlan、plan）
+watch(() => [props.active, route.query.r], ([on, code]) => {
+  if (on && typeof code === 'string' && code) openShared(code)
+}, { immediate: true })
 </script>
 
 <style scoped>
