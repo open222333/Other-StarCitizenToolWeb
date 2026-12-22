@@ -6,7 +6,7 @@ export const PLAYER_TABS = [
   {
     // 艦長室：自己登記的倉庫、藍圖、艦隊（原本是三個主分頁，舊網址 ?tab=warehouse|blueprints|fleet 會轉過來）
     key: 'my', label: '艦長室', icon: 'bi bi-person-badge', member: true,
-    subTabs: [{ key: 'warehouse', label: '倉庫' }, { key: 'blueprints', label: '藍圖' }, { key: 'fleet', label: '艦隊' }],
+    subTabs: [{ key: 'warehouse', label: '倉庫' }, { key: 'blueprints', label: '藍圖' }, { key: 'fleet', label: '艦隊' }, { key: 'wishlist', label: '願望清單' }],
   },
   // 新聞：後台或外部程式（API 金鑰）寫入的新聞，不登入也能看（components/NewsBoard.vue）
   { key: 'news', label: '新聞', icon: 'bi bi-newspaper' },

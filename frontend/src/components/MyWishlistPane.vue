@@ -1,0 +1,216 @@
+<!--
+  艦長室 › 願望清單：想買的物品、飛船組件、艦船、商品（貨物／礦物），每筆記數量與備註，
+  自動帶遊戲內最低買價（UEX，aUEC；商品是每 SCU）與艦船的官網美金價，最下面加總。
+  資料：GET /player/wishlist（src/models/wishlist.py 的 list_for_player）；數量、備註 PUT、移出 DELETE。
+  加入是在資料庫各頁的「願望清單」按鈕（components/WishlistButton.vue，狀態見 utils/myWishlist.js）。
+  第一次切進來才載；在別頁加入／移出後，下次切進來重新載。
+-->
+<template>
+  <div v-show="!isGuest && activePane === 'wishlist'" role="tabpanel" id="panel-my-wishlist" aria-labelledby="subtab-my-wishlist">
+    <div class="sf-toolbar">
+      <button type="button" class="btn btn-sm btn-primary" :disabled="loading" aria-label="重新整理" @click="load">
+        <i class="bi bi-arrow-clockwise me-1"></i><span class="sf-btn-text">重新整理</span>
+      </button>
+    </div>
+
+    <SfState :loading="loading && !rows.length" :skeleton="4" :error="error" :empty="loaded && !rows.length"
+      empty-text="願望清單是空的，到資料庫的物品、艦船、飛船組件、礦物或商品購買地點按「願望清單」加入。" @retry="load">
+      <div class="card scifi-card">
+        <div class="card-body p-0">
+          <div style="overflow-x: auto">
+            <table class="table table-hover align-middle mb-0 sf-stack wl-table">
+              <thead class="table-light">
+                <tr>
+                  <th class="ps-3">名稱</th>
+                  <th>種類</th>
+                  <th class="text-end">遊戲內最低買價</th>
+                  <th class="text-end">美金</th>
+                  <th class="text-end">數量</th>
+                  <th class="text-end">小計</th>
+                  <th>備註</th>
+                  <th class="pe-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in rows" :key="row._id">
+                  <td class="ps-3 sf-stack__title">
+                    <span class="fw-semibold">{{ row.name_zh || row.name }}</span>
+                    <span v-if="row.name_zh" class="sf-name__en">{{ row.name }}</span>
+                    <span v-if="row.missing" class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這個">已下架</span>
+                  </td>
+                  <td data-label="種類"><span class="sf-chip mb-0">{{ row.kind_label }}</span></td>
+                  <td class="text-end text-nowrap" data-label="最低買價">
+                    <template v-if="row.price">
+                      {{ fmtAuec(row.price.buy_min) }}<span v-if="row.kind === 'commodity'" class="text-muted">／SCU</span>
+                      <span class="d-block small text-muted">{{ row.price.buy_count }} 處販售</span>
+                    </template>
+                    <span v-else class="text-muted">—</span>
+                  </td>
+                  <td class="text-end text-nowrap" data-label="美金">{{ row.kind === 'vehicle' ? fmtUsd(row.usd) : '—' }}</td>
+                  <td class="text-end" data-label="數量">
+                    <input type="number" class="form-control form-control-sm wl-qty" min="1" :max="MAX_QUANTITY" step="1"
+                      :value="row.quantity" :disabled="savingId === row._id" :aria-label="`${row.name_zh || row.name} 的數量`"
+                      @change="e => saveQuantity(row, e.target)">
+                    <span v-if="row.kind === 'commodity'" class="small text-muted ms-1">SCU</span>
+                  </td>
+                  <td class="text-end text-nowrap" data-label="小計">
+                    <span v-if="row.subtotal_auec != null" class="d-block">{{ fmtAuec(row.subtotal_auec) }}</span>
+                    <span v-if="row.subtotal_usd != null" class="d-block">{{ fmtUsd(row.subtotal_usd) }}</span>
+                    <span v-if="row.subtotal_auec == null && row.subtotal_usd == null" class="text-muted">—</span>
+                  </td>
+                  <td data-label="備註">
+                    <input type="text" class="form-control form-control-sm wl-note" :maxlength="NOTE_MAX" :value="row.note"
+                      :disabled="savingId === row._id" placeholder="備註" :aria-label="`${row.name_zh || row.name} 的備註`"
+                      @change="e => saveNote(row, e.target)" @keydown.enter="e => e.target.blur()">
+                  </td>
+                  <td class="text-end pe-3 sf-stack__actions">
+                    <RowActions :label="row.name_zh || row.name">
+                      <button type="button" class="btn btn-sm btn-info" aria-haspopup="dialog" :disabled="row.missing"
+                        @click="openBuy(row)"><i class="bi bi-cart3 me-1"></i>購買地點</button>
+                      <button type="button" class="btn btn-sm btn-danger" :disabled="removingId === row._id"
+                        :aria-label="`從願望清單移出 ${row.name_zh || row.name}`" @click="remove(row)">
+                        <i class="bi bi-trash me-1"></i>移出
+                      </button>
+                    </RowActions>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <!-- 加總：沒有價格資料的項目不算進去，旁邊標幾項沒算 -->
+        <div class="card-footer wl-totals" aria-live="polite">
+          <span>共 {{ rows.length }} 項</span>
+          <span>遊戲幣合計 <strong>{{ fmtAuec(totals.auec) }}</strong>
+            <span v-if="totals.auec_missing" class="text-muted small ms-1">（{{ totals.auec_missing }} 項沒有價格，未計入）</span></span>
+          <span v-if="hasVehicles">美金合計 <strong>{{ fmtUsd(totals.usd) }}</strong>
+            <span v-if="totals.usd_missing" class="text-muted small ms-1">（{{ totals.usd_missing }} 艘沒有官網價，未計入）</span></span>
+        </div>
+      </div>
+    </SfState>
+
+    <Teleport to="body">
+      <div class="scifi-page wl-host">
+        <SfModal :id="modalId" v-model:open="buyOpen" :title="`${buyRow ? (buyRow.name_zh || buyRow.name) : ''} · 購買地點`"
+          icon="bi bi-cart3" width="900px">
+          <template v-if="buyOpen && buyRow">
+            <ItemPriceDetail v-if="buyRow.kind === 'item'" :key="buyRow._id" :item-uuid="buyRow.ref_id" :fetcher="playerAuth.playerFetch" player buy-only />
+            <VehiclePriceDetail v-else-if="buyRow.kind === 'vehicle'" :key="buyRow._id" :vehicle-uuid="buyRow.ref_id" :fetcher="playerAuth.playerFetch" player />
+            <MineralBuyPanel v-else :key="buyRow._id" :uex="{ id: buyRow.ref_id, label: buyRow.name_zh ? `${buyRow.name_zh}（${buyRow.name}）` : buyRow.name }"
+              :fetcher="playerAuth.playerFetch" />
+          </template>
+        </SfModal>
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<script setup>
+import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import SfState from '@/components/SfState.vue'
+import SfModal from '@/components/SfModal.vue'
+import RowActions from '@/components/RowActions.vue'
+import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
+import VehiclePriceDetail from '@/components/VehiclePriceDetail.vue'
+import MineralBuyPanel from '@/components/MineralBuyPanel.vue'
+import { toast } from '@/utils/toast'
+import { onWishlistChanged, removeFromWishlist, setMyWishlist } from '@/utils/myWishlist'
+
+const MAX_QUANTITY = 9999
+const NOTE_MAX = 200
+
+const { activePane, isGuest, fmtAuec, fmtUsd, playerAuth } = inject('myPlayerPage')
+const modalId = `wl-buy-${useId()}`
+
+const rows = ref([])
+const totals = ref({ auec: 0, auec_missing: 0, usd: 0, usd_missing: 0 })
+const loading = ref(false)
+const loaded = ref(false)
+const error = ref('')
+let stale = false
+const savingId = ref('')
+const removingId = ref('')
+const buyOpen = ref(false)
+const buyRow = ref(null)
+
+const hasVehicles = computed(() => rows.value.some(r => r.kind === 'vehicle'))
+const visible = computed(() => !isGuest.value && activePane.value === 'wishlist')
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const res = await playerAuth.playerFetch('/player/wishlist')
+    const body = res ? await res.json().catch(() => null) : null
+    if (!res?.ok || !body?.success) throw new Error(body?.message || '讀取失敗')
+    rows.value = body.data || []
+    totals.value = body.totals || totals.value
+    setMyWishlist(rows.value)
+    loaded.value = true
+    stale = false
+  } catch (e) {
+    error.value = e.message || '讀取失敗'
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(visible, v => { if (v && (!loaded.value || stale)) load() }, { immediate: true })
+// 在資料庫各頁加入／移出：正在看就馬上重載，不然下次切進來再載
+const off = onWishlistChanged(() => { if (visible.value) load(); else stale = true })
+onBeforeUnmount(off)
+watch(isGuest, g => { if (g) { rows.value = []; loaded.value = false } })
+
+async function update(row, patch) {
+  savingId.value = row._id
+  const res = await playerAuth.playerFetch(`/player/wishlist/${encodeURIComponent(row._id)}`, { method: 'PUT', body: JSON.stringify(patch) })
+  const body = res ? await res.json().catch(() => null) : null
+  savingId.value = ''
+  if (!res?.ok || !body?.success) {
+    toast(body?.message || '儲存失敗，請稍後再試', 'warning')
+    return null
+  }
+  return body.data
+}
+
+async function saveQuantity(row, input) {
+  const q = Math.min(MAX_QUANTITY, Math.max(1, Math.round(Number(input.value) || 1)))
+  if (q === row.quantity) { input.value = q; return }
+  const data = await update(row, { quantity: q })
+  if (!data) { input.value = row.quantity; return }
+  toast('已更新數量', 'success')
+  await load()
+}
+
+async function saveNote(row, input) {
+  const note = input.value.trim()
+  if (note === row.note) return
+  const data = await update(row, { note })
+  if (!data) { input.value = row.note; return }
+  row.note = data.note
+  input.value = data.note
+  toast('已儲存備註', 'success')
+}
+
+async function remove(row) {
+  removingId.value = row._id
+  // 移出會觸發 onWishlistChanged → 這裡正在看就重載
+  await removeFromWishlist(playerAuth.playerFetch, row._id, row.name_zh || row.name)
+  removingId.value = ''
+}
+
+function openBuy(row) {
+  buyRow.value = row
+  buyOpen.value = true
+}
+</script>
+
+<style scoped>
+.wl-qty { width: 5.5rem; display: inline-block; text-align: right; }
+.wl-note { min-width: 10rem; }
+.wl-totals { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; font-size: var(--sf-fs-base); }
+@media (max-width: 767.98px) {
+  .wl-note { min-width: 0; width: 100%; }
+  .wl-table td[data-label="備註"] { flex-basis: 100% !important; margin-top: .35rem; }
+}
+</style>

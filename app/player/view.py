@@ -905,4 +905,4 @@ def _self_player_doc() -> dict:
 #  拆出去的路由（優化檢查 C5）：倉庫、藍圖、艦隊各自一個檔案，掛在同一個 app_player 上。
 #  放在最後 import：它們要用上面定義好的 app_player、player_required。
 # ═══════════════════════════════════════════
-from app.player import blueprint_view, fleet_view, inventory_view  # noqa: E402,F401
+from app.player import blueprint_view, fleet_view, inventory_view, wishlist_view  # noqa: E402,F401

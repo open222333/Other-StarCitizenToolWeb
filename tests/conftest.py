@@ -94,6 +94,7 @@ def clean_db():
     translation.clear_cache()
     from src import sc_zh
     sc_zh.clear_display_names()
+    sc_zh.clear_manufacturer_names()
     # 概念船清單的模組層快取（src/models/ccu.py）同理
     from src.models import ccu
     ccu._concept_cache.clear()

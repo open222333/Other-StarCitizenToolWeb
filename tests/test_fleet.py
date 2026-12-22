@@ -750,3 +750,16 @@ def test_admin_fleet_summary_exact_player(client, auth_headers, alice, bob, seed
     assert data == {'models': 2, 'ships': 4, 'usd': 110, 'usd_missing': 1}
     assert client.get(url, query_string={'player_id': 'bad'}, headers=auth_headers).status_code == 400
     assert client.get(url, query_string={'player_id': pid}, headers=alice).status_code in (401, 403)
+
+
+def test_display_names_refresh_by_version(monkeypatch, seed_vehicles):
+    """統一名稱快取：版本（手填名稱版本號、同步 run_id）沒變就沿用；別的 process 改了手填名稱（版本號遞增）才重算。"""
+    from src import sc_zh
+    monkeypatch.setattr(sc_zh, '_DISPLAY_CHECK_S', 0)   # 每次都查版本
+    db = get_db()
+    assert sc_zh.vehicle_display_name('Avenger_Stalker') is None
+    db['vehicle_master'].update_one({'_id': 'v-avenger'}, {'$set': {'display_name': '手填 名稱'}})
+    assert sc_zh.vehicle_display_name('Avenger_Stalker') is None, '版本沒變沿用快取'
+    # 模擬別的 process：只遞增版本號，不清本 process 的快取
+    db['app_settings'].update_one({'_id': sc_zh._DISPLAY_VERSION_ID}, {'$inc': {'value': 1}}, upsert=True)
+    assert sc_zh.vehicle_display_name('Avenger_Stalker') == '手填 名稱'

@@ -685,8 +685,8 @@ class VehicleMaster(_MasterBase):
         }})
         if not result.matched_count:
             return None
-        from src.sc_zh import clear_display_names
-        clear_display_names()
+        from src.sc_zh import bump_display_names
+        bump_display_names()
         doc = cls._col().find_one({'_id': vehicle_id}, {'display_name': 1, 'display_name_updated_by': 1,
                                                         'display_name_updated_at': 1, 'class_name': 1,
                                                         'name': 1, 'game_name': 1})

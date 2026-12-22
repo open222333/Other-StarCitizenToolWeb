@@ -48,7 +48,7 @@
                   <SortTh v-if="cols.show('last_warbond')" :sort="sort" field="last_warbond" class="text-end">上次 Warbond</SortTh>
                   <SortTh v-if="cols.show('avail')" :sort="sort" field="avail" class="d-none d-lg-table-cell">出現頻率</SortTh>
                   <SortTh v-if="cols.show('period_count')" :sort="sort" field="period_count" class="text-end d-none d-lg-table-cell">上架次數</SortTh>
-                  <th class="pe-3 text-end">詳細</th>
+                  <th class="pe-3"><span class="visually-hidden">操作</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -74,8 +74,12 @@
                   </td>
                   <td v-if="cols.show('avail')" class="d-none d-lg-table-cell" data-label="出現頻率">{{ AVAIL[r.avail] || '—' }}</td>
                   <td v-if="cols.show('period_count')" class="text-end d-none d-lg-table-cell" data-label="上架次數">{{ r.period_count || 0 }}</td>
-                  <td class="pe-3 text-end sf-stack__actions" data-label="詳細">
-                    <ShipPriceButton :fetcher="fetcher" :price-key="r.key" :name="r.name_zh || r.name" />
+                  <td class="pe-3 text-end sf-stack__actions">
+                    <RowActions :label="r.name_zh || r.name">
+                      <ShipPriceButton :fetcher="fetcher" :price-key="r.key" :name="r.name_zh || r.name" />
+                      <!-- 對到載具主檔的船才能加願望清單（概念船沒有遊戲內資料） -->
+                      <WishlistButton v-if="r.vehicle_uuid" kind="vehicle" :ref-id="r.vehicle_uuid" :name="r.name_zh || r.name" />
+                    </RowActions>
                   </td>
                 </tr>
               </tbody>
@@ -89,6 +93,8 @@
 </template>
 
 <script setup>
+import RowActions from '@/components/RowActions.vue'
+import WishlistButton from '@/components/WishlistButton.vue'
 import { computed, ref, watch } from 'vue'
 import MfrTag from '@/components/MfrTag.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'

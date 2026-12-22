@@ -42,15 +42,32 @@ def _manual(domain: str) -> str:
 
 # ── 載具 ────────────────────────────────────────────────────────────
 
-#: 統一名稱快取（{'cls': {...}, 'name': {...}, 'auto': {...}}），各 process 最多 _DISPLAY_TTL_S 秒後重讀
-_DISPLAY_TTL_S = 30
+#: 統一名稱快取（{'cls': {...}, 'name': {...}, 'auto': {...}, 'version', 'checked_at'}）。
+#: 以「版本」判斷要不要重算：載具／物品／翻譯同步的 run_id、翻譯版本、手填名稱版本（app_settings，
+#: 後台改手填名稱時遞增）。版本最多每 _DISPLAY_CHECK_S 秒查一次；沒變就沿用，不再定時整份重算。
+_DISPLAY_CHECK_S = 5
+_DISPLAY_VERSION_ID = 'vehicle_display_names_version'
 _display_cache: dict = {}
 _NAME_SEP = ' 　·-–—'
 
 
 def clear_display_names():
-    """後台改了統一名稱後呼叫（本 process 立刻生效；其他 process 最多 _DISPLAY_TTL_S 秒）。"""
+    """清掉本 process 的統一名稱快取（測試用；後台改手填名稱請用 bump_display_names()）。"""
     _display_cache.clear()
+
+
+def bump_display_names():
+    """後台改了手填名稱：遞增版本（其他 process 最多 _DISPLAY_CHECK_S 秒內重算），本 process 立刻重算。"""
+    from src.mongo import get_db
+    get_db()['app_settings'].update_one({'_id': _DISPLAY_VERSION_ID}, {'$inc': {'value': 1}}, upsert=True)
+    _display_cache.clear()
+
+
+def _display_version() -> tuple:
+    from src.mongo import get_db
+    from src.sync_version import run_ids
+    doc = get_db()['app_settings'].find_one({'_id': _DISPLAY_VERSION_ID}, {'value': 1}) or {}
+    return (run_ids('vehicles', 'items', 'translations'), T.cache_version(), doc.get('value') or 0)
 
 
 def _strip_prefix(text: str, prefixes) -> str:
@@ -138,7 +155,11 @@ def _display_names() -> dict:
     auto：_id → 自動產生的名稱（後台編輯時當預設值）。
     """
     now = time.monotonic()
-    if _display_cache and now - _display_cache.get('at', 0) < _DISPLAY_TTL_S:
+    if _display_cache and now - _display_cache.get('checked_at', 0) < _DISPLAY_CHECK_S:
+        return _display_cache
+    version = _display_version()
+    if _display_cache and _display_cache.get('version') == version:
+        _display_cache['checked_at'] = now
         return _display_cache
     from src.mongo import get_db
     docs = list(get_db()['vehicle_master'].find({}, {
@@ -160,7 +181,7 @@ def _display_names() -> dict:
     for text in conflict:
         by_name.pop(text, None)
     _display_cache.clear()
-    _display_cache.update({'at': now, 'cls': by_cls, 'name': by_name, 'auto': auto})
+    _display_cache.update({'checked_at': now, 'version': version, 'cls': by_cls, 'name': by_name, 'auto': auto})
     return _display_cache
 
 
@@ -458,8 +479,25 @@ def _mfr_token(text: str) -> str:
     return ''.join(ch for ch in words[0].lower() if ch.isalnum()) if words else ''
 
 
+#: manufacturer_names 的快取（每種語言一份），key＝物品／載具同步的 run_id＋翻譯版本
+_mfr_names_cache: dict = {}
+
+
+def clear_manufacturer_names():
+    _mfr_names_cache.clear()
+
+
 def manufacturer_names(lang: str = DEFAULT_LANG) -> dict:
-    """全部廠商 {代碼（大寫）: 翻譯}，給前端一次載入。
+    """全部廠商 {代碼（大寫）: 翻譯}，給前端一次載入（公開 API，玩家頁每次開都會打）。
+
+    要掃物品／載具主檔，結果只在同步後變：以物品、載具同步的 run_id＋翻譯版本快取（src/sync_version.py）。"""
+    from src.sync_version import LatestCache, run_ids
+    cache = _mfr_names_cache.setdefault(lang, LatestCache(lambda: _manufacturer_names(lang)))
+    return cache.get((run_ids('items', 'vehicles'), T.cache_version()))
+
+
+def _manufacturer_names(lang: str = DEFAULT_LANG) -> dict:
+    """全部廠商 {代碼（大寫）: 翻譯}（不快取，見 manufacturer_names）。
 
     載具／物品主檔（Wiki）的廠商代碼跟翻譯包的 key 不一定一樣（例如起源、格雷），對不到的
     主檔代碼再用英文全名查（manufacturer_zh），還是不行就比英文名稱第一個字，只有唯一一筆才用。

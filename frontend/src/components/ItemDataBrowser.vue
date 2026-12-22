@@ -28,7 +28,8 @@
                 <SortTh v-if="cols.show('manufacturer')" :sort="sort" field="manufacturer_name" class="d-none d-lg-table-cell">廠商</SortTh>
                 <!-- 拆解回收欄只有用「拆解材料」或「只看可拆解」篩選時才出現，依所選材料的回收量（SCU 加總）排序 -->
                 <SortTh v-if="cols.show('dismantle') && (showDismantle)" :sort="sort" field="dismantle_scu" class="text-end">拆解回收</SortTh>
-                <th v-if="cols.show('price')" class="text-end pe-3 text-nowrap">最低價</th>
+                <th v-if="cols.show('price')" class="text-end text-nowrap">最低價</th>
+                <th class="pe-3"><span class="visually-hidden">操作</span></th>
               </tr>
             </thead>
             <tbody>
@@ -57,7 +58,6 @@
                         <span v-if="it.name_zh" class="sf-name__en">{{ it.name }}</span>
                         <!-- 同名的物品不只一筆（例如不同尺寸、某船專用版）：列出差異分辨，只有同名時才顯示 -->
                         <span v-if="it.same_name > 1" class="sf-name__en idb-same">{{ sameNameHint(it) }}</span>
-                        <WikeloButton :uuids="[it._id]" :name="it.name_zh || it.name" button-class="mt-1" />
                         <!-- 拆解會回收的材料（有選材料時只列那幾種；後端 dismantle_hits） -->
                         <span v-if="it.dismantle_hits?.length" class="d-block small text-muted">
                           拆解回收：{{ dismantleHits(it.dismantle_hits, filters?.dismantle).join('、') }}
@@ -69,9 +69,16 @@
                     <td v-if="cols.show('grade')" class="d-none d-md-table-cell" data-label="等級">{{ it.grade ?? '—' }}</td>
                     <td v-if="cols.show('manufacturer')" class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="it.manufacturer_name" :code="it.manufacturer_code" /></td>
                     <td v-if="cols.show('dismantle') && (showDismantle)" class="text-end text-nowrap" data-label="拆解回收">{{ fmtScu(dismantleScu(it)) }}</td>
-                    <td v-if="cols.show('price')" class="text-end text-nowrap pe-3" data-label="最低價">
+                    <td v-if="cols.show('price')" class="text-end text-nowrap" data-label="最低價">
                       <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }} 起</template>
                       <template v-else>—</template>
+                    </td>
+                    <!-- 操作：願望清單（登入才有）、維克洛（有交易才有）；點按鈕不展開整列（按鈕自己 stop） -->
+                    <td class="text-end pe-3 sf-stack__actions">
+                      <RowActions :label="it.name_zh || it.name">
+                        <WishlistButton kind="item" :ref-id="it._id" :name="it.name_zh || it.name" />
+                        <WikeloButton :uuids="[it._id]" :name="it.name_zh || it.name" />
+                      </RowActions>
                     </td>
                   </tr>
                   <tr v-if="openId === it._id" class="sf-stack__detail">
@@ -99,6 +106,8 @@
 import { sameNameHint } from '@/utils/itemSameName'
 import MfrTag from '@/components/MfrTag.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
+import WishlistButton from '@/components/WishlistButton.vue'
+import RowActions from '@/components/RowActions.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
 import SortSelect from '@/components/SortSelect.vue'
@@ -180,7 +189,7 @@ const cols = useColumns(props.urlPrefix, [
   { key: 'grade', label: '等級' }, { key: 'manufacturer', label: '廠商' }, { key: 'dismantle', label: '拆解回收' },
   { key: 'price', label: '最低價' },
 ])
-const colCount = computed(() => (showDismantle.value ? 7 : 6))
+const colCount = computed(() => (showDismantle.value ? 8 : 7))
 const { isPhone } = useBreakpoint()
 function toggle(it) {
   openId.value = openId.value === it._id ? '' : it._id

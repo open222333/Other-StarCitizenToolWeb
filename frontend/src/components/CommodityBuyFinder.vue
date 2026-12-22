@@ -57,10 +57,14 @@
 
         <div v-if="selected.length" class="cbf-picked mt-2">
           <span class="small text-muted me-1">已選 {{ selected.length }} / {{ maxSelected }}</span>
-          <button v-for="c in selectedCommodities" :key="c.id" type="button" class="btn btn-sm btn-warning"
-            :aria-label="`取消勾選 ${commodityLabel(c)}`" @click="toggle(c.id, false)">
-            {{ commodityZh(c.name) || c.name }}<i class="bi bi-x-lg ms-1"></i>
-          </button>
+          <!-- 已勾選的商品：取消勾選＋願望清單（登入才有，只放圖示） -->
+          <span v-for="c in selectedCommodities" :key="c.id" class="cbf-pick">
+            <button type="button" class="btn btn-sm btn-warning"
+              :aria-label="`取消勾選 ${commodityLabel(c)}`" @click="toggle(c.id, false)">
+              {{ commodityZh(c.name) || c.name }}<i class="bi bi-x-lg ms-1"></i>
+            </button>
+            <WishlistButton kind="commodity" :ref-id="c.id" :name="commodityZh(c.name) || c.name" icon />
+          </span>
         </div>
 
         <SfState :loading="loading" :error="loadFailed ? '讀取商品清單失敗。' : ''" :empty="!commodities.length"
@@ -149,6 +153,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SfState from '@/components/SfState.vue'
+import WishlistButton from '@/components/WishlistButton.vue'
 import {
   commodityLabel, commodityZh, fmtAuec, fmtScu, fmtUexTime, loadCommodityZh, loadLocationZh,
   locationLabel, locationPathFull, uexStatusLabel,
@@ -356,6 +361,7 @@ useUrlSync(props.urlPrefix, {
 
 <style scoped>
 .cbf-picked { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.cbf-pick { display: inline-flex; gap: .2rem; }
 /* 商品格狀清單：寬度自動排欄（手機 2 欄） */
 /* 商品清單：多欄、每項一行（不加外框） */
 .cbf-list {

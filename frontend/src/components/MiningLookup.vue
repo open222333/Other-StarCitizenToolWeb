@@ -210,7 +210,7 @@
               可能出現地點：
               <span v-for="loc in c.locations" :key="loc.system + '/' + loc.location_name"
                 class="sf-chip sf-chip--accent me-1" :title="loc.system">
-                {{ locationLabel(loc) }}
+                {{ depositPlaceLabel(loc) }}
               </span>
             </p>
             <template v-if="c.own.length">
@@ -356,7 +356,8 @@ function depositLabel(d) {
   return d.deposit_name
 }
 
-function locationLabel(loc) {
+// 礦床地點（傳地點物件，中文用後端給的 location_name_zh）；跟 utils/uexCommodity.js 的 locationLabel（傳名稱字串）不同
+function depositPlaceLabel(loc) {
   if (loc.location_name_zh) return `${loc.location_name_zh}（${loc.location_name}）`
   return loc.location_name
 }

@@ -465,7 +465,9 @@ class Fleet:
         except Exception:
             return None
         rows = list(cls._col().find({'player_id': pid, 'deleted_at': None}, {'vehicle_uuid': 1, 'quantity': 1}))
-        masters = VehicleMaster.by_ids(r.get('vehicle_uuid') for r in rows)
+        # 只要官網價：直接查 msrp，不走 by_ids（它會順便查中文名稱、角色、圖片）
+        uuids = list({r.get('vehicle_uuid') for r in rows if r.get('vehicle_uuid')})
+        masters = {d['_id']: d for d in VehicleMaster._col().find({'_id': {'$in': uuids}}, {'msrp': 1})} if uuids else {}
         ships, usd, missing = 0, 0.0, 0
         for r in rows:
             qty = int(r.get('quantity') or 0)

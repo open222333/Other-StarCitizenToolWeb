@@ -160,30 +160,38 @@
           <td class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(row.vehicle?.uex_price?.rent_min) }}</td>
           <td class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(row.vehicle)) }}</td>
           <td class="text-end" data-label="數量">{{ row.quantity }}</td>
-          <td class="text-end text-nowrap pe-3 sf-stack__actions">
-            <!-- 有貨物網格資料的船：跳出視窗看 3D 貨艙網格 -->
-            <CargoGridButton :fetcher="playerAuth.playerFetch" :vehicle-uuid="row.vehicle_uuid"
-              :name="row.vehicle?.name_zh || row.name" button-class="me-2" />
-            <button type="button" class="btn btn-sm btn-info me-2"
-              :aria-label="`編輯 ${row.vehicle?.name_zh || row.name}`" @click="openFleetEdit(row)">
-              <i class="bi bi-pencil-square me-1"></i>編輯
-            </button>
-            <button type="button" class="btn btn-sm btn-info me-2"
-              :aria-expanded="openMyFleet.has(row._id) ? 'true' : 'false'" @click="toggleMyFleet(row._id)">
-              <i class="bi me-1" :class="openMyFleet.has(row._id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
-            </button>
-            <template v-if="confirmDeleteKey === `fleet:${row._id}`">
-              <span class="me-2">確定刪除全部 {{ row.quantity }} 艘？</span>
-              <button type="button" class="btn btn-sm btn-danger me-2" :disabled="deletingKey === `fleet:${row._id}`"
-                :aria-label="`確定刪除 ${row.vehicle?.name_zh || row.name}（全部 ${row.quantity} 艘）`" @click="removeFleet(row)">
-                <span v-if="deletingKey === `fleet:${row._id}`" class="spinner-border spinner-border-sm me-1"></span>刪除
-              </button>
-              <button type="button" class="btn btn-sm btn-secondary" :disabled="deletingKey === `fleet:${row._id}`"
-                @click="confirmDeleteKey = ''">取消</button>
-            </template>
-            <button v-else type="button" class="btn btn-sm btn-danger"
-              :aria-label="`刪除 ${row.vehicle?.name_zh || row.name}（全部 ${row.quantity} 艘）`"
-              @click="confirmDeleteKey = `fleet:${row._id}`">刪除</button>
+          <!-- 常用的「編輯」「詳細」直接放，貨艙網格、刪除收進「更多」（手機卡片全部列出，見 components/RowActions.vue）；
+               按了刪除後確認按鈕換到前面 -->
+          <td class="text-end pe-3 sf-stack__actions">
+            <RowActions :label="row.vehicle?.name_zh || row.name">
+              <template v-if="confirmDeleteKey === `fleet:${row._id}`">
+                <span>確定刪除全部 {{ row.quantity }} 艘？</span>
+                <button type="button" class="btn btn-sm btn-danger" :disabled="deletingKey === `fleet:${row._id}`"
+                  :aria-label="`確定刪除 ${row.vehicle?.name_zh || row.name}（全部 ${row.quantity} 艘）`" @click="removeFleet(row)">
+                  <span v-if="deletingKey === `fleet:${row._id}`" class="spinner-border spinner-border-sm me-1"></span>刪除
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary" :disabled="deletingKey === `fleet:${row._id}`"
+                  @click="confirmDeleteKey = ''">取消</button>
+              </template>
+              <template v-else>
+                <button type="button" class="btn btn-sm btn-info"
+                  :aria-label="`編輯 ${row.vehicle?.name_zh || row.name}`" @click="openFleetEdit(row)">
+                  <i class="bi bi-pencil-square me-1"></i>編輯
+                </button>
+                <button type="button" class="btn btn-sm btn-info"
+                  :aria-expanded="openMyFleet.has(row._id) ? 'true' : 'false'" @click="toggleMyFleet(row._id)">
+                  <i class="bi me-1" :class="openMyFleet.has(row._id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
+                </button>
+              </template>
+              <template #more>
+                <!-- 有貨物網格資料的船：跳出視窗看 3D 貨艙網格 -->
+                <CargoGridButton :fetcher="playerAuth.playerFetch" :vehicle-uuid="row.vehicle_uuid"
+                  :name="row.vehicle?.name_zh || row.name" />
+                <button v-if="confirmDeleteKey !== `fleet:${row._id}`" type="button" class="btn btn-sm btn-danger"
+                  :aria-label="`刪除 ${row.vehicle?.name_zh || row.name}（全部 ${row.quantity} 艘）`"
+                  @click="confirmDeleteKey = `fleet:${row._id}`"><i class="bi bi-trash me-1"></i>刪除</button>
+              </template>
+            </RowActions>
           </td>
         </tr>
         <tr v-if="openMyFleet.has(row._id)" class="sf-stack__detail">
@@ -231,6 +239,7 @@ import ShipImage from '@/components/ShipImage.vue'
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
 import MfrTag from '@/components/MfrTag.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
+import RowActions from '@/components/RowActions.vue'
 import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
 
 

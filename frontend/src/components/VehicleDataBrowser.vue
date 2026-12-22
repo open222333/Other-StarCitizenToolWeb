@@ -106,23 +106,29 @@
             <td v-if="v.is_concept" class="text-end text-nowrap pe-3 sf-stack__actions">
               <ShipPriceButton :fetcher="fetcher" :price-key="v.price_key" :name="v.name_zh || v.name" />
             </td>
-            <td v-else class="text-end text-nowrap pe-3 sf-stack__actions">
-              <WikeloButton :uuids="[v._id]" :names="wikeloNames(v)" :name="v.name_zh || v.name" button-class="me-2" />
-              <DefaultLoadoutButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" button-class="me-2" />
-              <CargoGridButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" button-class="me-2" />
-              <ShipPriceButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" button-class="me-2" />
-              <button type="button" class="btn btn-sm me-2" :class="compare.has(v._id) ? 'btn-primary' : 'btn-info'"
-                :aria-pressed="compare.has(v._id) ? 'true' : 'false'" @click="toggleCompare(v)">
-                <i class="bi me-1" :class="compare.has(v._id) ? 'bi-check-lg' : 'bi-distribute-horizontal'"></i>{{ compare.has(v._id) ? '已加入比較' : '加入比較' }}
-              </button>
-              <button type="button" class="btn btn-sm btn-info me-2" :aria-expanded="openId === v._id ? 'true' : 'false'"
-                @click="openId = openId === v._id ? '' : v._id">
-                <i class="bi me-1" :class="openId === v._id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
-              </button>
-              <button v-if="canRegister && !isRegistered(v)" type="button" class="btn btn-sm btn-success"
-                :disabled="submitting" :aria-label="`登記 ${v.name_zh || v.name} 到我的艦隊`" @click="register([v._id], 1)">
-                <i class="bi bi-plus-lg me-1"></i>登記
-              </button>
+            <!-- 常用的「詳細」「登記」直接放，其他收進「更多」（手機卡片全部列出，見 components/RowActions.vue） -->
+            <td v-else class="text-end pe-3 sf-stack__actions">
+              <RowActions :label="v.name_zh || v.name">
+                <button type="button" class="btn btn-sm btn-info" :aria-expanded="openId === v._id ? 'true' : 'false'"
+                  @click="openId = openId === v._id ? '' : v._id">
+                  <i class="bi me-1" :class="openId === v._id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
+                </button>
+                <button v-if="canRegister && !isRegistered(v)" type="button" class="btn btn-sm btn-success"
+                  :disabled="submitting" :aria-label="`登記 ${v.name_zh || v.name} 到我的艦隊`" @click="register([v._id], 1)">
+                  <i class="bi bi-plus-lg me-1"></i>登記
+                </button>
+                <template #more>
+                  <WishlistButton kind="vehicle" :ref-id="v._id" :name="v.name_zh || v.name" />
+                  <button type="button" class="btn btn-sm" :class="compare.has(v._id) ? 'btn-primary' : 'btn-info'"
+                    :aria-pressed="compare.has(v._id) ? 'true' : 'false'" @click="toggleCompare(v)">
+                    <i class="bi me-1" :class="compare.has(v._id) ? 'bi-check-lg' : 'bi-distribute-horizontal'"></i>{{ compare.has(v._id) ? '已加入比較' : '加入比較' }}
+                  </button>
+                  <ShipPriceButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+                  <DefaultLoadoutButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+                  <CargoGridButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+                  <WikeloButton :uuids="[v._id]" :names="wikeloNames(v)" :name="v.name_zh || v.name" />
+                </template>
+              </RowActions>
             </td>
           </tr>
           <tr v-if="openId === v._id" class="sf-stack__detail">
@@ -183,6 +189,7 @@
               <DefaultLoadoutButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
               <CargoGridButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
               <ShipPriceButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
+              <WishlistButton kind="vehicle" :ref-id="v._id" :name="v.name_zh || v.name" />
               <button type="button" class="btn btn-sm" :class="compare.has(v._id) ? 'btn-primary' : 'btn-info'"
                 :aria-pressed="compare.has(v._id) ? 'true' : 'false'" @click="toggleCompare(v)">
                 <i class="bi me-1" :class="compare.has(v._id) ? 'bi-check-lg' : 'bi-distribute-horizontal'"></i>{{ compare.has(v._id) ? '已加入比較' : '加入比較' }}</button>
@@ -258,6 +265,8 @@ import { COMPARE_MAX, useShipCompare } from '@/composables/useShipCompare'
 import CargoGridButton from '@/components/CargoGridButton.vue'
 import DefaultLoadoutButton from '@/components/DefaultLoadoutButton.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
+import WishlistButton from '@/components/WishlistButton.vue'
+import RowActions from '@/components/RowActions.vue'
 import ShipPriceButton from '@/components/ShipPriceButton.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { fmtAuec, fmtUsd, auecPerUsd, fmtAuecPerUsd, vehicleRangeParams } from '@/utils/uexCommodity'

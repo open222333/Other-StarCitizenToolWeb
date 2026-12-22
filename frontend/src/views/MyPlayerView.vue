@@ -572,6 +572,7 @@
     </div>
 
     <MyFleetPane />
+    <MyWishlistPane />
 
     <!-- ══════════ 礦物參考查詢 ══════════ -->
 
@@ -689,6 +690,7 @@
 import { toast } from '@/utils/toast'
 import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
 import { clearMyBlueprints } from '@/utils/myBlueprints'
+import { clearMyWishlist } from '@/utils/myWishlist'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import NewsBoard from '@/components/NewsBoard.vue'
 import GameVersionBadge from '@/components/GameVersionBadge.vue'
@@ -710,7 +712,7 @@ import { itemTypeOption, itemTypeTreeOptions, loadItemTypeZh } from '@/utils/ite
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { copyText } from '@/utils/clipboard'
 import { REP_PRESETS, keepIn, repFacetFor, repMaxOf, repScopeOptions, standingOptions } from '@/utils/missionRepFilter'
-import { auecPerUsd, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
+import { auecPerUsd, fmtAuec, fmtAuecPerUsd, fmtUsd, locationLabel, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfBackToTop from '@/components/SfBackToTop.vue'
@@ -763,6 +765,7 @@ import { useMyBlueprintList } from '@/composables/useMyBlueprintList'
 import MyWarehousePane from '@/components/MyWarehousePane.vue'
 import MyBlueprintsPane from '@/components/MyBlueprintsPane.vue'
 import MyFleetPane from '@/components/MyFleetPane.vue'
+import MyWishlistPane from '@/components/MyWishlistPane.vue'
 
 // 倉庫（共用篩選、物品庫存、庫存紀錄；composables/useMyInventory.js）
 const myInventoryState = useMyInventory({ get playerAuth() { return playerAuth }, get locLabel() { return locLabel }, get historyOpen() { return historyOpen }, get loadHistory() { return loadHistory } })
@@ -800,8 +803,8 @@ function openBpMissions(bp) {
 const scifiTheme = useScifiThemeStore()
 
 function locZh(en) { return translate('location', en) }
-// 中文為主、英文為輔：「中文（English）」，沒有中文就只有英文
-function locLabel(en) { const zh = locZh(en); return zh && zh !== en ? `${zh}（${en}）` : en }
+// 中文為主、英文為輔：「中文（English）」，沒有中文就只有英文（全站共用 utils/uexCommodity.js 的 locationLabel）
+const locLabel = locationLabel
 
 
 // 主分頁。目前都沒有下層分頁（subTabs，保留機制備用），
@@ -1308,6 +1311,7 @@ function logout() {
   loggingOut = true
   playerAuth.clearAuth()
   clearMyBlueprints()
+  clearMyWishlist()
   const tab = activeTabMeta.value?.member ? undefined : activeTab.value
   window.location.replace(router.resolve({ path: PLAYER_HOME, query: tab ? { tab } : {} }).href)
 }

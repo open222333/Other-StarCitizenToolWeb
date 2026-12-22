@@ -97,18 +97,23 @@
                     <td class="text-end pe-3 sf-stack__actions">
                       <!-- 用在哪些藍圖／任務、買賣價格（收購＝礦物回波的售價表＋購買地點）、精煉（產量加成＋方式＋試算）都是跳出視窗；
                            售價與精煉跟工具箱「礦物回波」同一套（MineralSellPanel／MineralRefinePanel） -->
-                      <button type="button" class="btn btn-sm btn-secondary text-nowrap me-1" aria-haspopup="dialog"
-                        @click="openRelated(m, 'bp')"><i class="bi bi-hammer me-1"></i>藍圖</button>
-                      <button type="button" class="btn btn-sm btn-secondary text-nowrap me-1" aria-haspopup="dialog"
-                        @click="openRelated(m, 'ms')"><i class="bi bi-flag me-1"></i>任務</button>
-                      <button v-if="m.uex" type="button" class="btn btn-sm btn-success text-nowrap me-1" aria-haspopup="dialog"
-                        @click="openMarket(m, 'sell')"><i class="bi bi-currency-dollar me-1"></i>買賣價格</button>
-                      <button type="button" class="btn btn-sm btn-primary text-nowrap me-1" aria-haspopup="dialog"
-                        @click="openMarket(m, 'refine')"><i class="bi bi-tools me-1"></i>精煉</button>
-                      <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-expanded="openKey === m.key ? 'true' : 'false'"
-                        @click="toggle(m)">
-                        <i class="bi me-1" :class="openKey === m.key ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
-                      </button>
+                      <RowActions :label="m.name_zh || m.name">
+                        <button v-if="m.uex" type="button" class="btn btn-sm btn-success text-nowrap" aria-haspopup="dialog"
+                          @click="openMarket(m, 'sell')"><i class="bi bi-currency-dollar me-1"></i>買賣價格</button>
+                        <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-expanded="openKey === m.key ? 'true' : 'false'"
+                          @click="toggle(m)">
+                          <i class="bi me-1" :class="openKey === m.key ? 'bi-chevron-up' : 'bi-chevron-down'"></i>詳細
+                        </button>
+                        <template #more>
+                          <button type="button" class="btn btn-sm btn-primary text-nowrap" aria-haspopup="dialog"
+                            @click="openMarket(m, 'refine')"><i class="bi bi-tools me-1"></i>精煉</button>
+                          <button type="button" class="btn btn-sm btn-secondary text-nowrap" aria-haspopup="dialog"
+                            @click="openRelated(m, 'bp')"><i class="bi bi-hammer me-1"></i>藍圖</button>
+                          <button type="button" class="btn btn-sm btn-secondary text-nowrap" aria-haspopup="dialog"
+                            @click="openRelated(m, 'ms')"><i class="bi bi-flag me-1"></i>任務</button>
+                          <WishlistButton v-if="m.uex?.id" kind="commodity" :ref-id="m.uex.id" :name="m.name_zh || m.name" />
+                        </template>
+                      </RowActions>
                     </td>
                   </tr>
                   <tr v-if="openKey === m.key" class="sf-stack__detail">
@@ -180,7 +185,7 @@
             <div class="mdb-sec">收購（售價）</div>
             <MineralSellPanel :key="`s-${marketTarget.group.resource_key}`" :market="market" :group="marketTarget.group" show-empty />
             <div class="mdb-sec mt-3">購買</div>
-            <MineralPrices :key="`b-${marketTarget.group.resource_key}`" :uex="marketTarget.group.uex" :fetcher="fetcher" :sides="['buy']" />
+            <MineralBuyPanel :key="`b-${marketTarget.group.resource_key}`" :uex="marketTarget.group.uex" :fetcher="fetcher" />
           </template>
         </SfModal>
         <SfModal :id="`${marketUid}-refine`" v-model:open="refineOpen" width="1000px" icon="bi bi-hammer"
@@ -264,6 +269,8 @@
 </template>
 
 <script setup>
+import RowActions from '@/components/RowActions.vue'
+import WishlistButton from '@/components/WishlistButton.vue'
 import { filterByName } from '@/utils/nameSearch'
 import { computed, reactive, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
@@ -272,7 +279,7 @@ import SfState from '@/components/SfState.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
-import MineralPrices from '@/components/MineralPrices.vue'
+import MineralBuyPanel from '@/components/MineralBuyPanel.vue'
 import MineralSellPanel from '@/components/MineralSellPanel.vue'
 import MineralRefinePanel from '@/components/MineralRefinePanel.vue'
 import SfModal from '@/components/SfModal.vue'

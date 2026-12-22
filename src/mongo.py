@@ -284,6 +284,9 @@ def ensure_indexes():
 
     # ── 艦隊名冊（玩家擁有的船／載具，見 src/models/fleet.py）──────────
     db['fleet'].create_index('player_id')
+    # 願望清單（src/models/wishlist.py）：同一位玩家的同一樣東西只能一筆
+    db['wishlist'].create_index([('player_id', ASCENDING), ('kind', ASCENDING), ('ref_id', ASCENDING)], unique=True)
+    db['wishlist'].create_index([('player_id', ASCENDING), ('created_at', DESCENDING)])
     db['fleet'].create_index('vehicle_uuid')
     _ensure_fleet_unique_index(db)
 
