@@ -113,7 +113,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
-import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
+import { urlArr, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
 import { loadTranslations, translate } from '@/utils/translations'
 
 defineEmits(['registered'])
@@ -202,14 +202,13 @@ useUrlSync(props.urlPrefix, {
     scopeSel.value = urlArr(q.scope)
     typeSel.value = urlArr(q.t)
     if (q.hm) hasMissions.value = urlStr(q.hm) === 'all' ? [] : urlArr(q.hm)
-    if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+    sortFromUrl(sort, q)
     openId.value = urlStr(q.o)
   },
   write: () => ({
     q: query.value.trim(), scope: scopeSel.value, t: typeSel.value,
     hm: hasMissions.value.length === 1 && hasMissions.value[0] === '1' ? '' : hasMissions.value.length ? hasMissions.value : 'all',
-    s: sort.sortKey.value === 'name' && sort.sortDir.value === 'asc' ? '' : sort.sortKey.value,
-    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '', o: openId.value,
+    ...sortToUrl(sort, 'name'), o: openId.value,
   }),
 })
 </script>

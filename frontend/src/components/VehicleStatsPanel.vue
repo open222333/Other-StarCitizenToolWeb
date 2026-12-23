@@ -34,7 +34,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { getJson } from '@/utils/getJson'
+import { cachedVehicleStats, FACE_LABEL, hasValue, loadVehicleStats } from '@/utils/vehicleStats'
 import { fmtNum } from '@/utils/navFormat'
 import { DMG_LABEL } from '@/utils/loadoutConst'
 
@@ -43,23 +43,21 @@ const props = defineProps({
   fetcher: { type: Function, required: true },
 })
 
-// 同一艘查過就記著（展開、收起再展開不重查）
-const cache = new Map()
+// 同一艘查過就記著（utils/vehicleStats.js 全站一份，跟比較視窗共用）
 const s = ref(null)
 const loading = ref(false)
 const partsOpen = ref(false)
 
 async function load(uuid) {
   if (!uuid) return
-  if (cache.has(uuid)) {
-    s.value = cache.get(uuid)
+  const hit = cachedVehicleStats(uuid)
+  if (hit !== undefined) {
+    s.value = hit
     return
   }
   loading.value = true
-  const r = await getJson(props.fetcher, `/item/vehicles/${encodeURIComponent(uuid)}/stats`)
+  const data = await loadVehicleStats(props.fetcher, uuid)
   loading.value = false
-  const data = r.ok ? r.data : null
-  cache.set(uuid, data)
   if (uuid === props.vehicleUuid) s.value = data
 }
 watch(() => props.vehicleUuid, load, { immediate: true })
@@ -68,8 +66,7 @@ const CHIP_KEYS = ['physical', 'energy', 'distortion']
 const dmgChips = d => CHIP_KEYS.filter(k => d?.[k]).map(k => ({ k, label: DMG_LABEL[k], text: fmtNum(d[k]) }))
 const multChips = m => CHIP_KEYS.filter(k => m?.[k] != null && m[k] !== 1)
   .map(k => ({ k, label: DMG_LABEL[k], text: `${m[k] < 1 ? '-' : '+'}${fmtNum(Math.abs(1 - m[k]) * 100)}%` }))
-const FACE_LABEL = { Quadrant: '四面護盾', Bubble: '單面護盾', FrontBack: '前後護盾' }
-const has = v => v !== null && v !== undefined && v !== '' && !(typeof v === 'number' && Number.isNaN(v))
+const has = hasValue
 const unit = (v, u, d = 0) => (has(v) ? `${fmtNum(v, d)}${u ? ` ${u}` : ''}` : null)
 const triple = (arr, u, d = 0) => (Array.isArray(arr) && arr.some(has) ? `${arr.map(v => (has(v) ? fmtNum(v, d) : '—')).join(' × ')} ${u}` : null)
 

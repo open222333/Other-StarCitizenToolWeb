@@ -133,7 +133,10 @@ def sync() -> dict:
         last = None
         for api_key in keys:
             try:
-                rows = _fetch(meta['base_url'], api_key)
+                base_url = config.base_url_of(key, cfg['providers'][key])
+                if not base_url:
+                    raise ModelSyncError('還沒填帳號 ID')
+                rows = _fetch(base_url, api_key)
                 if meta.get('free_only'):
                     rows = [r for r in rows if isinstance(r, dict) and _free_with_tools(r)]
                 out[key] = save(key, rows)

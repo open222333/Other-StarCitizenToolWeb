@@ -369,6 +369,7 @@
 </template>
 
 <script setup>
+import { dateTime } from '@/utils/format'
 import { unlockInput } from '@/utils/secretInput'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -734,11 +735,7 @@ function statsLabel(job) {
   return parts.join(' · ')
 }
 
-function fmtTime(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return isNaN(d) ? iso : d.toLocaleString()
-}
+const fmtTime = iso => dateTime(iso, { empty: '—' })   // utils/format.js（X3）
 function fmtDuration(s) {
   if (s === null || s === undefined) return '—'
   if (s < 60) return `${s} 秒`

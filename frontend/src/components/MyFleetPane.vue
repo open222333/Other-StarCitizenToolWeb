@@ -18,6 +18,8 @@
         <i class="bi bi-filetype-json me-1"></i><span class="sf-btn-text">JSON 匯入</span>
       </button>
       <button class="btn btn-sm btn-primary" @click="loadFleet" aria-label="重新整理"><i class="bi bi-arrow-clockwise me-1"></i><span class="sf-btn-text">重新整理</span></button>
+      <!-- 顯示方式：資料列／卡片（Y6；全站艦船列表共用一個設定，composables/useShipView.js） -->
+      <ViewModeToggle v-model="shipView" class="ms-auto" />
     </div>
 
     <!-- 共用搜尋：同一組條件同時篩「我的艦隊」跟「登記船艦資料」（開視窗時用 Teleport 移進視窗） -->
@@ -110,8 +112,37 @@
     <div v-else-if="fleet.length && !filteredFleet.length" class="text-muted small">沒有符合篩選條件的船／載具。</div>
     <!-- 列表外觀跟倉庫、藍圖一致：卡片＋hover 表格＋表頭排序；「詳細」展開船艦資訊、數量與每一艘的識別名稱／配件網址 -->
     <template v-else-if="fleet.length">
-    <SortSelect v-if="isPhone" class="mb-2" :sort="myFleetSort" :options="MY_FLEET_SORT_OPTIONS" />
-    <div class="card scifi-card">
+    <SortSelect v-if="isPhone || shipView === 'cards'" class="mb-2" :sort="myFleetSort" :options="MY_FLEET_SORT_OPTIONS" />
+    <!-- 卡片模式：VehicleCard（船圖＋重點欄位），「詳細」開跳出視窗 -->
+    <VehicleCardGrid v-if="shipView === 'cards'">
+      <VehicleCard v-for="row in myFleetSort.sorted.value" :key="row._id" :vehicle="cardVehicle(row)">
+        <template #badges>
+          <span class="sf-chip sf-chip--accent ms-1">× {{ row.quantity }}</span>
+          <span v-if="row.vehicle && row.vehicle.is_current === false" class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
+        </template>
+        <template #extra>
+          <VehicleLoadoutLinks v-for="u in fleetUnitLoadouts(row)" :key="u.n" :links="u.links" :prefix="u.prefix"
+            button-class="btn-loadout" hide-label />
+        </template>
+        <template #actions>
+          <template v-if="confirmDeleteKey === `fleet:${row._id}`">
+            <span class="small">確定刪除全部 {{ row.quantity }} 艘？</span>
+            <button type="button" class="btn btn-sm btn-danger" :disabled="deletingKey === `fleet:${row._id}`" @click="removeFleet(row)">刪除</button>
+            <button type="button" class="btn btn-sm btn-secondary" @click="confirmDeleteKey = ''">取消</button>
+          </template>
+          <template v-else>
+            <button type="button" class="btn btn-sm btn-info" :aria-label="`編輯 ${row.vehicle?.name_zh || row.name}`" @click="openFleetEdit(row)">
+              <i class="bi bi-pencil-square me-1"></i>編輯</button>
+            <button type="button" class="btn btn-sm btn-info" aria-haspopup="dialog" @click="cardDetail = row">
+              <i class="bi bi-info-circle me-1"></i>詳細</button>
+            <CargoGridButton :fetcher="playerAuth.playerFetch" :vehicle-uuid="row.vehicle_uuid" :name="row.vehicle?.name_zh || row.name" />
+            <button type="button" class="btn btn-sm btn-danger" :aria-label="`刪除 ${row.vehicle?.name_zh || row.name}（全部 ${row.quantity} 艘）`"
+              @click="confirmDeleteKey = `fleet:${row._id}`"><i class="bi bi-trash me-1"></i>刪除</button>
+          </template>
+        </template>
+      </VehicleCard>
+    </VehicleCardGrid>
+    <div v-else class="card scifi-card">
     <div class="card-body p-0">
     <div style="overflow-x: auto">
     <table class="table table-hover align-middle mb-0 sf-stack">
@@ -223,12 +254,32 @@
     </div>
     </div>
     </template>
+    <!-- 卡片模式的「詳細」：跟資料列展開的內容一樣 -->
+    <Teleport to="body">
+      <div class="scifi-page myfleet-host">
+        <SfModal id="myfleet-card-detail" :open="!!cardDetail" :title="cardDetail ? (cardDetail.vehicle?.name_zh || cardDetail.name) : ''"
+          icon="bi bi-rocket-takeoff" width="1000px" @update:open="v => { if (!v) cardDetail = null }">
+          <template v-if="cardDetail">
+            <ShipImage v-if="cardDetail.vehicle?.image" :image="cardDetail.vehicle.image" size="medium"
+              :alt="cardDetail.vehicle?.name_zh || cardDetail.name" credit class="myfleet-img" />
+            <div class="myfleet-info">
+              <div v-for="f in fleetInfoFields(cardDetail.vehicle)" :key="f.label" class="myfleet-info__item">
+                <span class="myfleet-info__label">{{ f.label }}</span>
+                <span class="myfleet-info__value">{{ f.value }}</span>
+              </div>
+            </div>
+            <div v-if="cardDetail.vehicle?.note" class="sf-tree-info vehicle-note">{{ cardDetail.vehicle.note }}</div>
+            <VehicleStatsPanel v-if="cardDetail.vehicle_uuid" :vehicle-uuid="cardDetail.vehicle_uuid" :fetcher="playerAuth.playerFetch" />
+          </template>
+        </SfModal>
+      </div>
+    </Teleport>
     </div>
   </div>
 </template>
 
 <script setup>
-import { inject } from 'vue'
+import { inject, ref } from 'vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
@@ -241,6 +292,17 @@ import MfrTag from '@/components/MfrTag.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
 import RowActions from '@/components/RowActions.vue'
 import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'
+import VehicleCard from '@/components/VehicleCard.vue'
+import VehicleCardGrid from '@/components/VehicleCardGrid.vue'
+import ViewModeToggle from '@/components/ViewModeToggle.vue'
+import SfModal from '@/components/SfModal.vue'
+import { useShipView } from '@/composables/useShipView'
+
+// 顯示方式（資料列／卡片，全站艦船列表共用）與卡片模式的「詳細」視窗
+const shipView = useShipView()
+const cardDetail = ref(null)
+// 卡片用的載具資料：主檔對不到時用登記的名稱
+const cardVehicle = row => ({ ...(row.vehicle || {}), name: row.vehicle?.name || row.name })
 
 
 const {

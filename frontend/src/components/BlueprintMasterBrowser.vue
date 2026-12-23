@@ -46,24 +46,17 @@
           @update:model-value="v => { selectedTypes = v; reload(0) }" />
       </AdminSearchField>
       <AdminSearchField label="預設可用" :for-id="`${uid}-available`" col="col-6 col-md-3 col-xl-2">
-        <select :id="`${uid}-available`" v-model="availableSel" class="form-select form-select-sm" @change="reload(0)">
-          <option value="">全部</option>
-          <option value="1">是</option>
-          <option value="0">否</option>
-        </select>
+        <SfChoice :id="`${uid}-available`" :model-value="availableSel" :options="YES_NO_CHOICES" label="預設可用"
+          @update:model-value="v => { availableSel = v; reload(0) }" />
       </AdminSearchField>
       <AdminSearchField label="解鎖任務" :for-id="`${uid}-has-missions`" col="col-6 col-md-3 col-xl-2">
-        <select :id="`${uid}-has-missions`" v-model="hasMissionsOnly" class="form-select form-select-sm" @change="reload(0)">
-          <option :value="false">全部</option>
-          <option :value="true">需任務解鎖</option>
-        </select>
+        <div :id="`${uid}-has-missions`" class="sf-pills">
+          <SfToggle :model-value="hasMissionsOnly" @update:model-value="v => { hasMissionsOnly = v; reload(0) }">需任務解鎖</SfToggle>
+        </div>
       </AdminSearchField>
       <AdminSearchField v-if="!player" label="玩家頁面" :for-id="`${uid}-visible`" col="col-6 col-md-3 col-xl-2">
-        <select :id="`${uid}-visible`" v-model="playerVisible" class="form-select form-select-sm" @change="reload(0)">
-          <option value="">全部</option>
-          <option value="1">顯示</option>
-          <option value="0">不顯示</option>
-        </select>
+        <SfChoice :id="`${uid}-visible`" :model-value="playerVisible" :options="VISIBLE_CHOICES" label="玩家頁面"
+          @update:model-value="v => { playerVisible = v; reload(0) }" />
       </AdminSearchField>
       <template v-if="!player" #options>
         <SfToggle :model-value="missingZhOnly" @update:model-value="v => { missingZhOnly = v; reload(0) }">只看沒有中文</SfToggle>
@@ -257,6 +250,8 @@
 </template>
 
 <script setup>
+import SfChoice from '@/components/SfChoice.vue'
+import { VISIBLE_CHOICES, YES_NO_CHOICES } from '@/utils/adminChoices'
 import WikeloButton from '@/components/WikeloButton.vue'
 import { getJson as fetchJson } from '@/utils/getJson'
 import { registerBlueprints } from '@/utils/myBlueprints'

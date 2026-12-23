@@ -5,6 +5,7 @@
   貨物只能送到同一份合約的送貨地點；同一份合約可以拆給不同小隊，比最大貨艙還多的貨會拆成幾趟。
   結果四種方案（最快完成／總時間最少／總油量最少／站點平均：每個站點只給一隊、各隊航程平均）：
   分配表＋每隊的航段表／3D 星圖。
+  表單分三個分頁（小隊、合約、航線規劃）：小隊與合約是卡片，新增／編輯用跳出視窗；全部合約都沒填 SCU 時只出「站點平均」。
   表單記在這台瀏覽器（localStorage）。
 -->
 <template>
@@ -13,7 +14,90 @@
       <div class="card-body">
         <SfState :loading="base.loading.value" :error="base.error.value"
           :empty="base.loaded.value && !base.places.value.length" empty-text="尚無地點座標資料。" @retry="base.load">
-          <div class="row g-2">
+<!-- 三個分頁（R1）：小隊、合約各自是卡片清單（新增／編輯用跳出視窗），航線規劃放共同設定與「分析分配」 -->
+          <div class="btn-group btn-group-sm flex-wrap mb-3" role="tablist" aria-label="合約分配">
+            <button v-for="t in SECTIONS" :key="t.key" type="button" role="tab" class="btn btn-subtab"
+              :class="{ active: section === t.key }" :aria-selected="section === t.key ? 'true' : 'false'" @click="section = t.key">
+              <i :class="t.icon" class="me-1" aria-hidden="true"></i>{{ t.label }}
+              <span class="cp-tab-count">{{ t.key === 'squads' ? squads.length : t.key === 'contracts' ? contracts.length : '' }}</span>
+              <i v-if="showProblems && tabHasProblem(t.key)" class="bi bi-exclamation-triangle-fill text-warning ms-1" title="有沒填完的欄位"></i>
+            </button>
+          </div>
+
+          <!-- 小隊：卡片（名稱、船、起點），編輯／刪除 -->
+          <section v-show="section === 'squads'" aria-label="小隊">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <span class="cp-section-title cp-section-title--squad"><i class="bi bi-people me-1"></i>小隊 {{ squads.length }} / {{ MAX_SQUADS }}</span>
+              <span v-if="squads.length >= MAX_SQUADS" class="sf-chip">已達上限 {{ MAX_SQUADS }}</span>
+              <button type="button" class="btn btn-sm btn-success ms-auto" :disabled="squads.length >= MAX_SQUADS" aria-haspopup="dialog"
+                @click="addSquad"><i class="bi bi-plus-lg me-1"></i>新增小隊</button>
+            </div>
+            <div class="cp-cards">
+              <article v-for="(sq, i) in squads" :key="sq.key" class="cp-box cp-box--squad cp-card"
+                :class="{ 'cp-card--bad': showProblems && squadProblems(sq, i).length }">
+                <div class="cp-card__head">
+                  <span class="cp-squad-no">{{ i + 1 }}</span>
+                  <span class="cp-card__title">{{ squadName(sq, i) }}</span>
+                  <span v-if="sq.mine" class="sf-chip sf-chip--accent mb-0">我的小隊</span>
+                </div>
+                <dl class="cp-card__facts">
+                  <dt>船</dt><dd>{{ shipText(sq) || '未選' }}</dd>
+                  <dt>起點</dt><dd>{{ usesOwnStart(sq) ? (placeName(sq.start) || '未選') : '共同起點' }}</dd>
+                </dl>
+                <div v-if="showProblems && squadProblems(sq, i).length" class="small text-warning mb-2">
+                  <i class="bi bi-exclamation-triangle me-1"></i>{{ squadProblems(sq, i).join('、') }}</div>
+                <div class="cp-card__actions">
+                  <button type="button" class="btn btn-sm btn-info" aria-haspopup="dialog" @click="editSquad(i)">
+                    <i class="bi bi-pencil-square me-1"></i>編輯</button>
+                  <button type="button" class="btn btn-sm btn-danger" :disabled="squads.length <= 1"
+                    :aria-label="`刪除${squadName(sq, i)}`" @click="squads.splice(i, 1)"><i class="bi bi-trash me-1"></i>刪除</button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- 合約：卡片（名稱、開關、貨物摘要），編輯／刪除 -->
+          <section v-show="section === 'contracts'" aria-label="合約">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <span class="cp-section-title cp-section-title--contract"><i class="bi bi-file-earmark-text me-1"></i>合約 {{ contracts.length }} / {{ MAX_CONTRACTS }}</span>
+              <span v-if="contracts.some(c => !c.on)" class="sf-chip">規劃 {{ contracts.filter(c => c.on).length }} 份</span>
+              <span v-if="contracts.length >= MAX_CONTRACTS" class="sf-chip">已達上限 {{ MAX_CONTRACTS }}</span>
+              <button type="button" class="btn btn-sm btn-success ms-auto" :disabled="contracts.length >= MAX_CONTRACTS" aria-haspopup="dialog"
+                @click="addContract"><i class="bi bi-plus-lg me-1"></i>新增合約</button>
+            </div>
+            <SfState :empty="!contracts.length" empty-text="還沒有合約。">
+              <div class="cp-cards">
+                <article v-for="(c, ci) in contracts" :key="c.key" class="cp-box cp-box--contract cp-card"
+                  :class="{ 'cp-off': !c.on, 'cp-card--bad': showProblems && contractProblems(c, ci).length }">
+                  <div class="cp-card__head">
+                    <span class="cp-index">{{ ci + 1 }}</span>
+                    <span class="cp-card__title">{{ contractName(c, ci) }}</span>
+                    <SfToggle v-model="c.on" class="ms-auto">加入規劃</SfToggle>
+                  </div>
+                  <ul class="cp-card__items">
+                    <li v-for="(it, ii) in c.items.filter(x => !blankItem(x))" :key="it.key">
+                      <span class="fw-semibold">{{ it.cargo.trim() || `貨物 ${ii + 1}` }}</span>
+                      <span class="sf-chip mb-0 ms-1" :class="{ 'sf-chip--warn': mismatch(it) }">{{ itemSummary(it) }}</span>
+                      <span class="d-block small text-muted">{{ routeText(it) }}</span>
+                    </li>
+                    <li v-if="!c.items.some(x => !blankItem(x))" class="text-muted small">還沒填貨物</li>
+                  </ul>
+                  <div v-if="showProblems && contractProblems(c, ci).length" class="small text-warning mb-2">
+                    <i class="bi bi-exclamation-triangle me-1"></i>{{ contractProblems(c, ci).join('、') }}</div>
+                  <div class="cp-card__actions">
+                    <button type="button" class="btn btn-sm btn-info" aria-haspopup="dialog" @click="editContract(ci)">
+                      <i class="bi bi-pencil-square me-1"></i>編輯</button>
+                    <button type="button" class="btn btn-sm btn-danger" :aria-label="`刪除${contractName(c, ci)}`"
+                      @click="contracts.splice(ci, 1)"><i class="bi bi-trash me-1"></i>刪除</button>
+                  </div>
+                </article>
+              </div>
+            </SfState>
+          </section>
+
+          <!-- 航線規劃：共同起點、共同送貨點、結束、起始油量＋分析分配 -->
+          <section v-show="section === 'route'" aria-label="航線規劃">
+                    <div class="row g-2">
             <div class="col-12">
               <div class="sf-pills mb-1">
                 <SfToggle v-model="commonStart">共同起點</SfToggle>
@@ -66,27 +150,42 @@
               <label class="form-label small fw-semibold mb-1" for="cp-fuel">起始油量</label>
               <FuelStartInput id="cp-fuel" v-model="startFuel" />
             </div>
-            <div class="col-12 col-md-4">
-              <label class="form-label small fw-semibold mb-1" for="cp-squads">小隊數</label>
-              <input id="cp-squads" :value="squads.length" type="number" min="1" :max="MAX_SQUADS" step="1"
-                class="form-control form-control-sm" @change="setSquadCount($event.target.value)">
+          </div>
+          <div v-if="showProblems && problems.list.length" class="alert alert-warning py-2 mt-2 mb-0" role="alert">
+            <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>還沒填完：</div>
+            <ul class="mb-0 ps-3">
+              <li v-for="(m, i) in problems.list" :key="i">{{ m }}</li>
+            </ul>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+            <span v-if="totalScu" class="sf-chip">貨物共 {{ fmtNum(totalScu) }} SCU</span>
+            <div class="ms-auto d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-warning" @click="clearForm">
+                <i class="bi bi-eraser me-1"></i>清除
+              </button>
+              <button type="button" class="btn btn-sm btn-primary" :disabled="planning" @click="plan">
+                <i class="bi bi-diagram-3 me-1"></i>分析分配
+              </button>
             </div>
           </div>
+          </section>
+        </SfState>
+      </div>
+    </div>
 
-          <!-- 小隊 -->
-          <div class="mt-3">
-            <div class="cp-section-title cp-section-title--squad mb-2"><i class="bi bi-people me-1"></i>小隊 {{ squads.length }} / {{ MAX_SQUADS }}</div>
-            <ShipFilter id="cp-filter" class="mb-2" fleet-label="我的小隊只看我的機庫" :ships="base.ships.value" :fetcher="fetcher" :fleet-uuids="fleetUuids" />
-            <div v-for="(sq, i) in squads" :key="sq.key" class="cp-box cp-box--squad mb-2">
+    <!-- 小隊：新增／編輯（R2）；按「確定」才算數，取消時新增的拿掉、編輯的還原 -->
+    <SfModal id="cp-squad-edit" :open="!!sqEdit" :title="sqEdit?.isNew ? '新增小隊' : '編輯小隊'" icon="bi bi-people" width="820px"
+      @update:open="v => { if (!v) cancelSquad() }">
+      <template v-if="sqEdit && squads[sqEdit.index]">
+        <ShipFilter id="cp-filter" class="mb-2" fleet-label="我的小隊只看我的機庫" :ships="base.ships.value" :fetcher="fetcher" :fleet-uuids="fleetUuids" />
+        <div v-for="sq in [squads[sqEdit.index]]" :key="sq.key" class="cp-box cp-box--squad">
               <!-- 標題列：編號徽章、隊名、我的小隊／另設起點、刪除 -->
               <div class="cp-squad-head">
-                <span class="cp-squad-no">{{ i + 1 }}</span>
+                <span class="cp-squad-no">{{ sqEdit.index + 1 }}</span>
                 <input v-model="sq.name" type="text" maxlength="30" class="form-control form-control-sm cp-squad-name"
-                  :placeholder="`小隊 ${i + 1}`" :aria-label="`小隊 ${i + 1} 名稱`">
+                  :placeholder="`小隊 ${sqEdit.index + 1}`" :aria-label="`小隊 ${sqEdit.index + 1} 名稱`">
                 <SfToggle v-model="sq.mine">我的小隊</SfToggle>
                 <SfToggle v-if="commonStart" v-model="sq.ownStart">另設起點</SfToggle>
-                <button v-if="squads.length > 1" type="button" class="btn btn-sm btn-danger ms-auto"
-                  :aria-label="`移除${squadName(sq, i)}`" @click="squads.splice(i, 1)"><i class="bi bi-trash"></i></button>
               </div>
               <ShipPicker :id="`cp-sq-${sq.key}`" v-model:ship-id="sq.shipId" v-model:ship-text="sq.shipText"
                 :class="{ 'cp-invalid': isBad(`ship-${sq.key}`) }"
@@ -94,52 +193,53 @@
                 :fleet-uuids="fleetUuids" show-cargo :auto-pick="sq.mine" :fleet-filter="sq.mine" />
               <div v-if="usesOwnStart(sq)" class="mt-2">
                 <label class="cp-field-label" :for="`cp-sq-start-${sq.key}`"><i class="bi bi-geo-alt me-1"></i>起點</label>
-                <PlaceSlot :id="`cp-sq-start-${sq.key}`" class="cp-fit" :label="`${squadName(sq, i)}起點`" :places="base.places.value"
+                <PlaceSlot :id="`cp-sq-start-${sq.key}`" class="cp-fit" :label="`${squadName(sq, sqEdit.index)}起點`" :places="base.places.value"
                   :class="{ 'cp-invalid': isBad(`start-${sq.key}`) }"
                   :model-value="sq.start" @update:model-value="v => Object.assign(sq.start, v)" />
               </div>
-            </div>
-          </div>
-
-          <!-- 合約 -->
-          <div class="mt-3">
-            <div class="d-flex align-items-center gap-2 mb-1">
-              <span class="cp-section-title cp-section-title--contract"><i class="bi bi-file-earmark-text me-1"></i>合約 {{ contracts.length }} / {{ MAX_CONTRACTS }}</span>
-              <span v-if="contracts.some(c => !c.on)" class="sf-chip">規劃 {{ contracts.filter(c => c.on).length }} 份</span>
-              <button type="button" class="btn btn-sm btn-success ms-auto" :disabled="contracts.length >= MAX_CONTRACTS"
-                @click="contracts.push(newContract())"><i class="bi bi-plus-lg me-1"></i>加合約</button>
-            </div>
-            <div v-for="(c, ci) in contracts" :key="c.key" class="cp-box cp-box--contract mb-2" :class="{ 'cp-off': !c.on }">
+        </div>
+        <div v-if="sqEdit.errors.length" class="alert alert-warning py-2 mt-2 mb-0" role="alert">
+          <ul class="mb-0 ps-3"><li v-for="(m, k) in sqEdit.errors" :key="k">{{ m }}</li></ul>
+        </div>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" class="btn btn-sm btn-secondary" @click="cancelSquad">取消</button>
+          <button type="button" class="btn btn-sm btn-success" @click="confirmSquad"><i class="bi bi-check-lg me-1"></i>確定</button>
+        </div>
+      </template>
+    </SfModal>
+    <!-- 合約：新增／編輯（R2） -->
+    <SfModal id="cp-contract-edit" :open="!!cEdit" :title="cEdit?.isNew ? '新增合約' : '編輯合約'" icon="bi bi-file-earmark-text" width="1100px"
+      @update:open="v => { if (!v) cancelContract() }">
+      <template v-if="cEdit && contracts[cEdit.index]">
+        <div v-for="c in [contracts[cEdit.index]]" :key="c.key" class="cp-box cp-box--contract" :class="{ 'cp-off': !c.on }">
               <div class="d-flex align-items-center gap-2 mb-2">
-                <span class="cp-index">{{ ci + 1 }}</span>
+                <span class="cp-index">{{ cEdit.index + 1 }}</span>
                 <!-- 開關：關掉＝這次不規劃（內容保留） -->
                 <div class="form-check form-switch mb-0 cp-switch">
                   <input :id="`cp-on-${c.key}`" v-model="c.on" class="form-check-input" type="checkbox" role="switch"
-                    :aria-label="`${contractName(c, ci)} 加入規劃`">
+                    :aria-label="`${contractName(c, cEdit.index)} 加入規劃`">
                 </div>
                 <input v-model="c.name" type="text" maxlength="40" class="form-control form-control-sm"
-                  :placeholder="`合約 ${ci + 1}`" :aria-label="`合約 ${ci + 1} 名稱`">
+                  :placeholder="`合約 ${cEdit.index + 1}`" :aria-label="`合約 ${cEdit.index + 1} 名稱`">
                 <button type="button" class="btn btn-sm btn-success text-nowrap" :disabled="c.items.length >= MAX_ITEMS"
                   @click="addItem(c)"><i class="bi bi-plus-lg me-1"></i>加貨物</button>
-                <button type="button" class="btn btn-sm btn-danger" :aria-label="`移除${contractName(c, ci)}`"
-                  @click="contracts.splice(ci, 1)"><i class="bi bi-trash"></i></button>
               </div>
-              <div v-for="(it, ii) in c.items" v-show="c.on" :key="it.key" class="cp-item mb-2">
+              <div v-for="(it, ii) in c.items" :key="it.key" class="cp-item mb-2">
                 <div class="d-flex align-items-center gap-2 mb-1">
                   <AutocompleteField :id="`cp-cargo-${it.key}`" v-model="it.cargo" class="cp-cargo"
                     :search="searchCommodities" :get-label="commodityLabel" :get-meta="c => c.code || ''"
                     :min-chars="0" :debounce-ms="0"
-                    :placeholder="`貨物 ${ii + 1}`" :aria-label="`${contractName(c, ci)} 貨物 ${ii + 1} 名稱`" />
+                    :placeholder="`貨物 ${ii + 1}`" :aria-label="`${contractName(c, cEdit.index)} 貨物 ${ii + 1} 名稱`" />
                   <span class="sf-chip text-nowrap" :class="{ 'sf-chip--warn': mismatch(it) || isBad(`item-${it.key}`) }">{{ itemSummary(it) }}</span>
                   <!-- 最大貨櫃（合約常限制 16／8 SCU）：結果的「貨物規劃」用來拆貨櫃 -->
                   <select v-model.number="it.maxBox" class="form-select form-select-sm cp-maxbox" title="最大貨櫃"
-                    :aria-label="`${contractName(c, ci)} 貨物 ${ii + 1} 最大貨櫃`">
+                    :aria-label="`${contractName(c, cEdit.index)} 貨物 ${ii + 1} 最大貨櫃`">
                     <option v-for="sz in CRATE_SIZES" :key="sz" :value="sz">最大 {{ sz }} SCU</option>
                   </select>
-                  <span v-if="sameNameIn(it, ci).length" class="sf-chip sf-chip--warn">
-                    {{ sameNameIn(it, ci).join('、') }} 也有同名商品</span>
+                  <span v-if="sameNameIn(it, cEdit.index).length" class="sf-chip sf-chip--warn">
+                    {{ sameNameIn(it, cEdit.index).join('、') }} 也有同名商品</span>
                   <button type="button" class="btn btn-sm btn-danger ms-auto"
-                    :aria-label="`移除${contractName(c, ci)} 貨物 ${ii + 1}`" @click="c.items.splice(ii, 1)">
+                    :aria-label="`移除${contractName(c, cEdit.index)} 貨物 ${ii + 1}`" @click="c.items.splice(ii, 1)">
                     <i class="bi bi-trash"></i></button>
                 </div>
                 <div v-for="side in SIDES" :key="side.key" class="cp-side">
@@ -166,9 +266,9 @@
                     <!-- 開關：關掉＝這次不去這個點（共同送貨點的開關在上方共同送貨點那裡） -->
                     <div class="form-check form-switch mb-0 cp-switch">
                       <input v-if="locked(side)" class="form-check-input" type="checkbox" role="switch" :checked="isOn(pt)" disabled
-                        :aria-label="`${contractName(c, ci)} 貨物 ${ii + 1} ${side.label} ${pi + 1} 加入規劃`">
+                        :aria-label="`${contractName(c, cEdit.index)} 貨物 ${ii + 1} ${side.label} ${pi + 1} 加入規劃`">
                       <input v-else v-model="pt.on" class="form-check-input" type="checkbox" role="switch"
-                        :aria-label="`${contractName(c, ci)} 貨物 ${ii + 1} ${side.label} ${pi + 1} 加入規劃`">
+                        :aria-label="`${contractName(c, cEdit.index)} 貨物 ${ii + 1} ${side.label} ${pi + 1} 加入規劃`">
                     </div>
                     <div v-if="locked(side)" class="cp-point__place cp-common-place">
                       <template v-if="placeOfId(pt.place.id)">
@@ -180,7 +280,7 @@
                     </div>
                     <div v-else class="cp-point__place" :class="{ 'cp-invalid': isBad(`place-${pt.key}`) }">
                       <PlaceSlot :id="`cp-${side.key}-${pt.key}`"
-                        :label="`${contractName(c, ci)} 貨物 ${ii + 1} ${side.label} ${pi + 1}`"
+                        :label="`${contractName(c, cEdit.index)} 貨物 ${ii + 1} ${side.label} ${pi + 1}`"
                         :places="base.places.value" :model-value="pt.place"
                         @update:model-value="v => Object.assign(pt.place, v)" />
                     </div>
@@ -189,39 +289,26 @@
                     <div class="input-group input-group-sm cp-point__scu" :class="{ 'cp-invalid': isBad(`scu-${pt.key}`) }">
                       <input v-model.number="pt.scu" type="number" min="1" step="1" class="form-control"
                         :placeholder="autoScu(it, side.key) ?? ''"
-                        :aria-label="`${contractName(c, ci)} 貨物 ${ii + 1} ${side.label} ${pi + 1} SCU`">
+                        :aria-label="`${contractName(c, cEdit.index)} 貨物 ${ii + 1} ${side.label} ${pi + 1} SCU`">
                       <span class="input-group-text">SCU</span>
                     </div>
                     <button v-if="!locked(side)" type="button" class="btn btn-sm btn-danger" :disabled="it[side.key].length <= 1"
-                      :aria-label="`移除${contractName(c, ci)} 貨物 ${ii + 1} ${side.label} ${pi + 1}`"
+                      :aria-label="`移除${contractName(c, cEdit.index)} 貨物 ${ii + 1} ${side.label} ${pi + 1}`"
                       @click="it[side.key].splice(pi, 1)"><i class="bi bi-trash"></i></button>
                     <span v-else class="cp-del-gap" aria-hidden="true"></span>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <div v-if="showProblems && problems.list.length" class="alert alert-warning py-2 mt-2 mb-0" role="alert">
-            <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>還沒填完：</div>
-            <ul class="mb-0 ps-3">
-              <li v-for="(m, i) in problems.list" :key="i">{{ m }}</li>
-            </ul>
-          </div>
-          <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-            <span v-if="totalScu" class="sf-chip">貨物共 {{ fmtNum(totalScu) }} SCU</span>
-            <div class="ms-auto d-flex gap-2">
-              <button type="button" class="btn btn-sm btn-warning" @click="clearForm">
-                <i class="bi bi-eraser me-1"></i>清除
-              </button>
-              <button type="button" class="btn btn-sm btn-primary" :disabled="planning" @click="plan">
-                <i class="bi bi-diagram-3 me-1"></i>分析分配
-              </button>
-            </div>
-          </div>
-        </SfState>
-      </div>
-    </div>
+        </div>
+        <div v-if="cEdit.errors.length" class="alert alert-warning py-2 mt-2 mb-0" role="alert">
+          <ul class="mb-0 ps-3"><li v-for="(m, k) in cEdit.errors" :key="k">{{ m }}</li></ul>
+        </div>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" class="btn btn-sm btn-secondary" @click="cancelContract">取消</button>
+          <button type="button" class="btn btn-sm btn-success" @click="confirmContract"><i class="bi bi-check-lg me-1"></i>確定</button>
+        </div>
+      </template>
+    </SfModal>
 
     <SfState v-if="planning || planError || result" :loading="planning" :error="planError" :empty="false"
       loading-text="分析中…" @retry="plan">
@@ -237,7 +324,8 @@
             <span class="sf-chip sf-chip--accent">各隊合計 {{ fmtTime(current.totals.time) }}</span>
             <span v-if="current.totals.fuel != null" class="sf-chip sf-chip--accent">總油量 {{ fmtNum(current.totals.fuel) }}</span>
             <span class="sf-chip">總距離 {{ fmtDist(current.totals.distance) }}</span>
-            <span class="sf-chip">共 {{ result.trips }} 趟 · {{ fmtNum(result.total_scu) }} SCU</span>
+            <span v-if="result.no_scu" class="sf-chip sf-chip--accent">沒填 SCU：站點平均分給各隊</span>
+            <span v-else class="sf-chip">共 {{ result.trips }} 趟 · {{ fmtNum(result.total_scu) }} SCU</span>
             <span v-if="current.same_as" class="sf-chip">與「{{ planLabel(current.same_as) }}」相同</span>
             <span v-if="current.totals.refuels" class="sf-chip sf-chip--warn">需補充燃料 {{ current.totals.refuels }} 次</span>
             <span v-if="current.warnings.includes('fuel_short')" class="sf-chip sf-chip--warn">
@@ -346,6 +434,8 @@ import FuelStartInput from '@/components/FuelStartInput.vue'
 import ShipFilter from '@/components/ShipFilter.vue'
 import ShipPicker from '@/components/ShipPicker.vue'
 import { useNavBase } from '@/utils/navBase'
+import SfModal from '@/components/SfModal.vue'
+import { toast } from '@/utils/toast'
 import { fmtDist, fmtNum, fmtTime, placeLabel, placePath, shipLabel } from '@/utils/navFormat'
 
 const props = defineProps({
@@ -358,7 +448,7 @@ const props = defineProps({
 // 跟後端 src/models/haul.py 一致
 const MAX_CONTRACTS = 10
 const MAX_ITEMS = 10
-const MAX_SQUADS = 6
+const MAX_SQUADS = 10
 const MAX_POINTS = 30
 // 站點平均：站點太集中時放寬的分組方式（後端 haul._pick_station_groups）
 const GROUP_MODE_NOTE = {
@@ -423,6 +513,10 @@ const newContract = (c = {}) => ({ key: ++keySeq, name: c.name || '', on: c.on !
   items: (Array.isArray(c.items) && c.items.length ? c.items : [{}]).slice(0, MAX_ITEMS).map(newItem) })
 
 const saved = readStored(STORAGE_KEY)
+// 三個分頁（R1）：小隊、合約、航線規劃；選過的記在這台瀏覽器
+const SECTIONS = [{ key: 'squads', label: '小隊', icon: 'bi bi-people' },
+  { key: 'contracts', label: '合約', icon: 'bi bi-file-earmark-text' }, { key: 'route', label: '航線規劃', icon: 'bi bi-diagram-3' }]
+const section = ref(SECTIONS.some(t => t.key === saved.section) ? saved.section : 'squads')
 // 顯示方式：航段表、總覽（一頁看完整條航線，滑鼠移上去看細節；預設）、3D 星圖；選過的記在這台瀏覽器
 const view = ref(viewOr(saved.view))
 const flowDir = ref(flowDirOr(saved.flowDir))
@@ -498,7 +592,7 @@ persistState(STORAGE_KEY, () => ({
   commonDrop: commonDrop.value, commonDrops: commonDrops.map(cd => ({ place: plain(cd.place), on: cd.on })),
   squads: squads.map(s => ({ name: s.name, shipId: s.shipId, shipText: s.shipText, qdId: s.qdId,
     ownStart: s.ownStart, start: plain(s.start), mine: s.mine })),
-  cargoPlanOn: cargoPlanOn.value, view: view.value, flowDir: flowDir.value,
+  cargoPlanOn: cargoPlanOn.value, view: view.value, flowDir: flowDir.value, section: section.value,
   contracts: contracts.map(c => ({ name: c.name, on: c.on, items: c.items.map(it => ({ cargo: it.cargo, maxBox: it.maxBox,
     pickups: it.pickups.map(savePoint), dropoffs: it.dropoffs.map(savePoint) })) })),
 }))
@@ -525,11 +619,6 @@ async function searchCommodities(q) {
 const squadName = (sq, i) => sq.name.trim() || `小隊 ${i + 1}`
 const contractName = (c, i) => c.name.trim() || `合約 ${i + 1}`
 
-function setSquadCount(value) {
-  const n = Math.min(MAX_SQUADS, Math.max(1, Math.round(Number(value) || 1)))
-  while (squads.length < n) squads.push(newSquad())
-  squads.splice(n)
-}
 
 // 新的一項貨物：帶入上一項的取貨點（同一份合約常常是同一處取貨、送到好幾個地方）
 function addItem(c) {
@@ -618,50 +707,154 @@ const totalScu = computed(() => contracts.filter(c => c.on)
 // 整項空白的貨物（沒選地點、沒填 SCU、沒貨物名稱）直接略過，不算沒填
 const blankItem = it => !it.cargo.trim() && it.pickups.every(pt => !pt.place.id && !filled(pt))
   && it.dropoffs.every(pt => (commonDrop.value || !pt.place.id) && !filled(pt))
-const problems = computed(() => {
-  const list = [], bad = new Set()
-  const add = (msg, ...keys) => { list.push(msg); keys.forEach(k => bad.add(k)) }
-  if (squads.some(s => !usesOwnStart(s)) && !start.id) add('共同起點：未選地點', 'start')
-  squads.forEach((sq, i) => {
-    if (!sq.shipId) add(`${squadName(sq, i)}：未選船`, `ship-${sq.key}`)
-    if (usesOwnStart(sq) && !sq.start.id) add(`${squadName(sq, i)}：未選起點`, `start-${sq.key}`)
-  })
-  let items = 0
-  contracts.forEach((c, ci) => c.items.forEach((it, ii) => {
-    if (!c.on || blankItem(it)) return
-    items++
-    const where = `${contractName(c, ci)} › ${it.cargo.trim() || `貨物 ${ii + 1}`}`
+// 每個小隊／合約各自的問題（[訊息, ...欄位代號]）：卡片、跳出視窗的「確定」、分析前的總檢查共用
+function squadIssues(sq) {
+  const out = []
+  if (!sq.shipId) out.push(['未選船', `ship-${sq.key}`])
+  if (usesOwnStart(sq) && !sq.start.id) out.push(['未選起點', `start-${sq.key}`])
+  return out
+}
+// 全部合約都沒填 SCU（R6）：只知道要去哪些站，分析時改成把站點平均分給各隊，不檢查 SCU
+const noScuMode = computed(() => {
+  const pts = contracts.filter(c => c.on).flatMap(c => c.items.filter(it => !blankItem(it)).flatMap(it => [...onPickups(it), ...onDropoffs(it)]))
+  return pts.length > 0 && !pts.some(filled)
+})
+function contractIssues(c, ci, { force = false } = {}) {
+  const out = []
+  if (!c.on && !force) return out
+  c.items.forEach((it, ii) => {
+    if (blankItem(it)) return
+    const where = it.cargo.trim() || `貨物 ${ii + 1}`
     for (const side of SIDES) {
       if (!it[side.key].some(isOn)) {
-        add(`${where}：${side.label}點都關掉了，至少開一個`)
+        out.push([`${where}：${side.label}點都關掉了，至少開一個`])
         continue
       }
       if (locked(side)) continue
       it[side.key].forEach((pt, pi) => {
-        if (isOn(pt) && !pt.place.id) add(`${where}：${side.label} ${pi + 1} 未選地點`, `place-${pt.key}`)
+        if (isOn(pt) && !pt.place.id) out.push([`${where}：${side.label} ${pi + 1} 未選地點`, `place-${pt.key}`])
       })
     }
-    if (!onPickups(it).length || !onDropoffs(it).length) return
+    if (!onPickups(it).length || !onDropoffs(it).length || noScuMode.value) return
     if (demandOf(it) == null && commonDrop.value && onDropoffs(it).length > 1) {
-      add(`${where}：送貨 SCU 至少填一個`, ...onDropoffs(it).map(pt => `scu-${pt.key}`))
+      out.push([`${where}：送貨 SCU 至少填一個`, ...onDropoffs(it).map(pt => `scu-${pt.key}`)])
     } else if (demandOf(it) == null) {
       it.dropoffs.forEach((pt, pi) => {
-        if (isOn(pt) && !filled(pt)) add(`${where}：送貨 ${pi + 1} 未填 SCU`, `scu-${pt.key}`)
+        if (isOn(pt) && !filled(pt)) out.push([`${where}：送貨 ${pi + 1} 未填 SCU`, `scu-${pt.key}`])
       })
     } else if (mismatch(it)) {
-      add(`${where}：${itemSummary(it)}`, `item-${it.key}`, ...onPickups(it).filter(filled).map(pt => `scu-${pt.key}`))
+      out.push([`${where}：${itemSummary(it)}`, `item-${it.key}`, ...onPickups(it).filter(filled).map(pt => `scu-${pt.key}`)])
     }
-  }))
-  if (!items) add(contracts.some(c => c.on) ? '合約：至少要填一項貨物' : '合約：全部都關掉了，至少開一份')
+  })
+  if (force && !c.items.some(it => !blankItem(it))) out.push(['至少要填一項貨物'])
+  return out
+}
+const squadProblems = (sq) => squadIssues(sq).map(x => x[0])
+const contractProblems = (c, ci) => contractIssues(c, ci).map(x => x[0])
+const problems = computed(() => {
+  const list = [], bad = new Set(), tabs = new Set()
+  const add = (tab, msg, ...keys) => { list.push(msg); tabs.add(tab); keys.forEach(k => bad.add(k)) }
+  if (squads.some(s => !usesOwnStart(s)) && !start.id) add('route', '共同起點：未選地點', 'start')
+  squads.forEach((sq, i) => squadIssues(sq).forEach(([msg, ...keys]) => add('squads', `${squadName(sq, i)}：${msg}`, ...keys)))
+  let items = 0
+  contracts.forEach((c, ci) => {
+    if (c.on) items += c.items.filter(it => !blankItem(it)).length
+    contractIssues(c, ci).forEach(([msg, ...keys]) => add('contracts', `${contractName(c, ci)} › ${msg}`, ...keys))
+  })
+  if (!items) add('contracts', contracts.some(c => c.on) ? '合約：至少要填一項貨物' : '合約：全部都關掉了，至少開一份')
   else if (commonDrop.value) {
     commonDrops.forEach((cd, di) => {
-      if (cd.on && !cd.place.id) add(`共同送貨點 ${di + 1}：未選地點`, `cdrop-${cd.key}`)
+      if (cd.on && !cd.place.id) add('route', `共同送貨點 ${di + 1}：未選地點`, `cdrop-${cd.key}`)
     })
   }
-  return { list, bad }
+  return { list, bad, tabs }
 })
+const tabHasProblem = key => problems.value.tabs.has(key)
 const showProblems = ref(false)
 const isBad = key => showProblems.value && problems.value.bad.has(key)
+
+// ── 三個分頁（R1）與小隊／合約的新增・編輯視窗（R2、R3）──
+const placeName = p => (p?.id && placeOfId(p.id) ? placeLabel(placeOfId(p.id)) : (p?.text || ''))
+const shipText = sq => sq.shipText || ''
+// 卡片上的貨物路線：取貨點 → 送貨點（多個時只列第一個＋還有幾個）
+function routeText(it) {
+  const names = list => list.filter(pt => pt.place.id || pt.place.text).map(pt => placeName(pt.place))
+  const short = list => (list.length ? `${list[0]}${list.length > 1 ? ` 等 ${list.length} 處` : ''}` : '未選')
+  return `${short(names(onPickups(it)))} → ${short(names(onDropoffs(it)))}`
+}
+// 視窗裡編輯的就是清單上那一筆（共同送貨點的連動照常）：新增＝先加進清單，取消就拿掉；編輯＝先存一份，取消就還原
+const sqEdit = ref(null)
+const cEdit = ref(null)
+const squadSnap = sq => ({ name: sq.name, shipId: sq.shipId, shipText: sq.shipText, qdId: sq.qdId, ownStart: sq.ownStart,
+  start: plain(sq.start), mine: sq.mine })
+const contractSnap = c => ({ name: c.name, on: c.on, items: c.items.map(it => ({ cargo: it.cargo, maxBox: it.maxBox,
+  pickups: it.pickups.map(savePoint), dropoffs: it.dropoffs.map(savePoint) })) })
+function addSquad() {
+  if (squads.length >= MAX_SQUADS) return
+  squads.push(newSquad({ mine: !squads.some(s => s.mine) }))
+  sqEdit.value = { index: squads.length - 1, isNew: true, snap: null, errors: [] }
+}
+function editSquad(i) { sqEdit.value = { index: i, isNew: false, snap: squadSnap(squads[i]), errors: [] } }
+function cancelSquad() {
+  const e = sqEdit.value
+  if (!e) return
+  sqEdit.value = null
+  if (e.isNew) squads.splice(e.index, 1)
+  else if (squads[e.index]) {
+    const { start: st, ...rest } = e.snap
+    Object.assign(squads[e.index], rest)
+    Object.assign(squads[e.index].start, st)
+  }
+}
+function confirmSquad() {
+  const e = sqEdit.value
+  const sq = squads[e.index]
+  const errors = squadIssues(sq).map(x => x[0])
+  if (errors.length) {
+    e.errors = errors
+    return
+  }
+  sqEdit.value = null
+  toast(e.isNew ? `已新增${squadName(sq, e.index)}` : `已更新${squadName(sq, e.index)}`)
+}
+function addContract() {
+  if (contracts.length >= MAX_CONTRACTS) return
+  contracts.push(newContract())
+  cEdit.value = { index: contracts.length - 1, isNew: true, snap: null, errors: [] }
+}
+function editContract(ci) { cEdit.value = { index: ci, isNew: false, snap: contractSnap(contracts[ci]), errors: [] } }
+function cancelContract() {
+  const e = cEdit.value
+  if (!e) return
+  cEdit.value = null
+  if (e.isNew) contracts.splice(e.index, 1)
+  else if (contracts[e.index]) contracts.splice(e.index, 1, newContract(e.snap))
+}
+// 交貨預設跟貨物量一樣（R5）：取貨點都填了 SCU、送貨點都沒填時，按「確定」把取貨合計平均分到開著的送貨點（整數平均）
+function fillDropScu(c) {
+  if (commonDrop.value) return
+  for (const it of c.items) {
+    const picks = onPickups(it), drops = onDropoffs(it)
+    if (!picks.length || !drops.length || !picks.every(filled) || drops.some(filled)) continue
+    const total = sumScu(picks)
+    const n = drops.length
+    const base = Number.isInteger(total) ? Math.floor(total / n) : total / n
+    let extra = Number.isInteger(total) ? total - base * n : 0
+    drops.forEach((pt) => { pt.scu = base + (extra > 0 ? 1 : 0); extra -= 1 })
+  }
+}
+function confirmContract() {
+  const e = cEdit.value
+  const c = contracts[e.index]
+  fillDropScu(c)
+  const errors = contractIssues(c, e.index, { force: true }).map(x => x[0])
+  if (errors.length) {
+    e.errors = errors
+    return
+  }
+  cEdit.value = null
+  toast(e.isNew ? `已新增${contractName(c, e.index)}` : `已更新${contractName(c, e.index)}`)
+}
 
 // ── 分析 ─────────────────────────────────────────────────
 const planning = ref(false)
@@ -772,8 +965,10 @@ function recomputeTotals(p) {
 async function plan() {
   if (problems.value.list.length) {
     showProblems.value = true
-    // 捲到第一個沒填的欄位
-    nextTick(() => document.querySelector('.cp-invalid')?.scrollIntoView({ block: 'center', behavior: scrollBehavior() }))
+    // 有問題的是小隊或合約：切到那個分頁（卡片上會標出來）；在航線規劃這頁的捲到第一個沒填的欄位
+    const tab = SECTIONS.find(t => problems.value.tabs.has(t.key))?.key
+    if (tab && tab !== 'route') section.value = tab
+    nextTick(() => document.querySelector('.cp-card--bad, .cp-invalid')?.scrollIntoView({ block: 'center', behavior: scrollBehavior() }))
     return
   }
   showProblems.value = false
@@ -826,6 +1021,19 @@ const planLabel = key => result.value?.plans.find(p => p.key === key)?.label || 
 
 <style scoped>
 .cp-box { border: 1px solid var(--sf-border); border-radius: .5rem; padding: .75rem; }
+/* 小隊／合約卡片（R3）：寬螢幕自動多欄 */
+.cp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .75rem; }
+.cp-card { display: flex; flex-direction: column; min-width: 0; }
+.cp-card--bad { border-color: rgba(var(--bs-warning-rgb), .8); }
+.cp-card__head { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; min-width: 0; }
+.cp-card__title { font-weight: 700; font-size: var(--sf-fs-md); color: var(--sf-text-strong); overflow-wrap: anywhere; }
+.cp-card__facts { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; margin: 0 0 .5rem; font-size: var(--sf-fs-sm); }
+.cp-card__facts dt { color: var(--sf-text-muted); font-weight: 600; }
+.cp-card__facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cp-card__items { list-style: none; margin: 0 0 .5rem; padding: 0; font-size: var(--sf-fs-sm); }
+.cp-card__items li + li { margin-top: .35rem; }
+.cp-card__actions { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; margin-top: auto; }
+.cp-tab-count { margin-left: .3rem; font-size: var(--sf-fs-xs); opacity: .8; }
 /* 小隊、合約用不同底色和左邊色條區分 */
 .cp-box--squad {
   background: rgba(var(--sf-accent-2-rgb), .08);

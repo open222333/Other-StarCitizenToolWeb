@@ -16,13 +16,7 @@
           <!-- 兩段：換得到它的、要交它的；每筆交易一個區塊（標題＋WikeloTradePanel：需要的物品表、獎勵、前置條件），標出就是它的那一行 -->
           <section v-for="g in groups" :key="g.key" class="wkb-group">
             <h4 class="wkb-h">{{ g.label }}<span class="wkb-count">{{ g.rows.length }}</span></h4>
-            <article v-for="t in g.rows" :key="t._id" class="wkb-trade">
-              <h5 class="wkb-title">
-                {{ t.title_zh || t.title }}
-                <span v-if="t.title_zh" class="sf-name__en">{{ t.title }}</span>
-              </h5>
-              <WikeloTradePanel :trade="t" :highlight="uuids" />
-            </article>
+            <WikeloTradeArticle v-for="t in g.rows" :key="t._id" :trade="t" :highlight="uuids" />
           </section>
           <SfState v-if="!data.reward.length && !data.requirement.length" empty empty-text="沒有相關的維克洛交易" />
         </template>
@@ -35,7 +29,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
-import WikeloTradePanel from '@/components/WikeloTradePanel.vue'
+import WikeloTradeArticle from '@/components/WikeloTradeArticle.vue'
 import { getJson } from '@/utils/getJson'
 import { loadWikeloIndex, wikeloHit } from '@/utils/wikelo'
 
@@ -92,8 +86,4 @@ async function openModal() {
   font-size: var(--sf-fs-xs); font-weight: 700; padding: .05rem .5rem; border-radius: 999px;
   background: rgba(var(--sf-accent-rgb), .18); color: var(--sf-text-strong);
 }
-.wkb-trade { padding: .75rem; border: 1px solid var(--sf-border); border-radius: .5rem; background: var(--sf-inset); }
-.wkb-trade + .wkb-trade { margin-top: .75rem; }
-.wkb-title { margin: 0 0 .6rem; font-size: var(--sf-fs-md); font-weight: 700; color: var(--sf-text-strong); }
-.wkb-title .sf-name__en { display: block; font-size: var(--sf-fs-sm); font-weight: 400; }
 </style>

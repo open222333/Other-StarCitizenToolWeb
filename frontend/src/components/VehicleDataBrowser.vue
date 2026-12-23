@@ -150,39 +150,24 @@
       </div>
 
       <!-- 卡片模式：一艘一張卡（船圖＋重點欄位＋按鈕），寬螢幕自動多欄、手機一列 1～2 張 -->
-      <div v-else class="vdb-cards">
-        <article v-for="v in rows" :key="v._id" class="vdb-card scifi-card" :class="{ 'is-registered': isRegistered(v) }">
-          <div class="vdb-card__img">
-            <ShipImage :image="v.image" size="thumb" :alt="v.name_zh || v.name" class="ship-img--card" />
+      <VehicleCardGrid v-else>
+        <VehicleCard v-for="v in rows" :key="v._id" :vehicle="v" :dim="isRegistered(v)">
+          <template #overlay>
             <label v-if="canRegister && !v.is_concept" class="vdb-card__check">
               <input class="form-check-input" type="checkbox" :checked="selected.has(v._id)" :disabled="isRegistered(v)"
                 :aria-label="`勾選 ${v.name_zh || v.name}`" @change="toggleOne(v._id, $event.target.checked)">
             </label>
-          </div>
-          <div class="vdb-card__body">
-            <div class="sf-name">
-              <span class="fw-semibold">{{ v.name_zh || v.name }}</span>
-              <span v-if="v.system_note" class="sf-tree-chip ms-1" title="系統說明：同名變體的區別">{{ v.system_note }}</span>
-              <span v-if="isRegistered(v)" class="sf-chip sf-chip--ok ms-1">已登記</span>
-              <span v-if="v.is_concept" class="sf-chip sf-chip--accent ms-1">{{ v.concept_status === 'production' ? '製作中' : '概念船' }}</span>
-              <span v-if="v.name_zh" class="sf-name__en">{{ v.name }}</span>
-            </div>
-            <div class="vdb-card__meta">
-              <MfrTag v-if="v.manufacturer_name" :name="v.manufacturer_name" :code="v.manufacturer_code" />
-              <span v-if="vehicleRoleLabel(v.role, v.role_zh)">{{ vehicleRoleLabel(v.role, v.role_zh) }}</span>
-              <span v-if="vehicleSizeLabel(v.size_class)">{{ vehicleSizeLabel(v.size_class) }}</span>
-              <span v-if="v.cargo_capacity_scu">{{ fmtNum(v.cargo_capacity_scu) }} SCU</span>
-            </div>
-            <dl class="vdb-card__prices">
-              <div><dt>美金</dt><dd>{{ fmtUsd(v.msrp) }}</dd></div>
-              <div><dt>遊戲幣</dt><dd>{{ fmtAuec(v.uex_price?.buy_min) }}</dd></div>
-              <div><dt>租用</dt><dd>{{ fmtAuec(v.uex_price?.rent_min) }}</dd></div>
-            </dl>
+          </template>
+          <template #badges>
+            <span v-if="isRegistered(v)" class="sf-chip sf-chip--ok ms-1">已登記</span>
+            <span v-if="v.is_concept" class="sf-chip sf-chip--accent ms-1">{{ v.concept_status === 'production' ? '製作中' : '概念船' }}</span>
+          </template>
+          <template #extra>
             <div v-if="v.loaner?.loaners?.length" class="vdb-loaner">
               <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>借用船：{{ v.loaner.loaners.map(l => l.name_zh || l.name).join('、') }}
             </div>
-          </div>
-          <div class="vdb-card__actions">
+          </template>
+          <template #actions>
             <ShipPriceButton v-if="v.is_concept" :fetcher="fetcher" :price-key="v.price_key" :name="v.name_zh || v.name" />
             <template v-else>
               <WikeloButton :uuids="[v._id]" :names="wikeloNames(v)" :name="v.name_zh || v.name" />
@@ -199,9 +184,9 @@
                 :disabled="submitting" :aria-label="`登記 ${v.name_zh || v.name} 到我的艦隊`" @click="register([v._id], 1)">
                 <i class="bi bi-plus-lg me-1"></i>登記</button>
             </template>
-          </div>
-        </article>
-      </div>
+          </template>
+        </VehicleCard>
+      </VehicleCardGrid>
       <!-- 總數未知（只打關鍵字時）：SfPager 用 count／has-more 判斷下一頁 -->
       <SfPager class="mt-2" :total="total" :offset="offset" :limit="limit" :loading="loading"
         :count="rows.length" :has-more="hasNext" @page="goPage" />
@@ -258,6 +243,8 @@ import ShipImage from '@/components/ShipImage.vue'
 import SfModal from '@/components/SfModal.vue'
 import VehicleDetailBody from '@/components/VehicleDetailBody.vue'
 import ViewModeToggle from '@/components/ViewModeToggle.vue'
+import VehicleCard from '@/components/VehicleCard.vue'
+import VehicleCardGrid from '@/components/VehicleCardGrid.vue'
 import { useShipView } from '@/composables/useShipView'
 import { useListUrl } from '@/composables/useUrlSync'
 import ShipCompareModal from '@/components/ShipCompareModal.vue'
@@ -494,25 +481,11 @@ async function goPage(newOffset) {
 @media (max-width: 767.98px) {
   .vdb-thumb { width: 5rem; }
 }
-/* 卡片模式：手機一列 1～2 張、寬螢幕自動多欄 */
-.vdb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .75rem; }
-@media (max-width: 575.98px) {
-  .vdb-cards { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; }
-}
-.vdb-card { display: flex; flex-direction: column; min-width: 0; padding: .6rem; border-radius: .5rem; }
-.vdb-card.is-registered .vdb-card__img, .vdb-card.is-registered .vdb-card__body { opacity: .7; }
-.vdb-card__img { position: relative; }
+/* 卡片模式：VehicleCard／VehicleCardGrid；這裡只剩圖上的勾選框 */
 .vdb-card__check {
   position: absolute; top: .3rem; left: .3rem; display: flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; border-radius: .4rem; background: var(--sf-panel); cursor: pointer;
 }
-.vdb-card__body { flex: 1 1 auto; margin-top: .5rem; min-width: 0; overflow-wrap: anywhere; }
-.vdb-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-top: .35rem;
-  font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
-.vdb-card__prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; margin: .5rem 0 0; }
-.vdb-card__prices dt { font-weight: 400; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); }
-.vdb-card__prices dd { margin: 0; font-weight: 600; color: var(--sf-text-strong); font-size: var(--sf-fs-sm); }
-.vdb-card__actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 /* 手機上 .sf-sticky-bar 由 scifi-theme.css 固定在底部，這裡只管桌機／平板 */
 @media (min-width: 768px) {
   .vdb-submit { position: sticky; bottom: .5rem; z-index: 10; }

@@ -28,6 +28,7 @@ labels.json）＋社群繁中化包（cosmo-chang-1701/sc-translation-pack）寫
   - 聲望階級名稱：英文反查 RepStanding_*／RepScope_*_Rank*。
 """
 
+import logging
 import re
 import time
 from typing import Optional
@@ -299,7 +300,10 @@ def simplified_to_tw(text: str) -> Optional[str]:
         try:
             from opencc import OpenCC
             _S2T = OpenCC('s2twp')
-        except Exception:   # noqa: BLE001 — 沒裝套件時不要讓頁面出錯
+        except Exception as exc:   # noqa: BLE001 — 沒裝套件時不要讓頁面出錯
+            # 只重啟、沒重建映像檔時會走到這裡：Wiki 簡體說明整批不轉換（顯示英文），記一筆警告免得誤以為是資料問題（AC3）
+            logging.getLogger(__name__).warning(
+                '簡體轉繁體停用：載入 opencc 失敗（%s）。請確認已安裝 opencc-python-reimplemented 並重建 api 映像檔', exc)
             _S2T = False
     if not _S2T:
         return None

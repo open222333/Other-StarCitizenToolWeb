@@ -66,7 +66,8 @@
       </div>
     </div>
 
-    <Teleport to="body">
+    <!-- 這幾個跳出視窗第一次要用時才掛上去（Q3：一個維克洛視窗列 N 筆交易時，原本 body 會多掛 5N 個隱藏視窗） -->
+    <Teleport v-if="modalsOn" to="body">
       <div class="scifi-page">
         <SfModal :id="`${uid}-item`" v-model:open="itemOpen" :title="itemRow ? (itemRow.name_zh || itemRow.name) : '物品'" width="900px">
           <SfState :loading="itemLoading" :error="itemError" @retry="loadItem">
@@ -83,10 +84,8 @@
         <SfModal :id="`${uid}-ex`" v-model:open="exOpen" :title="exRow ? `${exRow.name_zh || exRow.name} · 跟維克洛換` : '跟維克洛換'" width="1000px">
           <SfState :loading="exLoading" :error="exError" :empty="!exLoading && !exError && !exTrades.length"
             empty-text="沒有換得到它的維克洛交易" @retry="loadExchange">
-            <article v-for="t in exTrades" :key="t._id" class="wtp-trade">
-              <h5 class="wtp-title">{{ t.title_zh || t.title }}<span v-if="t.title_zh" class="sf-name__en">{{ t.title }}</span></h5>
-              <WikeloTradePanel :trade="t" :fetcher="fetcher" :inventory="inventory" :highlight="[exRow.item_uuid]" />
-            </article>
+            <WikeloTradeArticle v-for="t in exTrades" :key="t._id" :trade="t" :fetcher="fetcher" :inventory="inventory"
+              :highlight="[exRow.item_uuid]" />
           </SfState>
         </SfModal>
         <BlueprintDetailModal ref="bpDetailRef" :fetcher="fetcher" />
@@ -96,8 +95,9 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
 import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
+import WikeloTradeArticle from '@/components/WikeloTradeArticle.vue'
 import ItemDetail from '@/components/ItemDetail.vue'
 import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
 import SfModal from '@/components/SfModal.vue'
@@ -116,6 +116,13 @@ const props = defineProps({
   highlight: { type: Array, default: () => [] },
 })
 const uid = `wtp-${Math.random().toString(36).slice(2, 8)}`
+// 跳出視窗第一次要用時才掛（掛上去後等一輪 render，SfModal 的開啟動作、BlueprintDetailModal 的 ref 才在）
+const modalsOn = ref(false)
+async function ensureModals() {
+  if (modalsOn.value) return
+  modalsOn.value = true
+  await nextTick()
+}
 onMounted(() => { loadWikeloIndex(props.fetcher) })
 
 const isHit = r => !!r.item_uuid && props.highlight.includes(r.item_uuid)
@@ -135,7 +142,7 @@ const haveOf = r => stock.value[r.item_uuid] || 0
 // 購買地點（UEX）
 const buyOpen = ref(false)
 const buyRow = ref(null)
-function openBuy(r) { buyRow.value = r; buyOpen.value = true }
+async function openBuy(r) { await ensureModals(); buyRow.value = r; buyOpen.value = true }
 
 // 維克洛換：GET /mission/wikelo/by-item 的 reward（換得到它的交易）
 const isWikeloReward = r => !!r.item_uuid && (wikeloIndex.uuids[r.item_uuid]?.reward || 0) > 0
@@ -152,7 +159,8 @@ async function loadExchange() {
   if (!res.ok) { exError.value = res.message; return }
   exTrades.value = res.data?.reward || []
 }
-function openExchange(r) {
+async function openExchange(r) {
+  await ensureModals()
   exRow.value = r
   exTrades.value = []
   exOpen.value = true
@@ -173,7 +181,8 @@ async function loadItem() {
   if (!res.ok) { itemError.value = res.message; return }
   itemRow.value = res.data
 }
-function openItem(r) {
+async function openItem(r) {
+  await ensureModals()
   itemUuid = r.item_uuid
   itemRow.value = { _id: r.item_uuid, name: r.master_name || r.name, name_zh: r.name_zh }
   itemOpen.value = true
@@ -183,23 +192,23 @@ function openItem(r) {
 const mineralOpen = ref(false)
 const mineralQuery = ref('')
 const mineralName = ref('')
-function openMineral(r) {
+async function openMineral(r) {
+  await ensureModals()
   mineralQuery.value = r.master_name || r.name
   mineralName.value = r.name_zh || r.name
   mineralOpen.value = true
 }
 const bpDetailRef = ref(null)
-const openBlueprint = r => bpDetailRef.value?.open({ uuid: r.blueprint, name: r.master_name || r.name, name_zh: r.name_zh })
+async function openBlueprint(r) {
+  await ensureModals()
+  bpDetailRef.value?.open({ uuid: r.blueprint, name: r.master_name || r.name, name_zh: r.name_zh })
+}
 </script>
 
 <style scoped>
 .wtp-label { margin: 0 0 .3rem; color: var(--sf-text-muted); font-size: var(--sf-fs-sm); font-weight: 700; }
 .wtp-amount { font-weight: 700; color: var(--sf-accent-2-text, var(--sf-accent-2)); white-space: nowrap; }
 .wtp-acts { display: flex; flex-wrap: wrap; gap: .3rem; }
-.wtp-trade { padding: .75rem; border: 1px solid var(--sf-border); border-radius: .5rem; background: var(--sf-inset); }
-.wtp-trade + .wtp-trade { margin-top: .75rem; }
-.wtp-title { margin: 0 0 .6rem; font-size: var(--sf-fs-md); font-weight: 700; color: var(--sf-text-strong); }
-.wtp-title .sf-name__en { display: block; font-size: var(--sf-fs-sm); font-weight: 400; }
 .wtp-hit > td, .wtp-reward.wtp-hit { background: rgba(var(--sf-accent-rgb), .16); }
 .wtp-reward { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; border-radius: .35rem; padding: .1rem .2rem; }
 .wtp-reward + .wtp-reward { margin-top: .25rem; }

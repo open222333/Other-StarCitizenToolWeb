@@ -129,9 +129,11 @@ def test_single_point_scu_is_optional_and_totals_must_match(haulers):
     bad = {'cargo': 'Food', 'pickups': [{'place': 'stA', 'scu': 10}], 'dropoffs': [{'place': 'stC', 'scu': 5}]}
     with pytest.raises(nav.RouteError, match='不一樣'):
         haul.plan_contracts(start_id='stA', squads=[{'ship': 'big'}], contracts=[{'name': 'A', 'items': [bad]}])
+    # 有的貨物填了 SCU、有的沒填：沒填的那項還是要填（全部都沒填才改成站點平均，見 test_no_scu_spreads_stations_evenly）
     both = {'cargo': 'Food', 'pickups': [{'place': 'stA'}], 'dropoffs': [{'place': 'stC'}]}
+    filled = {'cargo': 'Gold', 'pickups': [{'place': 'stA'}], 'dropoffs': [{'place': 'stY', 'scu': 3}]}
     with pytest.raises(nav.RouteError, match='送貨的 SCU'):
-        haul.plan_contracts(start_id='stA', squads=[{'ship': 'big'}], contracts=[{'name': 'A', 'items': [both]}])
+        haul.plan_contracts(start_id='stA', squads=[{'ship': 'big'}], contracts=[{'name': 'A', 'items': [both, filled]}])
 
 
 def test_pickup_amounts_can_be_unknown(haulers):
@@ -285,3 +287,26 @@ def test_stations_plan_gives_each_station_to_one_squad(haulers):
     plan = next(p for p in haul.plan_contracts(start_id='stA', squads=[{'ship': 'big'}, {'ship': 'big'}],
                                                 contracts=one)['plans'] if p['key'] == 'stations')
     assert plan['group_mode'] == 'task' and all(sq['trips'] == 1 for sq in plan['squads'])
+
+
+def test_no_scu_spreads_stations_evenly(haulers):
+    """全部沒填 SCU（R6）：只出「站點平均」，每個站都有人去，各隊站點數差不超過 1；沒貨艙的船也能分。"""
+    contracts = [{'name': 'A', 'items': [{'cargo': 'Box', 'pickups': [{'place': 'stA'}],
+                                          'dropoffs': [{'place': 'stC'}, {'place': 'stY'}]}]},
+                 {'name': 'B', 'items': [{'cargo': 'Box', 'pickups': [{'place': 'stY'}], 'dropoffs': [{'place': 'stC'}]}]}]
+    squads = [{'name': '一隊', 'ship': 'big'}, {'name': '二隊', 'ship': 'fighter'}]
+    res = haul.plan_contracts(start_id='stA', squads=squads, contracts=contracts)
+    assert res['no_scu'] is True and [p['key'] for p in res['plans']] == ['stations']
+    plan = res['plans'][0]
+    assert res['total_scu'] == 0 and res['trips'] == 3
+    assert {a['dropoff']['id'] for a in plan['allocation']} == {'stC', 'stY'}
+    counts = [sq['stations'] for sq in plan['squads']]
+    assert max(counts) - min(counts) <= 1 or 0 in counts
+
+
+def test_max_squads_is_ten(haulers):
+    contracts = [_contract('A', ('Gold', 'stA', 'stC', 10))]
+    ok = [{'ship': 'big'}] * 10
+    assert haul.plan_contracts(start_id='stA', squads=ok, contracts=contracts)['plans']
+    with pytest.raises(nav.RouteError):
+        haul.plan_contracts(start_id='stA', squads=ok + [{'ship': 'big'}], contracts=contracts)

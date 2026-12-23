@@ -27,11 +27,15 @@ def _col():
 
 
 def save(docs: list, run_id: str, stamp: datetime) -> dict:
-    """寫入這一輪的交易（upsert），這輪沒出現的標下架。"""
+    """寫入這一輪的交易（upsert），這輪沒出現的標下架。
+
+    先寫內容（不含 _sync）：內容沒變的 modified_count 是 0，written 才是真的新增／有變動的筆數；
+    再一次把這輪出現的都標上 _sync（下架判斷用）。"""
     col = _col()
     ops = []
     for doc in docs:
-        doc = {**doc, 'is_current': True, '_sync': {'run_id': run_id, 'at': stamp}}
+        doc = {**doc, 'is_current': True}
+        doc.pop('_sync', None)
         doc.pop('retired_at', None)
         ops.append(UpdateOne({'_id': doc['_id']},
                              {'$set': doc, '$setOnInsert': {'first_seen_at': stamp}, '$unset': {'retired_at': ''}},
@@ -40,6 +44,7 @@ def save(docs: list, run_id: str, stamp: datetime) -> dict:
     if ops:
         res = col.bulk_write(ops, ordered=False)
         written = res.upserted_count + res.modified_count
+        col.update_many({'_id': {'$in': [d['_id'] for d in docs]}}, {'$set': {'_sync': {'run_id': run_id, 'at': stamp}}})
     retired = col.update_many({'_sync.run_id': {'$ne': run_id}, 'is_current': {'$ne': False}},
                               {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
     return {'seen': len(docs), 'written': written, 'retired': retired}
@@ -115,19 +120,22 @@ def _attach_names(rows: list) -> list:
 
 
 def list_all(query: str = '', visible_only: bool = False) -> list:
-    """目前的全部交易（照標題排序）；query＝標題、需求或獎勵物品名稱（中英文）包含這串字。"""
+    """目前的全部交易（照標題排序）；query＝標題、需求或獎勵物品名稱（中英文），
+    規則跟其他名稱搜尋同一套（src/models/name_search.py：空白分詞、英文比字首、中文任意位置；找不到才放寬成整串包含）。"""
     rows = list(_col().find({'is_current': True}, PROJECTION).sort('title_lower', ASCENDING))
     if visible_only:
         hidden = _hidden_ids([r['_id'] for r in rows])
         rows = [r for r in rows if r['_id'] not in hidden]
     rows = _attach_names(rows)
-    q = (query or '').strip().lower()
+    q = (query or '').strip()
     if q:
-        def hit(r):
-            texts = [r.get('title'), r.get('title_zh')] + [
+        from src.models.name_search import text_matches
+
+        def texts(r):
+            return [r.get('title'), r.get('title_zh')] + [
                 x for k in ('requirements', 'rewards') for e in (r.get(k) or []) for x in (e.get('name'), e.get('name_zh'))]
-            return any(q in (t or '').lower() for t in texts)
-        rows = [r for r in rows if hit(r)]
+        strict = [r for r in rows if text_matches(texts(r), q)]
+        rows = strict or [r for r in rows if text_matches(texts(r), q, loose=True)]
     return rows
 
 

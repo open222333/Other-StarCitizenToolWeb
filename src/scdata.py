@@ -16,11 +16,11 @@ import logging
 import tempfile
 import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 from typing import Callable, Iterator, Optional
 
 import httpx
+
+from src import http_retry
 
 from src import (SCDATA_BULK_SIZE, SCDATA_HTTP_TIMEOUT, SCDATA_MAX_RETRIES,
                  SCDATA_PAGE_SIZES, SCDATA_REQUEST_DELAY, SCDATA_USER_AGENT,
@@ -110,27 +110,12 @@ def requests_used(before: dict, after: dict) -> dict:
 
 
 def _retry_after_seconds(raw: str, fallback: float) -> float:
-    """解析 Retry-After。RFC 9110 允許「秒數」或「HTTP-date」兩種格式。
+    """解析 Retry-After（秒數或 HTTP-date，共用 src/http_retry.py）；看不懂用 fallback。
 
-    只認秒數的話，回傳 HTTP-date 的上游會讓 float() 丟 ValueError ——
-    而那個例外在舊版沒被 except 攔到，等於整輪同步直接掛掉。
+    只認秒數的話，回傳 HTTP-date 的上游會讓 float() 丟 ValueError —— 舊版因此整輪同步直接掛掉。
     """
-    raw = (raw or '').strip()
-    if not raw:
-        return fallback
-    try:
-        return max(0.0, float(raw))
-    except ValueError:
-        pass
-    try:
-        when = parsedate_to_datetime(raw)
-    except (TypeError, ValueError):
-        return fallback
-    if when is None:
-        return fallback
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
-    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+    v = http_retry.header_seconds(raw)
+    return fallback if v is None else v
 
 
 class _RetryLater(Exception):
@@ -229,7 +214,8 @@ def get_json(client: httpx.Client, url: str, params: Optional[dict] = None) -> d
 #
 # blueprints 的列表回應預設把 ingredients / dismantle_returns / output 留空
 # （只給 ingredient_count 這種摘要）。加上 include 之後列表就會帶完整配方，
-# 省下逐筆打 1,606 次明細端點 —— 那會讓同步從 33 個請求變成 1,639 個。
+# 省下逐筆打一千多次明細端點（每張藍圖一次）。
+# （任務另外會對「有前置條件」的那幾百筆各打一次明細，見 job_upstreams()。）
 WIKI_QUERY_EXTRA: dict = {
     'blueprints': {'include': 'ingredients,output,dismantle_returns'},
     # 任務列表預設只有 has_blueprints 標記，帶 include 才會附上獎勵藍圖池

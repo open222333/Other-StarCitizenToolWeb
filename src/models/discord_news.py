@@ -10,17 +10,19 @@
 中文一個字 3 bytes，10 張中文卡片會被 413 退回）；Discord 回 429 照 retry_after 等一次再送。
 某一則訊息失敗就把那批拆成一張一張重送，只有真的送不出去的才算失敗。
 送出的新聞在 news 文件記 discord_sent_at；後台可以列出最近沒送出的新聞、勾選補發（pending／resend）。發送在背景執行緒跑，不拖慢新聞寫入；
-排程發布（published_at 在未來）的新聞不發——那種要等發布時間到，目前不處理。
+排程發布（published_at 在未來）的新聞寫入當下不發；發布時間到了由 celery beat 自動發（send_due，24 小時內），也會出現在後台「沒送出的新聞」清單（pending）可以補發。
 """
 
 import logging
 import re
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 import httpx
+
+from src import http_retry
 
 from src.mongo import get_db
 
@@ -42,6 +44,11 @@ COLOR = 0x3AA7DE
 
 #: 測試時改成 True：不開背景執行緒，直接發（方便驗證）
 SYNC = False
+
+
+
+class WebhookGone(RuntimeError):
+    """Webhook 回 404（被刪掉了）：整批中止、不用一張張重送。用型別判斷，不靠錯誤訊息文字（AA8）。"""
 
 
 def _col():
@@ -194,14 +201,11 @@ def _post(url: str, payload: dict) -> None:
         except httpx.HTTPError as exc:
             raise RuntimeError(f'連線失敗：{exc.__class__.__name__}')
         if res.status_code == 429 and attempt == 0:
-            try:
-                wait = float((res.json() or {}).get('retry_after') or 1)
-            except ValueError:
-                wait = 1
+            wait = http_retry.retry_after(res) or 1   # Discord 在 JSON 內文給 retry_after（src/http_retry.py）
             time.sleep(min(max(wait, 0.5), 10))
             continue
         if res.status_code == 404:
-            raise RuntimeError('Webhook 不存在（可能被刪掉了，請重建後貼上新網址）')
+            raise WebhookGone('Webhook 不存在（可能被刪掉了，請重建後貼上新網址）')
         if res.status_code >= 400:
             raise RuntimeError(f'Discord 拒絕（{res.status_code}）：{res.text[:200]}')
         return
@@ -251,7 +255,7 @@ def send_embeds(url: str, embeds: list) -> dict:
             post(idx)
             continue
         except RuntimeError as exc:
-            if 'Webhook 不存在' in str(exc):
+            if isinstance(exc, WebhookGone):
                 raise
             if len(idx) == 1:
                 result['failed'].append((idx[0], str(exc)))
@@ -261,7 +265,7 @@ def send_embeds(url: str, embeds: list) -> dict:
             try:
                 post([i])
             except RuntimeError as exc:
-                if 'Webhook 不存在' in str(exc):
+                if isinstance(exc, WebhookGone):
                     raise
                 result['failed'].append((i, str(exc)))
     return result
@@ -302,6 +306,28 @@ def notify(news_ids) -> int:
         return 0
     order = {str(i): n for n, i in enumerate(news_ids)}
     docs.sort(key=lambda d: order.get(str(d['_id']), 0))
+    return _send_docs(cfg, docs)['sent']
+
+
+#: 排程發布的新聞：發布時間到了之後多久內還會自動發（排程停過太久就不一次補一大堆，留給後台「補發」）
+DUE_WINDOW = timedelta(hours=24)
+
+
+def send_due() -> int:
+    """排程發布（新增時 published_at 在未來）的新聞，發布時間到了自動發（celery beat 每 5 分鐘，X2）。
+    只看發布時間在最近 DUE_WINDOW 內、還沒記 discord_sent_at、而且「建立時還沒到發布時間」的；回傳發了幾則。"""
+    cfg = load()
+    if not cfg['enabled'] or not cfg['url']:
+        return 0
+    now = datetime.utcnow()
+    hidden = _hidden_tags()
+    rows = get_db()['news'].find({'deleted_at': None, 'discord_sent_at': None,
+                                  'published_at': {'$lte': now, '$gt': now - DUE_WINDOW}})
+    docs = [d for d in rows if isinstance(d.get('created_at'), datetime) and d['created_at'] < d['published_at']
+            and _wanted(d, cfg, hidden)]
+    if not docs:
+        return 0
+    docs.sort(key=lambda d: d['published_at'])
     return _send_docs(cfg, docs)['sent']
 
 

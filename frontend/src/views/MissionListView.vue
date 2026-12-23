@@ -168,10 +168,12 @@
 </template>
 
 <script setup>
+import { VISIBLE_CHOICES } from '@/utils/adminChoices'
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
-import { REP_PRESETS, keepIn, repFacetFor, repMaxOf, repScopeOptions, standingOptions } from '@/utils/missionRepFilter'
+import { getJson } from '@/utils/getJson'
+import { REP_PRESETS, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
 import { loadTranslations } from '@/utils/translations'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -189,7 +191,6 @@ import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 import { adminPath } from '@/router'
 import { fmtChance, fmtInt, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
-const VISIBLE_CHOICES = [{ value: '1', label: '顯示' }, { value: '0', label: '不顯示' }]
 
 const LEGALITY_OPTIONS = [
   { value: 'legal', label: '合法' },
@@ -207,7 +208,7 @@ const loading = ref(false)
 const loadFailed = ref(false)
 const expandedId = ref('')
 
-const facets = ref({ reward_scopes: [], star_systems: [], factions: [] })
+const facets = ref(withFacetDefaults())
 const query = ref('')
 const scopes = ref([])
 const systems = ref([])
@@ -227,9 +228,9 @@ const standingOpts = computed(() => standingOptions(repFacet.value))
 const repMax = computed(() => repMaxOf(facets.value))
 /** 換勢力時，已選但新勢力沒有的聲望種類／門檻拿掉 */
 function pruneRep() {
-  if (!facets.value.rep_by_faction) return
-  repScopes.value = keepIn(repScopes.value, repScopeOpts.value) || repScopes.value
-  standings.value = keepIn(standings.value, standingOpts.value) || standings.value
+  const p = pruneRepSelection(facets.value, repScopes.value, standings.value, repScopeOpts.value, standingOpts.value)
+  if (p.repScopes) repScopes.value = p.repScopes
+  if (p.standings) standings.value = p.standings
 }
 // 拉條拖動時會一直改值，停 300ms 再查
 let rangeTimer = null
@@ -390,11 +391,9 @@ function haulLabel(h) {
 }
 
 async function loadFacets() {
-  const res = await missionApi.facets()
-  const body = res?.ok ? await res.json().catch(() => null) : null
-  if (body?.success) {
-    facets.value = { reward_scopes: [], star_systems: [], factions: [], rep_scopes: [], standings: [], standing_none: 0,
-      rep_amount_max: 0, ...body.data }
+  const { ok, data } = await getJson(() => missionApi.facets(), '')
+  if (ok) {
+    facets.value = withFacetDefaults(data)
     loadTranslations('mission_type', facets.value.rep_scopes.map(r => r.scope))
     loadTranslations('rep_rank', facets.value.standings.map(r => r.name))
   }

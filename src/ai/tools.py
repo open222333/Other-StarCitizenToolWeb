@@ -11,6 +11,7 @@ Discord 走 Player.display_names_by_scid 的公開設定；不公開的配件網
 """
 
 import json
+from typing import Optional
 
 from src import WMS_SCOPE_ID
 from src.models.blueprint import Blueprint
@@ -20,8 +21,9 @@ from src.models.item import ItemMaster, VehicleMaster
 from src.models.player import Player
 from src.models import nav
 from src.models.uex_commodity_price import UexCommodityPrice
-from src.sc_zh import item_desc_zh
+from src.sc_zh import location_name_zh, manufacturer_zh
 from src.models import uex_vehicle_price
+from src.models.item_stats import describe as describe_item
 
 MAX_ROWS = 30
 MAX_PLAYERS = 5
@@ -209,7 +211,7 @@ def where_to_buy(name: str) -> dict:
         rows = [r for r in ItemMaster.prices(item, limit=20) if r.get('price_buy')]
         out['item'] = {
             'name': item.get('name_zh') or item.get('name'), 'name_en': item.get('name'),
-            'buy': [{'price_auec': r['price_buy'], 'terminal': r.get('terminal_name'), 'location': r.get('location')}
+            'buy': [{'price_auec': r['price_buy'], 'terminal': _loc(r.get('terminal_name')), 'location': _path(r.get('location'))}
                     for r in sorted(rows, key=lambda r: r['price_buy'])[:10]],
         }
         out['found'] = bool(rows)
@@ -225,8 +227,8 @@ def where_to_buy(name: str) -> dict:
         for loc in locs:
             row = (loc.get('items') or [{}])[0]
             term = loc.get('terminal') or {}
-            buys.append({'price_auec_per_scu': row.get('price_buy'), 'terminal': term.get('name'),
-                         'location': ' › '.join(x for x in term.get('location') or [] if x)})
+            buys.append({'price_auec_per_scu': row.get('price_buy'), 'terminal': _loc(term.get('name')),
+                         'location': _path(term.get('location'))})
         buys.sort(key=lambda r: r['price_auec_per_scu'] or 0)
         out['commodity'] = {'name': commodity.get('name_zh') or commodity.get('name'), 'name_en': commodity.get('name'),
                             'buy': buys[:10]}
@@ -234,6 +236,31 @@ def where_to_buy(name: str) -> dict:
     if not item and not commodity:
         out['message'] = f'找不到叫「{name}」的物品或商品'
     return out
+
+
+# ── 中文名稱（W1）：地點、站點、廠商、星系有翻譯就給「中文（英文）」，AI 回答才不會夾英文地名 ──
+
+def _zh_en(en, zh) -> Optional[str]:
+    en = (en or '').strip()
+    if not en:
+        return None
+    return f'{zh}（{en}）' if zh and zh != en else en
+
+
+def _loc(name) -> Optional[str]:
+    return _zh_en(name, location_name_zh(name or '')) if name else None
+
+
+def _path(parts) -> Optional[str]:
+    if isinstance(parts, str):
+        return _loc(parts)
+    return ' › '.join(_loc(x) for x in (parts or []) if x) or None
+
+
+def _mfr(row: dict) -> Optional[str]:
+    name = row.get('manufacturer_name') or row.get('manufacturer')
+    zh = manufacturer_zh(row.get('manufacturer_code') or '') or manufacturer_zh(name or '')
+    return _zh_en(name, zh)
 
 
 # ── 遊戲資料庫 ──────────────────────────────────────────────
@@ -258,8 +285,8 @@ def _terminal(t: dict) -> dict:
     """uex_commodity_price.terminal_summary 的結果 → 站點名稱與地點路徑。"""
     t = t or {}
     loc = t.get('location')
-    return {'terminal': t.get('name') or None,
-            'location': ' › '.join(x for x in loc if x) if isinstance(loc, list) else (loc or t.get('star_system'))}
+    return {'terminal': _loc(t.get('name')),
+            'location': _path(loc) if isinstance(loc, list) else _loc(loc or t.get('star_system'))}
 
 
 def ship_price(name: str) -> dict:
@@ -286,7 +313,7 @@ def ship_info(name: str) -> dict:
     if not v:
         return {'found': False, 'message': f'船艦資料庫找不到「{name}」'}
     return {'found': True, **_vehicle_names(v),
-            'manufacturer': v.get('manufacturer_name'), 'role': v.get('role_zh') or v.get('role'),
+            'manufacturer': _mfr(v), 'role': v.get('role_zh') or v.get('role'),
             'career': v.get('career'), 'size_class': v.get('size_class'), 'type': v.get('vehicle_type'),
             'crew_min': v.get('crew_min'), 'crew_max': v.get('crew_max'),
             'cargo_scu': v.get('cargo_capacity_scu'), 'pledge_usd': v.get('msrp') or None,
@@ -313,11 +340,12 @@ def item_info(name: str) -> dict:
     vol = item.get('volume_uscu')
     return {'found': True, 'item': item.get('name_zh') or item.get('name'), 'item_en': item.get('name'),
             'type': item.get('type'), 'sub_type': item.get('sub_type'), 'class': item.get('item_class'),
-            'size': item.get('size'), 'grade': item.get('grade'), 'manufacturer': item.get('manufacturer_name'),
+            'size': item.get('size'), 'grade': item.get('grade'), 'manufacturer': _mfr(item),
             'mass': item.get('mass'), 'volume_scu': vol / 1e6 if isinstance(vol, (int, float)) else None,
             'craftable': item.get('is_craftable'), 'lootable': item.get('is_lootable'),
-            'description': ((item_desc_zh(item.get('class_name') or '', item.get('description_en') or '')
-                             or item.get('description_en') or '')[:400] or None)}
+            # 跟網站物品詳細同一套（翻譯包 → Wiki 簡體轉繁體 → 英文，src/models/item_stats.py describe；AC1）
+            'description': (((describe_item(item.get('_id')) or {}).get('description') or item.get('description_en') or '')[:400]
+                            or None)}
 
 
 def blueprint_info(name: str) -> dict:
@@ -383,7 +411,7 @@ def mineral_info(name: str) -> dict:
                     best = max(best, (g.get('group_probability') or 0) * (dep.get('relative_probability') or 0))
         if best:
             places.append({'location': loc.get('location_name_zh') or loc.get('location_name'),
-                           'system': loc.get('system'), 'type': loc.get('location_type'), 'score': round(best, 4)})
+                           'system': _loc(loc.get('system')), 'type': loc.get('location_type'), 'score': round(best, 4)})
     places.sort(key=lambda x: -x['score'])
     deposits.sort(key=lambda x: -(x['max_pct'] or 0))
     for d in deposits:
@@ -453,7 +481,7 @@ def item_search(category: str, keyword: str = '', size: str = '') -> dict:
     out = [{'name': r.get('name_zh') or r.get('name'), 'name_en': r.get('name'),
             'type': item_type_zh(r.get('type')) or r.get('type'),
             'sub_type': item_sub_type_zh(r.get('sub_type')) or (r.get('sub_type') if r.get('sub_type') != 'UNDEFINED' else None),
-            'size': r.get('size'), 'grade': r.get('grade'), 'manufacturer': r.get('manufacturer_name')} for r in rows]
+            'size': r.get('size'), 'grade': r.get('grade'), 'manufacturer': _mfr(r)} for r in rows]
     return {'found': True, 'category': label, 'total': total, 'shown': len(out), 'items': out}
 
 

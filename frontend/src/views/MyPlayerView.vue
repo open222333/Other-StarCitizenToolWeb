@@ -624,6 +624,11 @@
       <PayoutCalculator card-class="card scifi-card" />
     </div>
 
+    <!-- 工具箱 › 聲望追蹤器（截圖讀進度條 → 聲望分數，圖片不上傳；見 components/ReputationTracker.vue） -->
+    <div v-if="paneOnce('reputation')" v-show="activePane === 'reputation'" role="tabpanel" id="panel-toolbox-reputation" aria-labelledby="subtab-toolbox-reputation">
+      <ReputationTracker :fetcher="playerAuth.playerFetch" :active="activePane === 'reputation'" card-class="card scifi-card" />
+    </div>
+
     <!-- 工具箱 › LOG 解析（Game.log 在瀏覽器裡解析，不上傳；見 components/GameLogReader.vue） -->
     <div v-if="paneOnce('gamelog')" v-show="activePane === 'gamelog'" role="tabpanel" id="panel-toolbox-gamelog" aria-labelledby="subtab-toolbox-gamelog">
       <GameLogReader card-class="card scifi-card" :player-name="playerAuth.starCitizenId" />
@@ -711,7 +716,8 @@ import SfModal from '@/components/SfModal.vue'
 import { itemTypeOption, itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { copyText } from '@/utils/clipboard'
-import { REP_PRESETS, keepIn, repFacetFor, repMaxOf, repScopeOptions, standingOptions } from '@/utils/missionRepFilter'
+import { getJson } from '@/utils/getJson'
+import { REP_PRESETS, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
 import { auecPerUsd, fmtAuec, fmtAuecPerUsd, fmtUsd, locationLabel, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
@@ -736,6 +742,7 @@ const ToolLinksBoard = defineAsyncComponent(() => import('@/components/ToolLinks
 const MiningLookup = defineAsyncComponent(() => import('@/components/MiningLookup.vue'))
 const CargoLoader = defineAsyncComponent(() => import('@/components/CargoLoader.vue'))
 const PayoutCalculator = defineAsyncComponent(() => import('@/components/PayoutCalculator.vue'))
+const ReputationTracker = defineAsyncComponent(() => import('@/components/ReputationTracker.vue'))
 const GameLogReader = defineAsyncComponent(() => import('@/components/GameLogReader.vue'))
 const ChatCodeTranslator = defineAsyncComponent(() => import('@/components/ChatCodeTranslator.vue'))
 // 資料庫各分頁、查詢持有資訊、登記視窗、勢力聲望視窗、JSON 匯入、藍圖配方試算：同上，第一次用到才下載、建立
@@ -786,7 +793,7 @@ const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQua
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
 const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
 } = myFleetState
 
 
@@ -990,6 +997,28 @@ const tabOnce = useMountOnce(activeTab)
 // 資料庫 › 藍圖、艦船：搜尋卡跟「艦長室 › 藍圖／艦隊」共用（Teleport 移過來）
 const itemsBpActive = computed(() => activeTab.value === 'items' && activeSub.value === 'bpdata')
 const itemsVehActive = computed(() => activeTab.value === 'items' && activeSub.value === 'vehicles')
+// 資料庫 › 艦船 與 艦長室 › 艦隊 各自一份搜尋條件（Q4）：兩邊用同一張搜尋卡（同一組 ref），
+// 進出資料庫 › 艦船時把目前的條件存起來、換成另一邊上次的（沒有就清空）。flush: 'sync'：在網址條件（dv_）、
+// 「從別頁跳過來找這艘」（?find=）寫入之前先換好，那些照常蓋上去
+let otherFleetFilters = null
+const fleetFilterSnapshot = () => JSON.parse(JSON.stringify({
+  q: myFleetQuery.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, t: myFleetTypes.value,
+  sz: myFleetSizes.value, mf: myFleetMfrs.value, rl: myFleetRoles.value, range: myFleetRange,
+}))
+watch(itemsVehActive, () => {
+  const current = fleetFilterSnapshot()
+  const next = otherFleetFilters
+  otherFleetFilters = current
+  if (!next) return clearMyFleetFilters()
+  myFleetQuery.value = next.q
+  myFleetAcquire.value = next.acq
+  myFleetConceptOnly.value = next.concept
+  myFleetTypes.value = next.t
+  myFleetSizes.value = next.sz
+  myFleetMfrs.value = next.mf
+  myFleetRoles.value = next.rl
+  Object.assign(myFleetRange, next.range)
+}, { flush: 'sync' })
 // ── 登入／註冊視窗（components/PlayerAuthModal.vue）──
 // ?login=1／?register=1（舊的登入頁、註冊頁導過來）開場就打開；?redirect= 是登入後要去的頁面（只接受 /player/ 底下）
 const authMode = ref(route.query.register ? 'register' : 'login')
@@ -1506,7 +1535,7 @@ function openFactionRep(f) {
 const MS_LEGALITY_OPTIONS = [{ value: 'legal', label: '合法' }, { value: 'illegal', label: '違法' }]
 const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: true, hasReward: false,
   repScopes: [], standings: [], rep: { min: '', max: '' } })
-const msFacets = ref({ reward_scopes: [], star_systems: [], factions: [], rep_scopes: [], standings: [], standing_none: 0, rep_amount_max: 0 })
+const msFacets = ref(withFacetDefaults())
 // 聲望篩選：種類、門檻（選了勢力時只列那幾個勢力有的）、得到的聲望範圍（utils/missionRepFilter.js，後台任務資料庫共用）
 const MS_REP_PRESETS = REP_PRESETS
 const msRepMax = computed(() => repMaxOf(msFacets.value))
@@ -1515,11 +1544,9 @@ const msRepScopeOptions = computed(() => repScopeOptions(msRepFacet.value))
 const msStandingOptions = computed(() => standingOptions(msRepFacet.value))
 // 換勢力時，已選但新勢力沒有的聲望種類／門檻拿掉（選項還沒載入時不動，分享連結帶進來的條件不會被清掉）
 watch(() => [...msFilter.factions], () => {
-  if (!msFacets.value.rep_by_faction) return
-  const rs = keepIn(msFilter.repScopes, msRepScopeOptions.value)
-  if (rs) msFilter.repScopes = rs
-  const st = keepIn(msFilter.standings, msStandingOptions.value)
-  if (st) msFilter.standings = st
+  const p = pruneRepSelection(msFacets.value, msFilter.repScopes, msFilter.standings, msRepScopeOptions.value, msStandingOptions.value)
+  if (p.repScopes) msFilter.repScopes = p.repScopes
+  if (p.standings) msFilter.standings = p.standings
 })
 const msFactionOptions = computed(() => msFacets.value.factions.map(f => ({
   value: f.uuid, label: f.name_zh ? `${f.name_zh}（${f.name}）` : f.name,
@@ -1540,11 +1567,9 @@ let msFacetsLoaded = false
 watch(activePane, async (tab) => {
   if (tab !== 'missions' || msFacetsLoaded) return
   msFacetsLoaded = true
-  const res = await playerAuth.playerFetch('/mission/facets')
-  const body = res?.ok ? await res.json().catch(() => null) : null
-  if (body?.success) {
-    msFacets.value = { reward_scopes: [], star_systems: [], factions: [], rep_scopes: [], standings: [], standing_none: 0,
-      rep_amount_max: 0, ...body.data }
+  const { ok, data } = await getJson(playerAuth.playerFetch, '/mission/facets')
+  if (ok) {
+    msFacets.value = withFacetDefaults(data)
     loadTranslations('mission_type', [...msFacets.value.reward_scopes, ...msFacets.value.rep_scopes.map(r => r.scope)])
     loadTranslations('rep_rank', msFacets.value.standings.map(r => r.name))
     loadTranslations('location', msFacets.value.star_systems)

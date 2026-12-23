@@ -65,7 +65,7 @@ def test_failure_recorded(app, monkeypatch):
     monkeypatch.setattr(discord_news, 'SYNC', True)
 
     def boom(url, payload):
-        raise RuntimeError('Webhook 不存在')
+        raise discord_news.WebhookGone('Webhook 不存在')
     monkeypatch.setattr(discord_news, '_post', boom)
     discord_news.update({'url': URL, 'enabled': True})
     news.create(_item(5), by='admin')
@@ -160,3 +160,26 @@ def test_hidden_tag_news_not_sent_nor_pending(sent):
     sent.clear()
     discord_news.send_test()
     assert sent[-1][1]['embeds'][0]['title'] == '新聞 2'
+
+
+def test_send_due_scheduled_news(sent):
+    """排程發布的新聞：建立時不發，發布時間到了 send_due 才發，只發一次（X2）。"""
+    from datetime import datetime, timedelta
+    from src.mongo import get_db
+    discord_news.update({'url': URL, 'enabled': True})
+    now = datetime.utcnow()
+    col = get_db()['news']
+    col.insert_many([
+        {'title': '排程', 'body': 'x', 'tags': [], 'deleted_at': None, 'created_at': now - timedelta(hours=2),
+         'published_at': now - timedelta(minutes=3)},
+        {'title': '一般', 'body': 'x', 'tags': [], 'deleted_at': None, 'created_at': now - timedelta(minutes=3),
+         'published_at': now - timedelta(minutes=3)},
+        {'title': '太久', 'body': 'x', 'tags': [], 'deleted_at': None, 'created_at': now - timedelta(days=3),
+         'published_at': now - timedelta(days=2)},
+        {'title': '未來', 'body': 'x', 'tags': [], 'deleted_at': None, 'created_at': now, 'published_at': now + timedelta(hours=1)},
+    ])
+    before = len(sent)
+    assert discord_news.send_due() == 1
+    titles = [e['title'] for _, p in sent[before:] for e in p.get('embeds', [])]
+    assert titles == ['排程']
+    assert discord_news.send_due() == 0

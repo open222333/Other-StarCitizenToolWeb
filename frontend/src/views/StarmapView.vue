@@ -279,6 +279,7 @@
 </template>
 
 <script setup>
+import { VISIBLE_CHOICES } from '@/utils/adminChoices'
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -298,7 +299,6 @@ import { useAuthStore } from '@/stores/auth'
 import { zhPair } from '@/utils/mission'
 import { dateTime as formatTime } from '@/utils/format'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
-const VISIBLE_CHOICES = [{ value: '1', label: '顯示' }, { value: '0', label: '不顯示' }]
 
 const route = useRoute()
 const router = useRouter()

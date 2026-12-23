@@ -23,7 +23,15 @@
       </div>
       <div v-if="detail.description" class="idt-desc" :class="player ? 'sf-tree-info' : 'small text-muted'">
         {{ detail.description }}
+        <!-- 中文是 Wiki 簡體說明轉繁體（src/models/item_stats.py description_zh_source='wiki_cn'）：用詞可能跟遊戲不同，標出來 -->
+        <span v-if="detail.description_zh_source === 'wiki_cn' && detail.description_zh" class="sf-chip mb-0 ms-1 idt-src"
+          title="由 Wiki 簡體中文說明轉換，用詞可能跟遊戲內不同">簡體轉換</span>
       </div>
+      <!-- 有中文說明時，英文原文收在可展開的「英文」（跟任務說明一樣） -->
+      <details v-if="detail.description_zh && detail.description_en && detail.description_en !== detail.description" class="idt-en">
+        <summary class="small text-muted">英文</summary>
+        <div class="idt-desc small text-muted mt-1">{{ detail.description_en }}</div>
+      </details>
     </template>
 
     <ItemPriceDetail :item-uuid="item._id" :fetcher="fetcher" :player="player" :buy-only="buyOnly" />
@@ -81,6 +89,9 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.idt-src { font-size: var(--sf-fs-xs); }
+.idt-en { margin-top: .25rem; }
+.idt-en > summary { cursor: pointer; min-height: 28px; }
 .idt-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));

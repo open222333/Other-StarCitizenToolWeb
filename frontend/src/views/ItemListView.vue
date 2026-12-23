@@ -126,6 +126,7 @@
 </template>
 
 <script setup>
+import { VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { sameNameHint } from '@/utils/itemSameName'
 import { manufacturerLabel } from '@/utils/vehicle'
 import SfChoice from '@/components/SfChoice.vue'
@@ -146,7 +147,6 @@ import { itemClassOption, itemClassZh, itemSubTypeOption, itemSubTypeZh, itemTyp
   loadItemTypeZh } from '@/utils/itemType'
 import { fmtAuec, ITEM_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
-const VISIBLE_CHOICES = [{ value: '1', label: '顯示' }, { value: '0', label: '不顯示' }]
 
 const COLUMNS = [
   { label: '名稱', cls: 'ps-3', sort: 'name' },

@@ -29,3 +29,14 @@ def periodic_health_check():
     except Exception as exc:
         logger.error('health_check failed: %s', exc)
         return {'status': 'error', 'error': str(exc)}
+
+
+@celery_app.task(name='tasks.scheduled.send_due_news')
+def send_due_news():
+    """排程發布的新聞到時間了：發到 Discord（src/models/discord_news.py send_due）。"""
+    from src.models import discord_news
+    try:
+        return {'sent': discord_news.send_due()}
+    except Exception as exc:   # noqa: BLE001 — 下一輪再試
+        logger.error('send_due_news failed: %s', exc)
+        return {'error': str(exc)}

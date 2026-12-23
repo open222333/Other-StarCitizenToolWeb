@@ -42,6 +42,30 @@ class QueueTimeout(Exception):
     pass
 
 
+class _LatestNotifier:
+    """排隊位置更新（edit_original_response／reply 是網路請求）在鎖外面另外送（X5）：
+    不擋住別人釋放名額；同時有好幾次更新時只送最新的那個位置，舊的不會晚到蓋掉新的。"""
+
+    def __init__(self, fn) -> None:
+        self.fn = fn
+        self.value = None
+        self.task = None
+
+    def push(self, value) -> None:
+        self.value = value
+        if self.task is None or self.task.done():
+            self.task = asyncio.create_task(self._run())
+
+    async def _run(self) -> None:
+        sent = None
+        while self.value != sent:
+            sent = self.value
+            try:
+                await self.fn(sent)
+            except Exception:
+                pass
+
+
 class AskQueue:
     """先到先得的排隊：同時最多 limit 題在跑，其他人照順序等。on_wait(前面幾位) 在要等、或位置變了時呼叫。"""
 
@@ -57,17 +81,15 @@ class AskQueue:
         me = object()
         deadline = time.monotonic() + max_wait
         last = None
+        notifier = _LatestNotifier(on_wait) if on_wait else None
         async with self.cond:
             self.waiting.append(me)
             try:
                 while not (self.waiting[0] is me and self.running < self.limit):
                     ahead = self.waiting.index(me) + self.running
-                    if on_wait and ahead != last:
+                    if notifier and ahead != last:
                         last = ahead
-                        try:
-                            await on_wait(ahead)
-                        except Exception:
-                            pass
+                        notifier.push(ahead)   # 鎖外面送，不拖慢整條隊伍
                     left = deadline - time.monotonic()
                     if left <= 0:
                         raise QueueTimeout()

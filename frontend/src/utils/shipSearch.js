@@ -7,33 +7,29 @@
 // 對不到載具主檔的船：工具有給自己的資料（info：{vehicle_type, size_class, manufacturer_code, manufacturer_name,
 // role, role_zh}，例如配裝模擬）就用它；都沒有時只有「貨物量」和「只看我的機庫」會套用，其他條件有設時就不列。
 // 貨物量用工具自己的數字（cargo 參數）；沒給才用載具主檔的貨艙。
-import { reactive, ref, watch } from 'vue'
+import { reactive, ref } from 'vue'
 import { getJson } from '@/utils/getJson'
+import { persistState, readStored } from '@/composables/useStoredState'
 import { inRange, rangeActive } from '@/utils/rangeScale'
 import { PRICE_CURRENCIES, emptyVehicleRange } from '@/utils/uexCommodity'
 import { groupRoleOptions, manufacturerLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
+import { onceLoader } from '@/utils/onceLoader'
 
 const vehicles = ref([])
 let byId = new Map()
 let byClass = new Map()
 let byName = new Map()
-let pending = null
-
-/** 載入載具主檔精簡資料（整個網站共用一份，只載一次；失敗下次再試） */
-export function loadVehicleBrief(fetcher) {
-  if (vehicles.value.length || pending) return pending
-  pending = getJson(fetcher, '/item/vehicles/brief').then((r) => {
-    if (r.ok) {
-      const rows = r.data || []
-      byId = new Map(rows.map(v => [v.id, v]))
-      byClass = new Map(rows.filter(v => v.class_name).map(v => [v.class_name.toLowerCase(), v]))
-      byName = new Map(rows.filter(v => v.name).map(v => [v.name.toLowerCase(), v]))
-      vehicles.value = rows
-    }
-    pending = null
-  })
-  return pending
-}
+/** 載入載具主檔精簡資料（整個網站共用一份，只載一次；失敗下次再試，utils/onceLoader.js） */
+export const loadVehicleBrief = onceLoader(async (fetcher) => {
+  const r = await getJson(fetcher, '/item/vehicles/brief')
+  if (!r.ok) return false
+  const rows = r.data || []
+  byId = new Map(rows.map(v => [v.id, v]))
+  byClass = new Map(rows.filter(v => v.class_name).map(v => [v.class_name.toLowerCase(), v]))
+  byName = new Map(rows.filter(v => v.name).map(v => [v.name.toLowerCase(), v]))
+  vehicles.value = rows
+  return true
+})
 
 /** 工具的船 → 載具主檔那一筆（對不到回 null）。讀 vehicles 讓 computed 在載入後重算 */
 export function vehicleOf(ship) {
@@ -55,18 +51,12 @@ export function emptyShipSearch({ minScu = '' } = {}) {
 
 /** 記在這台瀏覽器的篩選條件（每個工具一個 key）；legacy＝把舊格式轉成新格式 */
 export function useShipSearch(storageKey, defaults = {}, legacy = null) {
-  let saved = null
-  try {
-    saved = JSON.parse(localStorage.getItem(storageKey) || 'null')
-  } catch { saved = null }
+  // 讀寫用 composables/useStoredState.js 的共用寫法（W3）
+  let saved = readStored(storageKey, null)
   if (!saved && legacy) saved = legacy()
   const base = emptyShipSearch(defaults)
   const state = reactive({ ...base, ...(saved && typeof saved === 'object' ? pick(saved, base) : {}) })
-  watch(state, () => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(state))
-    } catch { /* 存不了就算了 */ }
-  }, { deep: true })
+  persistState(storageKey, () => ({ ...state }))
   return state
 }
 

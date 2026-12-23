@@ -124,6 +124,7 @@
 </template>
 
 <script setup>
+import { filterByName } from '@/utils/nameSearch'
 import WishlistButton from '@/components/WishlistButton.vue'
 import MfrTag from '@/components/MfrTag.vue'
 import SfToggle from '@/components/SfToggle.vue'
@@ -139,7 +140,7 @@ import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { useColumns } from '@/composables/useColumns'
-import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
+import { urlArr, urlBool, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
 import { baseColumns, componentColumns, visibleColumns } from '@/utils/componentColumns'
 import { getJson } from '@/utils/getJson'
 import { itemTypeGroup } from '@/utils/itemType'
@@ -279,14 +280,13 @@ function clearSheet() {
   craftOnly.value = false
 }
 
+// 名稱搜尋跟其他資料庫同一套（utils/nameSearch.js：空白分詞、英文比字首、中文任意位置，找不到才放寬）
 const shown = computed(() => {
-  const q = query.value.trim().toLowerCase()
   const has = (sel, v) => !sel.length || sel.includes(String(v ?? ''))
-  return items.value.filter(it => has(sizes.value, it.size) && has(grades.value, it.grade)
+  const rows = items.value.filter(it => has(sizes.value, it.size) && has(grades.value, it.grade)
     && has(classes.value, it.item_class) && has(mfrs.value, it.manufacturer)
-    && (!buyOnly.value || it.buyable) && (!craftOnly.value || it.blueprint)
-    && (!q || [it.name, it.name_zh, it.manufacturer, it.manufacturer_name, it.class_name]
-      .some(v => (v || '').toLowerCase().includes(q))))
+    && (!buyOnly.value || it.buyable) && (!craftOnly.value || it.blueprint))
+  return filterByName(rows, query.value, it => [it.name, it.name_zh, it.manufacturer, it.manufacturer_name, it.class_name]).rows
 })
 
 // 欄位：基本欄＋這個種類有值的參數欄；再扣掉玩家在工具列「欄位」藏起來的（composables/useColumns.js，第一欄名稱固定顯示）
@@ -318,13 +318,12 @@ useUrlSync(props.urlPrefix, {
     mfrs.value = urlArr(q.mf)
     buyOnly.value = urlBool(q.buy)
     craftOnly.value = urlBool(q.craft)
-    if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+    sortFromUrl(sort, q)
     pendingOpen = urlStr(q.o)
   },
   write: () => ({
     type: type.value, q: query.value.trim(), sz: sizes.value, gr: grades.value, cl: classes.value, mf: mfrs.value,
-    buy: buyOnly.value, craft: craftOnly.value, s: sort.sortKey.value,
-    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '', o: buyOpen.value && buyItem.value ? buyItem.value.id : '',
+    buy: buyOnly.value, craft: craftOnly.value, ...sortToUrl(sort), o: buyOpen.value && buyItem.value ? buyItem.value.id : '',
   }),
 })
 </script>

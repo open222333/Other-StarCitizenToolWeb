@@ -62,6 +62,7 @@
 </template>
 
 <script setup>
+import { getJson } from '@/utils/getJson'
 import { unlockInput } from '@/utils/secretInput'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { toast } from '@/utils/toast'
@@ -98,8 +99,7 @@ const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
 
 async function fetchCfg() {
-  const res = await apiFetch('/data/discord/config')
-  return res ? await res.json().catch(() => null) : null
+  return (await getJson(apiFetch, '/data/discord/config')).body
 }
 async function load() {
   loading.value = true
@@ -132,8 +132,7 @@ async function save() {
   else if (form.value.token.trim()) body.token = form.value.token.trim()
   if (form.value.guild.trim() !== savedGuild.value) body.guild_id = form.value.guild.trim()
   if (form.value.messageContent !== !!cfg.value.message_content) body.message_content = form.value.messageContent
-  const res = await apiFetch('/data/discord/config', { method: 'PUT', body: JSON.stringify(body) })
-  const data = res ? await res.json().catch(() => null) : null
+  const { body: data } = await getJson(apiFetch, '/data/discord/config', { method: 'PUT', body: JSON.stringify(body) })
   saving.value = false
   if (!data?.success) {
     message.value = data?.message || '儲存失敗。'

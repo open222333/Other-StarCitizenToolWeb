@@ -12,12 +12,11 @@ AI 也拿不到 web_search 工具，避免超過免費額度被收費。
 
 import hashlib
 import json
-import time
 from datetime import datetime, timezone
 
 import httpx
 
-import src.redis_client as redis_client
+from src.kv_store import KvStore
 
 TIMEOUT = 15
 MAX_RESULTS = 6
@@ -34,37 +33,24 @@ SCOPES['all'] = [d for k in ('official', 'forum', 'video') for d in SCOPES[k]]
 SCOPE_LABELS = {'official': '官方', 'forum': '論壇／Wiki', 'video': '影片（YouTube、bilibili）', 'all': '全部'}
 PROVIDERS = {'tavily': 'Tavily', 'brave': 'Brave Search'}
 
-_memory: dict = {}
+# Redis／記憶體備援共用 src/kv_store.py（AA7）；_memory 是同一個字典（測試會直接清）
+_store = KvStore()
+_memory = _store.memory
 
 
 class SearchError(Exception):
     pass
 
 
-def _r():
-    try:
-        r = redis_client.get_redis()
-        r.ping()
-        return r
-    except Exception:
-        return None
-
-
 def _cache_get(key):
-    r = _r()
-    if r is not None:
-        raw = r.get(key)
-        return json.loads(raw) if raw else None
-    hit = _memory.get(key)
-    return hit[1] if hit and hit[0] > time.time() else None
+    raw = _store.get(key)
+    if raw is None:
+        return None
+    return json.loads(raw) if isinstance(raw, (str, bytes)) else raw
 
 
 def _cache_set(key, value):
-    r = _r()
-    if r is not None:
-        r.set(key, json.dumps(value, ensure_ascii=False), ex=CACHE_TTL)
-    else:
-        _memory[key] = (time.time() + CACHE_TTL, value)
+    _store.set(key, json.dumps(value, ensure_ascii=False), CACHE_TTL)
 
 
 def _month() -> str:
@@ -72,22 +58,11 @@ def _month() -> str:
 
 
 def _count():
-    name = f'ai:search:{_month()}'
-    r = _r()
-    if r is not None:
-        r.incr(name)
-        r.expire(name, 40 * 86400)
-    else:
-        exp, n = _memory.get(name, (time.time() + 40 * 86400, 0))
-        _memory[name] = (exp, n + 1)
+    _store.incr(f'ai:search:{_month()}', 40 * 86400)
 
 
 def month_usage() -> int:
-    name = f'ai:search:{_month()}'
-    r = _r()
-    if r is not None:
-        return int(r.get(name) or 0)
-    return int((_memory.get(name) or (0, 0))[1])
+    return _store.count(f'ai:search:{_month()}')
 
 
 def configured(cfg: dict = None) -> bool:

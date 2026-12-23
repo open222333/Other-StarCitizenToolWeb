@@ -25,6 +25,8 @@
      （_station_groups）一起分。站點太集中（例如同一個倉庫取貨、共同送貨點）綁出來的組比隊數少時，
      依序放寬（_pick_station_groups）：取貨站可以多隊共用 → 送貨站可以多隊共用 → 每趟貨各自分，
      取第一個分得出足夠組數的。
+  6. 全部合約都沒填 SCU（只知道要去哪些站）：不依載量分，只出「站點平均」方案——每項貨物的取貨點配最近的送貨點
+     （每個點都要去），貨量當 0，站點平均分給各小隊（_no_scu_tasks）。
 """
 
 import math
@@ -38,7 +40,7 @@ MAX_CONTRACTS = 10
 MAX_ITEMS = 10
 #: 每項貨物的取貨點／送貨點各最多幾個
 MAX_POINTS = 30
-MAX_SQUADS = 6
+MAX_SQUADS = 10
 MAX_TASKS = 80
 #: 每個方案的分配搜尋最多跑幾秒
 SEARCH_SECONDS = 1.0
@@ -561,6 +563,28 @@ def _pair(supply: list, demand: list, distance) -> tuple:
     return flows, {'pickups': pickups, 'drops': drops, 'scu': sum(a for _, a in drops)}
 
 
+def _all_blank_scu(contracts: list) -> bool:
+    """全部合約、全部貨物的取貨點與送貨點都沒填 SCU（說明 6）。"""
+    rows = [pt for c in contracts if isinstance(c, dict) for it in (c.get('items') or []) if isinstance(it, dict)
+            for side in ('pickups', 'dropoffs') for pt in (it.get(side) or []) if isinstance(pt, dict)]
+    return bool(rows) and all(pt.get('scu') in (None, '') for pt in rows)
+
+
+def _no_scu_pairs(supply: list, demand: list, distance) -> list:
+    """沒填 SCU：每個送貨點配最近的取貨點；沒被配到的取貨點也要去，配給離它最近的送貨點 → [(取貨點, 送貨點)]。"""
+    picks = [n for n, _ in supply]
+    drops = [n for n, _ in demand]
+    pairs, used = [], set()
+    for d in drops:
+        p = min(picks, key=lambda x: distance(x, d))
+        pairs.append((p, d))
+        used.add(p['id'])
+    for p in picks:
+        if p['id'] not in used:
+            pairs.append((p, min(drops, key=lambda x: distance(p, x))))
+    return pairs
+
+
 def plan_contracts(*, start_id: str, squads: list, contracts: list, end_mode: str = 'none',
                    visible_only: bool = False, start_fuel=None) -> dict:
     """squads：[{name, ship, quantum_drive, start}]；
@@ -597,7 +621,7 @@ def plan_contracts(*, start_id: str, squads: list, contracts: list, end_mode: st
                             'external': bool(info.get('external_cargo')), 'start': start,
                             'end': start if end_mode == 'start' else None})
     max_cap = max(s['cap'] for s in squad_infos)
-    if max_cap <= 0:
+    if max_cap <= 0 and not _all_blank_scu(contracts if isinstance(contracts, list) else []):
         raise RouteError('所有小隊的船都沒有貨艙')
 
     # 航段（OM 點繞行、跳躍點）跟船無關，各隊共用快取
@@ -611,6 +635,7 @@ def plan_contracts(*, start_id: str, squads: list, contracts: list, end_mode: st
     def distance(a, b):
         return sum(st['distance'] for st in planners[0].route(a, b)) + (0.0 if a['system'] == b['system'] else 1e13)
 
+    no_scu = _all_blank_scu(contracts)
     tasks = []
     for ci, c in enumerate(contracts, start=1):
         c = c if isinstance(c, dict) else {}
@@ -625,6 +650,14 @@ def plan_contracts(*, start_id: str, squads: list, contracts: list, end_mode: st
             named = bool(str(it.get('cargo') or '').strip())
             iname = str(it.get('cargo') or '').strip()[:60] or f'貨物 {ii}'
             label = f'{cname} {iname}'
+            common = {'contract': ci, 'contract_name': cname, 'item': ii, 'item_name': iname, 'item_named': named}
+            if no_scu:
+                supply = _points(it.get('pickups'), f'{label} 取貨', node)
+                demand = _points(it.get('dropoffs'), f'{label} 送貨', node)
+                for pickup, dropoff in _no_scu_pairs(supply, demand, distance):
+                    tasks.append({'id': len(tasks), **common, 'pickup': pickup, 'dropoff': dropoff, 'pickups': [pickup],
+                                  'drops': [(dropoff, 0.0)], 'unknown': False, 'scu': 0.0, 'part': 1, 'parts': 1})
+                continue
             supply, demand = _item_points(it, label, node)
             flows, collect = _pair(supply, demand, distance)
             common = {'contract': ci, 'contract_name': cname, 'item': ii, 'item_name': iname, 'item_named': named}
@@ -655,9 +688,10 @@ def plan_contracts(*, start_id: str, squads: list, contracts: list, end_mode: st
                              f'（貨艙不夠，或{w.external_rule}）')
 
     # 每個方案各自搜尋；最後每個方案再從所有方案找到的分配裡挑對它最好的（搜尋是啟發式，互相補位）
-    evals = {key: [_Squad(s, planners[s['index']], _LEG_COST[key]) for s in squad_infos] for key, _ in OBJECTIVES}
+    objectives = () if no_scu else OBJECTIVES   # 沒填 SCU：只出站點平均（說明 6）
+    evals = {key: [_Squad(s, planners[s['index']], _LEG_COST[key]) for s in squad_infos] for key, _ in objectives}
     found = []
-    for key, _ in OBJECTIVES:
+    for key, _ in objectives:
         seqs = _assign(tasks, evals[key], key, time.monotonic() + SEARCH_SECONDS)
         found.append([_polish(evals[key][i], seq) for i, seq in enumerate(seqs)])
     # 站點平均：每個站點只給一隊，各隊航程（距離）平均（見模組說明 5）
@@ -667,7 +701,7 @@ def plan_contracts(*, start_id: str, squads: list, contracts: list, end_mode: st
         _assign_stations(groups, station_eval, time.monotonic() + SEARCH_SECONDS))]
 
     results, seen, systems = [], {}, set()
-    for key, label in [*OBJECTIVES, (STATIONS_KEY, STATIONS_LABEL)]:
+    for key, label in [*objectives, (STATIONS_KEY, STATIONS_LABEL)]:
         if key == STATIONS_KEY:
             seqs = station_seqs
         else:
@@ -727,6 +761,7 @@ def plan_contracts(*, start_id: str, squads: list, contracts: list, end_mode: st
         'plans': results,
         'total_scu': sum(t['scu'] for t in tasks),
         'trips': len(tasks),
+        'no_scu': no_scu,
     }
 
 

@@ -105,6 +105,13 @@
               <input v-else :id="`ai-model-${p.key}`" v-model="p.model" type="text" class="form-control form-control-sm"
                 :placeholder="p.default_model">
             </div>
+            <!-- Cloudflare Workers AI：API 網址要帶帳號 ID（Z2） -->
+            <div v-if="p.needs_account" class="col-12 col-md-6">
+              <label class="form-label small fw-semibold mb-1" :for="`ai-account-${p.key}`">帳號 ID
+                <span v-if="!p.account_id?.trim()" class="small text-danger fw-normal ms-1">未設定（這家不會用到）</span></label>
+              <input :id="`ai-account-${p.key}`" v-model="p.account_id" type="text" maxlength="64" class="form-control form-control-sm"
+                autocomplete="off" spellcheck="false">
+            </div>
           </div>
           <div class="d-flex align-items-center gap-2 mb-1">
             <span class="small fw-semibold">API key</span>
@@ -373,6 +380,7 @@
 </template>
 
 <script setup>
+import { getJson } from '@/utils/getJson'
 import { unlockInput } from '@/utils/secretInput'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import SfChoice from '@/components/SfChoice.vue'
@@ -461,7 +469,7 @@ const savedForm = ref('')
 const formKey = f => JSON.stringify(f && {
   enabled: f.enabled, pm: f.user_per_minute, pd: f.user_per_day, pmOn: f.user_per_minute_on, pdOn: f.user_per_day_on, conv: f.conversation_minutes, conc: f.concurrency,
   strategy: f.strategy, rules: f.rules.trim(), sp: f.search.provider, sk: f.search.newKey.trim(), sl: f.search.monthly_limit,
-  p: f.providers.map(p => [p.key, p.enabled, !!p.backup_only, (p.model || '').trim(),
+  p: f.providers.map(p => [p.key, p.enabled, !!p.backup_only, (p.model || '').trim(), (p.account_id || '').trim(),
     p.keys.map(k => [k.id, k.owner.trim(), k.newKey.trim(), String(k.daily_limit ?? ''), k.enabled, k.remove])]),
 })
 const dirty = computed(() => !!form.value && formKey(form.value) !== savedForm.value)
@@ -478,8 +486,11 @@ function dailyPct(k, key) {
 }
 function quotaLines(quota) {
   const now = Date.now()
-  return [['requests', '請求'], ['tokens', 'token']].filter(([kind]) => quota[kind]).map(([kind, label]) => {
+  const WINDOW = { day: '每天', minute: '每分鐘', hour: '每小時' }
+  return [['requests', '請求'], ['tokens', 'token']].filter(([kind]) => quota[kind]).map(([kind, base]) => {
     const q = quota[kind]
+    // Cerebras 這類標頭帶時間單位（-day／-minute），標籤寫出來（Z5）
+    const label = q.window && WINDOW[q.window] ? `${base}（${WINDOW[q.window]}）` : base
     const reset = q.reset_at ? new Date(q.reset_at).getTime() : null
     const done = reset !== null && reset <= now
     let resetText = ''
@@ -514,16 +525,14 @@ const providerLabel = key => cfg.value?.providers.find(p => p.key === key)?.labe
 
 async function load() {
   loading.value = true
-  const res = await apiFetch('/data/ai/config')
-  const data = res ? await res.json().catch(() => null) : null
+  const { body: data } = await getJson(apiFetch, '/data/ai/config')
   loading.value = false
   if (!data?.success) return say(data?.message || '讀取失敗。', 'danger')
   applyCfg(data.data)
 }
 
 async function loadModels() {
-  const res = await apiFetch('/data/ai/models')
-  const data = res ? await res.json().catch(() => null) : null
+  const { body: data } = await getJson(apiFetch, '/data/ai/models')
   if (!data?.success) return
   models.value = data.data.rows
   modelsSyncedAt.value = data.data.synced_at
@@ -531,8 +540,7 @@ async function loadModels() {
 
 async function syncModels() {
   modelsSyncing.value = true
-  const res = await apiFetch('/data/ai/models/sync', { method: 'POST' })
-  const data = res ? await res.json().catch(() => null) : null
+  const { body: data } = await getJson(apiFetch, '/data/ai/models/sync', { method: 'POST' })
   modelsSyncing.value = false
   if (!data?.success) return say(data?.message || '更新失敗。', 'danger')
   await loadModels()
@@ -544,8 +552,7 @@ async function syncModels() {
 
 // 測試完只更新各供應商的狀態（冷卻、今天次數），不要蓋掉還沒儲存的表單
 async function refreshRuntime() {
-  const res = await apiFetch('/data/ai/config')
-  const data = res ? await res.json().catch(() => null) : null
+  const { body: data } = await getJson(apiFetch, '/data/ai/config')
   if (!data?.success || !cfg.value) return
   // 模型清單更新後「已停用」可能變了：只同步這個旗標，不動表單其他欄位
   const disabled = Object.fromEntries(data.data.providers.map(p => [p.key, p.model_disabled]))
@@ -567,6 +574,7 @@ async function save() {
   for (const p of f.providers) {
     providers[p.key] = {
       enabled: p.enabled, backup_only: !!p.backup_only, model: (p.model || '').trim(),
+      ...(p.needs_account ? { account_id: (p.account_id || '').trim() } : {}),
       // 整份清單：有 id＝改原本那把（沒填 key＝不動）、沒 id＝新增、標了刪除的不送＝刪掉
       keys: p.keys.filter(k => !k.remove && (k.id || k.newKey.trim())).map(k => ({
         ...(k.id ? { id: k.id } : {}), owner: k.owner.trim(), enabled: k.enabled,
@@ -575,7 +583,7 @@ async function save() {
       })),
     }
   }
-  const res = await apiFetch('/data/ai/config', {
+  const { body: data } = await getJson(apiFetch, '/data/ai/config', {
     method: 'PUT',
     body: JSON.stringify({ enabled: f.enabled, order: f.providers.map(p => p.key), user_per_minute: f.user_per_minute,
       user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on,
@@ -583,7 +591,6 @@ async function save() {
       rules: f.rules.trim() === cfg.value.default_rules.trim() ? '' : f.rules,
       search: { provider: f.search.provider, monthly_limit: f.search.monthly_limit, ...(f.search.newKey.trim() ? { api_key: f.search.newKey.trim() } : {}) } }),
   })
-  const data = res ? await res.json().catch(() => null) : null
   saving.value = false
   if (!data?.success) return say(data?.message || '儲存失敗。', 'danger')
   applyCfg(data.data)
@@ -595,8 +602,7 @@ async function test() {
   testing.value = true
   testResult.value = null
   message.value = ''
-  const res = await apiFetch('/data/ai/test', { method: 'POST', body: JSON.stringify({ question: question.value }) })
-  const data = res ? await res.json().catch(() => null) : null
+  const { body: data } = await getJson(apiFetch, '/data/ai/test', { method: 'POST', body: JSON.stringify({ question: question.value }) })
   testing.value = false
   if (!data?.success) return say(data?.message || '測試失敗。', 'danger')
   testResult.value = data.data
@@ -620,9 +626,8 @@ async function testSearch() {
   if (!searchQuery.value.trim() || searching.value) return
   searching.value = true
   searchResult.value = null
-  const res = await apiFetch('/data/ai/search-test', { method: 'POST',
+  const { body: data } = await getJson(apiFetch, '/data/ai/search-test', { method: 'POST',
     body: JSON.stringify({ query: searchQuery.value, scope: searchScope.value }) })
-  const data = res ? await res.json().catch(() => null) : null
   searching.value = false
   if (!data?.success) return toast(data?.message || '搜尋失敗。', 'danger')
   searchResult.value = data.data
@@ -633,8 +638,7 @@ async function testSearch() {
 }
 
 async function loadLogs() {
-  const res = await apiFetch('/data/ai/logs?limit=30')
-  const data = res ? await res.json().catch(() => null) : null
+  const { body: data } = await getJson(apiFetch, '/data/ai/logs?limit=30')
   logs.value = data?.success ? data.data : []
 }
 function toggleLogs() {

@@ -22,6 +22,11 @@ beat_schedule = {
     # 遊戲改版後不必等排程，可手動觸發：
     #   docker compose exec worker python -c \
     #     "from tasks.scdata_sync import sync_scdata; print(sync_scdata())"
+    # 排程發布的新聞到時間了，發到 Discord 新聞通知（src/models/discord_news.py send_due）
+    'send-due-news': {
+        'task': 'tasks.scheduled.send_due_news',
+        'schedule': crontab(minute='*/5'),
+    },
     'check-sync-schedule': {
         'task': 'tasks.scdata_sync.check_and_run_scheduled_sync',
         'schedule': crontab(minute='*/5'),

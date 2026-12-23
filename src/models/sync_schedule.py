@@ -214,7 +214,7 @@ SYNC_JOBS = [
     ('loaners', '借用船', '51 4 * * *'),
     # 維克洛（Wikelo Emporium）的交易：Wiki API 的維克洛任務逐筆明細（需求、獎勵），見 src/models/wikelo.py；每天一次
     ('wikelo', '維克洛', '23 5 * * *'),
-    # AI 問答各供應商（Gemini、Groq、OpenAI）的模型清單：新增／停用日期，見 src/ai/models.py；每天一次
+    # AI 問答各供應商（src/ai/config.py PROVIDERS）的模型清單：新增／停用日期，見 src/ai/models.py；每天一次
     ('ai_models', 'AI 模型清單', '37 5 * * *'),
     # 艦船圖片：RSI Ship Matrix 的商店圖 → 本機資料夾（新船、網址變了、檔案不見才下載），見 src/ship_images.py；每週一次
     ('ship_images', '艦船圖片', '29 6 * * 3'),

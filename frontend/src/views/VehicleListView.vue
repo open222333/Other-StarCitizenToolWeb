@@ -215,6 +215,7 @@
 </template>
 
 <script setup>
+import { VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { manufacturerLabel } from '@/utils/vehicle'
 import SfChoice from '@/components/SfChoice.vue'
 import { groupRoleOptions } from '@/utils/vehicleRole'
@@ -238,7 +239,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
-const VISIBLE_CHOICES = [{ value: '1', label: '顯示' }, { value: '0', label: '不顯示' }]
 
 const vehicles   = ref([])
 const total      = ref(0)

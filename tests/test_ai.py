@@ -192,7 +192,7 @@ def test_openrouter_only_free_models_with_tools(app, monkeypatch):
     assert ai_models.list_models('openrouter')[0]['context_window'] == 131072
     assert [r['model'] for r in ai_models.list_models('cerebras')] == ['gpt-oss-120b']
     order = [p['key'] for p in config.status()['providers']]
-    assert order == ['gemini', 'groq', 'openrouter', 'cerebras', 'openai']
+    assert order == ['gemini', 'groq', 'openrouter', 'nvidia', 'mistral', 'cloudflare', 'cohere', 'cerebras', 'openai']
     assert {p['key'] for p in config.active_providers()} >= {'cerebras', 'openrouter'}
 
 
@@ -429,3 +429,30 @@ def test_same_question_rounds_stick_to_one_key(app, monkeypatch):
     monkeypatch.setattr(router, '_post', lambda p, payload: used.append(p['key']) or next(replies))
     ask.ask('誰有 Nothing？')
     assert len(used) == 2 and used[0] == used[1], '同一題查資料和回答用同一把'
+
+
+
+def test_cloudflare_needs_account_id(app):
+    """Cloudflare Workers AI 的網址要帶帳號 ID（Z2）：沒填不能用，填了才出現在可用的供應商。"""
+    config.update({'providers': {'cloudflare': {'api_key': 'cf-token-1234'}}})
+    assert 'cloudflare' not in {p['key'] for p in config.active_providers()}
+    with pytest.raises(ValueError):
+        config.update({'providers': {'cloudflare': {'account_id': 'bad id!'}}})
+    st = config.update({'providers': {'cloudflare': {'account_id': 'abc123def456'}}})
+    cf = next(p for p in st['providers'] if p['key'] == 'cloudflare')
+    assert cf['needs_account'] and cf['account_id'] == 'abc123def456'
+    p = next(p for p in config.active_providers() if p['key'] == 'cloudflare')
+    assert p['base_url'] == 'https://api.cloudflare.com/client/v4/accounts/abc123def456/ai/v1'
+
+
+def test_parse_quota_cerebras_and_openrouter_headers():
+    """Cerebras 的 -day／-minute 標頭、OpenRouter 的 x-ratelimit-limit／remaining（Z5）。"""
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    q = router.parse_quota({'x-ratelimit-limit-requests-day': '14400', 'x-ratelimit-remaining-requests-day': '14000',
+                            'x-ratelimit-reset-requests-day': '3600', 'x-ratelimit-limit-tokens-minute': '60000',
+                            'x-ratelimit-remaining-tokens-minute': '59000'}, now)
+    assert q['requests']['remaining'] == 14000 and q['requests']['window'] == 'day'
+    assert q['tokens']['limit'] == 60000 and q['tokens']['window'] == 'minute'
+    q = router.parse_quota({'x-ratelimit-limit': '20', 'x-ratelimit-remaining': '19', 'x-ratelimit-reset': '1797912000000'}, now)
+    assert q['requests'] == {'limit': 20, 'remaining': 19, 'reset_at': '2026-12-22T04:00:00+00:00'}

@@ -54,3 +54,17 @@ export function keepIn(selected, options) {
   const ok = new Set(options.map(o => o.value))
   return selected.some(v => !ok.has(v)) ? selected.filter(v => ok.has(v)) : null
 }
+
+/** /mission/facets 的預設值（沒回的欄位補空，AB3：後台任務、玩家頁任務共用） */
+export const EMPTY_MISSION_FACETS = Object.freeze({ reward_scopes: [], star_systems: [], factions: [], rep_scopes: [],
+  standings: [], standing_none: 0, rep_amount_max: 0 })
+export const withFacetDefaults = data => ({ ...EMPTY_MISSION_FACETS, ...(data || {}) })
+
+/**
+ * 換勢力時，已選但新勢力沒有的聲望種類／門檻拿掉（選項還沒載入時不動：分享連結帶進來的條件不會被清掉）。
+ * 回傳 { repScopes, standings }：要換的才有值（null＝不用改）。
+ */
+export function pruneRepSelection(facets, repScopes, standings, repScopeOpts, standingOpts) {
+  if (!facets?.rep_by_faction) return { repScopes: null, standings: null }
+  return { repScopes: keepIn(repScopes, repScopeOpts), standings: keepIn(standings, standingOpts) }
+}

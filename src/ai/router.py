@@ -12,14 +12,13 @@ Redis 連不上時退回這個行程的記憶體（只是少了跨行程共用�
 """
 
 import json
-import re
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Optional
 
 import httpx
 
-import src.redis_client as redis_client
+from src import http_retry
+from src.kv_store import KvStore
 from src.ai import config
 
 TIMEOUT = 25
@@ -27,7 +26,9 @@ COOLDOWN_RATE_LIMIT = 60      # 429 沒給 Retry-After 時
 COOLDOWN_SERVER = 30          # 5xx／連線錯誤／逾時
 COOLDOWN_CLIENT = 600         # 401／403／400：多半是 key 或模型設錯，等管理員改
 
-_memory: dict = {}            # Redis 不能用時的備援 {key: (expire_ts, value)}
+# Redis／記憶體備援共用 src/kv_store.py（AA7）；_memory 是同一個字典（測試會直接清）
+_store = KvStore()
+_memory = _store.memory
 
 
 class AllBusy(Exception):
@@ -51,62 +52,17 @@ RETRY_TIMES = 2
 RETRY_BUDGET = 40
 #: 429 沒說要等多久時，先等這麼久試一次
 RETRY_DEFAULT = 3
-_RETRY_BODY_RE = re.compile(r'(?:retry(?:Delay)?|try again)["\s:]*(?:in\s*)?["\s]*([0-9.]+)\s*(ms|s)\b', re.IGNORECASE)
 
 
-def _retry_after(res) -> Optional[float]:
-    """429 回應 → 建議幾秒後再試：retry-after 標頭 → x-ratelimit-reset-* 標頭 → 內文的 retry in Xs／retryDelay。"""
-    h = res.headers
-    try:
-        if h.get('retry-after'):
-            return float(h.get('retry-after'))
-    except ValueError:
-        pass
-    waits = [w for w in (_seconds(h.get('x-ratelimit-reset-requests')), _seconds(h.get('x-ratelimit-reset-tokens')))
-             if w is not None]
-    if waits:
-        return min(waits) if all(w > 0 for w in waits) else max(waits)
-    m = _RETRY_BODY_RE.search(res.text or '')
-    if m:
-        n = float(m.group(1))
-        return n / 1000 if m.group(2).lower() == 'ms' else n
-    return None
+# 429 的等待秒數、x-ratelimit-reset-* 的時間長度：共用 src/http_retry.py（X4）
+_retry_after = http_retry.retry_after
+_seconds = http_retry.duration_seconds
 
 
-def _r():
-    try:
-        r = redis_client.get_redis()
-        r.ping()
-        return r
-    except Exception:
-        return None
-
-
-def _set(name, value, ttl):
-    r = _r()
-    if r is not None:
-        r.set(name, value, ex=max(1, int(ttl)))
-    else:
-        _memory[name] = (time.time() + ttl, value)
-
-
-def _get(name):
-    r = _r()
-    if r is not None:
-        return r.get(name)
-    hit = _memory.get(name)
-    if hit and hit[0] > time.time():
-        return hit[1]
-    _memory.pop(name, None)
-    return None
-
-
-def _ttl(name) -> int:
-    r = _r()
-    if r is not None:
-        return max(0, int(r.ttl(name) or 0))
-    hit = _memory.get(name)
-    return max(0, int(hit[0] - time.time())) if hit else 0
+_r = _store.redis
+_set = _store.set
+_get = _store.get
+_ttl = _store.ttl
 
 
 def _today() -> str:
@@ -123,14 +79,7 @@ def _kid(p: dict) -> str:
 
 
 def _count_ok(kid):
-    name = f'ai:count:{kid}:{_today()}'
-    r = _r()
-    if r is not None:
-        r.incr(name)
-        r.expire(name, 8 * 86400)
-    else:
-        exp, val = _memory.get(name, (time.time() + 8 * 86400, 0))
-        _memory[name] = (exp, int(val) + 1)
+    _store.incr(f'ai:count:{kid}:{_today()}', 8 * 86400)
 
 
 def cooldown(kid, seconds, message=''):
@@ -139,21 +88,7 @@ def cooldown(kid, seconds, message=''):
         _set(f'ai:error:{kid}', f'{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC {message}', 86400)
 
 
-_DURATION = re.compile(r'(\d+(?:\.\d+)?)(ms|h|m|s)')
-_UNIT = {'h': 3600, 'm': 60, 's': 1, 'ms': 0.001}
 
-
-def _seconds(text) -> float:
-    """x-ratelimit-reset-* 的時間長度（'2m59.56s'、'7.66s'、'120ms'、'1h0m0s'）→ 秒；看不懂回 None。"""
-    text = str(text or '').strip()
-    if not text:
-        return None
-    try:
-        return float(text)
-    except ValueError:
-        pass
-    parts = _DURATION.findall(text)
-    return sum(float(n) * _UNIT[u] for n, u in parts) if parts else None
 
 
 def _int(v):
@@ -168,13 +103,28 @@ def parse_quota(headers, now: datetime = None) -> dict:
     now = now or datetime.now(timezone.utc)
     out = {}
     for kind in ('requests', 'tokens'):
-        limit = _int(headers.get(f'x-ratelimit-limit-{kind}'))
-        remaining = _int(headers.get(f'x-ratelimit-remaining-{kind}'))
-        if limit is None and remaining is None:
-            continue
-        wait = _seconds(headers.get(f'x-ratelimit-reset-{kind}'))
-        out[kind] = {'limit': limit, 'remaining': remaining,
-                     'reset_at': (now + timedelta(seconds=wait)).isoformat() if wait is not None else None}
+        # Groq／OpenAI：x-ratelimit-*-requests；Cerebras：x-ratelimit-*-requests-day、-tokens-minute（Z5）
+        for suffix in ('', '-day', '-minute', '-hour'):
+            limit = _int(headers.get(f'x-ratelimit-limit-{kind}{suffix}'))
+            remaining = _int(headers.get(f'x-ratelimit-remaining-{kind}{suffix}'))
+            if limit is None and remaining is None:
+                continue
+            wait = _seconds(headers.get(f'x-ratelimit-reset-{kind}{suffix}'))
+            out[kind] = {'limit': limit, 'remaining': remaining,
+                         'reset_at': (now + timedelta(seconds=wait)).isoformat() if wait is not None else None}
+            if suffix:
+                out[kind]['window'] = suffix[1:]
+            break
+    # OpenRouter：只有 x-ratelimit-limit／-remaining／-reset（reset 是毫秒時間戳），當成請求數
+    if 'requests' not in out:
+        limit, remaining = _int(headers.get('x-ratelimit-limit')), _int(headers.get('x-ratelimit-remaining'))
+        if limit is not None or remaining is not None:
+            reset = _int(headers.get('x-ratelimit-reset'))
+            reset_at = None
+            if reset:
+                ts = reset / 1000 if reset > 10 ** 11 else reset
+                reset_at = datetime.fromtimestamp(ts, timezone.utc).isoformat()
+            out['requests'] = {'limit': limit, 'remaining': remaining, 'reset_at': reset_at}
     if not out:
         return None
     out['at'] = now.isoformat()

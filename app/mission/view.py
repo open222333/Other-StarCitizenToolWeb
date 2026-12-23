@@ -9,7 +9,7 @@ token 都可以）：玩家頁點藍圖名稱看「解鎖任務」要打 /missio
 
 from flask import Blueprint, jsonify, request
 
-from src.limiter import HEAVY_LIMIT, limiter
+from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.permissions import viewer_sees_hidden, visibility_arg, public_api
 
 from src.models.sorting import sort_args
@@ -219,6 +219,7 @@ def get_faction(faction_id):
 
 @app_mission.route('/wikelo', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)
 def list_wikelo_trades():
     """維克洛（Wikelo Emporium）的交易：需求物品與數量、獎勵、前置任務（同步項目「維克洛」）。
     ---
@@ -230,7 +231,7 @@ def list_wikelo_trades():
         description: 成功
     """
     from src.models import wikelo
-    rows = wikelo.list_all(request.args.get('q', ''), visible_only=not viewer_sees_hidden())
+    rows = wikelo.list_all(request.args.get('q', '')[:100], visible_only=not viewer_sees_hidden())
     return jsonify({'success': True, 'data': rows, 'total': len(rows)})
 
 
@@ -250,6 +251,7 @@ def wikelo_index():
 
 @app_mission.route('/wikelo/by-item', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)
 def wikelo_by_item():
     """某個物品（或藍圖產物、艦船）相關的維克洛交易：換得到它的、要交它的。
     ---
@@ -269,6 +271,7 @@ def wikelo_by_item():
 
 @app_mission.route('/wikelo/<trade_id>', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)
 def get_wikelo_trade(trade_id):
     """單一維克洛交易。
     ---

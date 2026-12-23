@@ -34,8 +34,24 @@
 
     <SfState :skeleton="8" :loading="loading && !rows.length" :error="error" :empty="!shown.length"
       :empty-text="rows.length ? '沒有符合條件的船。' : '目前沒有船價資料。'" @retry="load">
-      <SortSelect v-if="isPhone" class="mb-2" :sort="sort" :options="SORT_OPTIONS" />
-      <div class="card scifi-card">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <SortSelect v-if="isPhone || shipView === 'cards'" :sort="sort" :options="SORT_OPTIONS" />
+        <!-- 顯示方式：資料列／卡片（Y6；全站艦船列表共用一個設定） -->
+        <ViewModeToggle v-model="shipView" class="ms-auto" />
+      </div>
+      <VehicleCardGrid v-if="shipView === 'cards'">
+        <VehicleCard v-for="r in sort.sorted.value" :key="r.key" :vehicle="r" :prices="cardPrices(r)">
+          <template #badges>
+            <span v-if="r.warbond_now" class="sf-chip sf-chip--accent ms-1">Warbond</span>
+            <span v-else-if="r.on_sale" class="sf-chip sf-chip--ok ms-1">販售中</span>
+          </template>
+          <template #actions>
+            <ShipPriceButton :fetcher="fetcher" :price-key="r.key" :name="r.name_zh || r.name" />
+            <WishlistButton v-if="r.vehicle_uuid" kind="vehicle" :ref-id="r.vehicle_uuid" :name="r.name_zh || r.name" />
+          </template>
+        </VehicleCard>
+      </VehicleCardGrid>
+      <div v-else class="card scifi-card">
         <div class="card-body p-0">
           <div style="overflow-x: auto">
             <table class="table table-hover align-middle mb-0 sf-stack">
@@ -93,6 +109,10 @@
 </template>
 
 <script setup>
+import VehicleCard from '@/components/VehicleCard.vue'
+import VehicleCardGrid from '@/components/VehicleCardGrid.vue'
+import ViewModeToggle from '@/components/ViewModeToggle.vue'
+import { useShipView } from '@/composables/useShipView'
 import RowActions from '@/components/RowActions.vue'
 import WishlistButton from '@/components/WishlistButton.vue'
 import { computed, ref, watch } from 'vue'
@@ -119,6 +139,13 @@ const props = defineProps({
 })
 
 const { isPhone } = useBreakpoint()
+const shipView = useShipView()
+// 卡片上的三格：標準價、上次 Warbond、出現頻率（船價資料沒有船圖，卡片顯示預設船形圖示）
+const cardPrices = r => [
+  { label: '標準價', text: usd(r.msrp) },
+  { label: '上次 Warbond', text: r.last_warbond ? usd(r.last_warbond.price) : '—' },
+  { label: '出現頻率', text: AVAIL[r.avail] || '—' },
+]
 
 /** 出現頻率對照（AVAIL／AVAIL_ORDER）在 utils/shipPrices.js */
 const MSRP_PRESETS = [

@@ -95,6 +95,7 @@
 </template>
 
 <script setup>
+import { getJson } from '@/utils/getJson'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { unlockInput } from '@/utils/secretInput'
@@ -129,8 +130,9 @@ const dirty = computed(() => !!cfg.value && key(form.value) !== key({ enabled: !
 const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
 
+// 共用 utils/getJson.js（X3）：回後端的 body（{success, data, message}），連線失敗回 null
 async function json(res) {
-  return res ? await res.json().catch(() => null) : null
+  return res ? (await getJson(() => res, '')).body : null
 }
 
 async function load() {

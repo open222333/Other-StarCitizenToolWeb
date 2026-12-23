@@ -763,3 +763,16 @@ def test_display_names_refresh_by_version(monkeypatch, seed_vehicles):
     # 模擬別的 process：只遞增版本號，不清本 process 的快取
     db['app_settings'].update_one({'_id': sc_zh._DISPLAY_VERSION_ID}, {'$inc': {'value': 1}}, upsert=True)
     assert sc_zh.vehicle_display_name('Avenger_Stalker') == '手填 名稱'
+
+
+def test_vehicles_brief_cached_until_sync(client, app):
+    """/item/vehicles/brief 依同步版本快取（W4）：同一版本不重算，同步過（run_id 變）才重算。"""
+    from src.mongo import get_db
+    db = get_db()
+    db['vehicle_master'].insert_one({'_id': 'vb1', 'name': 'Brief One', 'class_name': 'BRF_One', 'is_current': True})
+    db['sync_jobs'].update_one({'_id': 'vehicles'}, {'$set': {'last_run_id': 'r1'}}, upsert=True)
+    first = client.get('/item/vehicles/brief').get_json()['data']
+    db['vehicle_master'].insert_one({'_id': 'vb2', 'name': 'Brief Two', 'class_name': 'BRF_Two', 'is_current': True})
+    assert len(client.get('/item/vehicles/brief').get_json()['data']) == len(first)
+    db['sync_jobs'].update_one({'_id': 'vehicles'}, {'$set': {'last_run_id': 'r2'}})
+    assert len(client.get('/item/vehicles/brief').get_json()['data']) == len(first) + 1

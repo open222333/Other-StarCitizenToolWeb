@@ -12,6 +12,7 @@
 </template>
 
 <script setup>
+import { scrollBehavior } from '@/utils/motion'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const visible = ref(false)
@@ -25,8 +26,7 @@ function onScroll() {
   })
 }
 function toTop() {
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+  window.scrollTo({ top: 0, behavior: scrollBehavior() })
 }
 onMounted(() => { window.addEventListener('scroll', onScroll, { passive: true }); onScroll() })
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))

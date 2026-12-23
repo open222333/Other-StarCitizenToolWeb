@@ -207,3 +207,23 @@ def test_prerequisite_title_zh(app, trades):
     get_db()['mission_master'].insert_one({'_id': '028d7a46', 'title': 'Wikelo Arrive to System', 'title_zh': '維克洛抵達星系'})
     g = wikelo.get(ROW['uuid'])['prerequisite_groups'][0]
     assert g['missions'][0]['title_zh'] == '維克洛抵達星系'
+
+
+def test_save_counts_only_changed(app):
+    """內容沒變的不算 written（J3）；_sync 每輪都更新，下架判斷照舊。"""
+    a, b = map_wikelo_trade({**ROW, **DETAIL}), map_wikelo_trade({**ROW, **DETAIL, 'uuid': 'w2', 'title': 'Two'})
+    assert wikelo.save([a, b], 'r1', datetime.utcnow()) == {'seen': 2, 'written': 2, 'retired': 0}
+    assert wikelo.save([a, b], 'r2', datetime.utcnow()) == {'seen': 2, 'written': 0, 'retired': 0}
+    assert get_db()['wikelo_trades'].find_one({'_id': 'w2'})['_sync']['run_id'] == 'r2'
+    changed = {**b, 'title': 'Two v2'}
+    assert wikelo.save([a, changed], 'r3', datetime.utcnow()) == {'seen': 2, 'written': 1, 'retired': 0}
+    assert wikelo.save([a], 'r4', datetime.utcnow()) == {'seen': 1, 'written': 0, 'retired': 1}
+
+
+def test_list_name_search_tokens(trades):
+    """名稱搜尋跟其他資料庫同一套：空白分詞、順序不拘（J4）。"""
+    title = wikelo.list_all()[0]['title']
+    words = title.split()
+    if len(words) >= 2:
+        q = f'{words[-1][:3]} {words[0][:3]}'
+        assert ROW['uuid'] in [r['_id'] for r in wikelo.list_all(q)]

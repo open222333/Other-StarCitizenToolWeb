@@ -52,7 +52,7 @@ import { computed, ref, watch } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import ShipImage from '@/components/ShipImage.vue'
 import { useShipCompare } from '@/composables/useShipCompare'
-import { getJson } from '@/utils/getJson'
+import { FACE_LABEL, hasValue, loadVehicleStats } from '@/utils/vehicleStats'
 import { fmtNum } from '@/utils/navFormat'
 import { fmtAuec, fmtUsd, auecPerUsd, fmtAuecPerUsd } from '@/utils/uexCommodity'
 import SfToggle from '@/components/SfToggle.vue'
@@ -68,22 +68,21 @@ const emit = defineEmits(['update:open'])
 const { ships, remove, clear } = useShipCompare()
 const diffOnly = ref(false)
 
-// 解包船體數值：打開視窗時才查，同一艘查過就記著
+// 解包船體數值：打開視窗時才查，同一艘查過就記著（utils/vehicleStats.js，跟艦船詳細共用）
 const stats = ref({})
 const loadingStats = ref(false)
 async function loadStats() {
   const need = ships.value.map(s => s._id).filter(id => !(id in stats.value))
   if (!need.length) return
   loadingStats.value = true
-  const results = await Promise.all(need.map(id => getJson(props.fetcher, `/item/vehicles/${encodeURIComponent(id)}/stats`)))
+  const results = await Promise.all(need.map(id => loadVehicleStats(props.fetcher, id)))
   loadingStats.value = false
-  stats.value = { ...stats.value, ...Object.fromEntries(need.map((id, i) => [id, results[i].ok ? results[i].data : null])) }
+  stats.value = { ...stats.value, ...Object.fromEntries(need.map((id, i) => [id, results[i]])) }
 }
 watch(() => [props.open, ships.value.length], ([o]) => { if (o) loadStats() }, { immediate: true })
 
-const has = v => v !== null && v !== undefined && v !== '' && !(typeof v === 'number' && Number.isNaN(v))
+const has = hasValue
 const num = (v, u = '', d = 0) => (has(v) ? `${fmtNum(v, d)}${u ? ` ${u}` : ''}` : '—')
-const FACE_LABEL = { Quadrant: '四面護盾', Bubble: '單面護盾', FrontBack: '前後護盾' }
 const crew = s => (!s.crew_max ? '—' : s.crew_min && s.crew_min !== s.crew_max ? `${s.crew_min}–${s.crew_max} 人` : `${s.crew_max} 人`)
 
 /** 一列：label、每艘的 { text, value（比大小用，沒有就不比） }、better：'high'／'low'／null */

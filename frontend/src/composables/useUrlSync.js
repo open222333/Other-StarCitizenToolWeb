@@ -18,6 +18,7 @@
 // 用分享連結打開的分頁不會覆蓋自己記住的條件：只有自己在那之後手動改了條件，才開始記。
 import { getCurrentInstance, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { readStored } from '@/composables/useStoredState'
 
 /** 資料庫各分頁的網址前綴（pane → prefix） */
 export const DB_URL_PREFIX = {
@@ -38,12 +39,9 @@ const STORE_PREFIX = 'sc_db_last_'
 const NOT_REMEMBERED = new Set(['p', 'o'])
 
 function loadLast(prefix) {
-  try {
-    const v = JSON.parse(localStorage.getItem(STORE_PREFIX + prefix) || 'null')
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : null
-  } catch {
-    return null
-  }
+  // composables/useStoredState.js 的共用讀法（AC4）
+  const v = readStored(STORE_PREFIX + prefix, null)
+  return v && !Array.isArray(v) ? v : null
 }
 
 /** 用分享連結（網址帶條件）打開的前綴 → 打開時的條件（JSON）；條件還一樣就不記，自己改了才記 */
@@ -161,19 +159,31 @@ export function useUrlSync(prefix, { active, read, write }) {
  *   const list = useListUrl(props.urlPrefix, { active: () => props.active, sort, offset, openId, limit })
  *   第一次載入用 reload(list.startOffset())；載入完用 openId.value = list.takeOpen(rows.value) 取代清空
  */
+/**
+ * 表格排序（useTableSort 的 sort）跟網址 s／d 互轉（AB2：前端自己排序的資料庫分頁、useListUrl 共用）。
+ * sortFromUrl：網址有 s 才套用。sortToUrl：預設排序（defaultKey 升冪）不寫網址；沒給 defaultKey 就照寫。
+ */
+export function sortFromUrl(sort, q) {
+  if (sort && q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+}
+export function sortToUrl(sort, defaultKey = '') {
+  const key = sort?.sortKey.value || ''
+  const desc = !!key && sort.sortDir.value === 'desc'
+  return { s: defaultKey && key === defaultKey && !desc ? '' : key, d: desc ? 'desc' : '' }
+}
+
 export function useListUrl(prefix, { active, sort = null, offset = null, openId = null, limit = 50 }) {
   const st = { offset: 0, open: '' }
   useUrlSync(prefix, {
     active,
     read(q) {
-      if (sort && q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+      sortFromUrl(sort, q)
       const p = parseInt(urlStr(q.p), 10)
       if (offset && p > 1) st.offset = (p - 1) * limit
       if (q.o) st.open = urlStr(q.o)
     },
     write: () => ({
-      s: sort?.sortKey.value || '',
-      d: sort?.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '',
+      ...sortToUrl(sort),
       p: offset && offset.value > 0 ? Math.floor(offset.value / limit) + 1 : '',
       o: openId ? openId.value : '',
     }),

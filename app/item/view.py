@@ -27,6 +27,7 @@ from src.models.sync_schedule import (JOB_KEYS, SCHEDULE_TZ, SyncJobs, SyncSched
 from src.permissions import (READ_ROLES, WRITE_ROLES, admin_api, public_api, require_role, viewer_sees_hidden,
                              visibility_arg)
 from src.models.translation import DEFAULT_LANG
+from src.sync_version import VersionedTtlCache, run_ids
 from src.sc_zh import LOOKUPS, blueprint_type_names, known_location_names, manufacturer_names
 
 app_item = Blueprint('app_item', __name__)
@@ -339,7 +340,7 @@ def get_item(item_id):
     parameters:
       - {in: path,  name: item_id,  type: string,  required: true, description: "遊戲 uuid"}
       - {in: query, name: with_raw, type: integer, default: 0, description: "1 = 一併回傳 raw"}
-      - {in: query, name: with_stats, type: integer, default: 0, description: "1 = 附 description（英文說明）與 stats（遊戲內說明列出的數值 [{name, value}]）"}
+      - {in: query, name: with_stats, type: integer, default: 0, description: "1 = 附 description（中文說明，沒有就英文）、description_en（英文原文）、description_zh_source（中文來源：wiki_cn＝簡體轉繁體）與 stats（遊戲內說明列出的數值 [{name, value}]）"}
     responses:
       200:
         description: 成功
@@ -889,14 +890,31 @@ def vehicles_brief():
       200:
         description: "data: [{id, class_name, name, name_zh, vehicle_type, size_class, manufacturer_code, manufacturer_name, role, role_zh, cargo_capacity_scu, msrp, buy_min, rent_min}]"
     """
-    rows, _ = VehicleMaster.list_all(limit=0, offset=0, visible_only=not viewer_sees_hidden())
+    visible_only = not viewer_sees_hidden()
+    data = _VEHICLES_BRIEF_CACHE.get(visible_only, _vehicles_brief_version(), lambda: _build_vehicles_brief(visible_only))
+    return jsonify({'success': True, 'data': data})
+
+
+# /vehicles/brief 的結果：只在載具、UEX 價格、翻譯同步或手填船名改了才重算（W4）；
+# 後台改「玩家頁面顯示」不經過同步，最慢 60 秒反映（VersionedTtlCache）
+_VEHICLES_BRIEF_CACHE = VersionedTtlCache(ttl=60)
+
+
+def _vehicles_brief_version():
+    """沒同步過（測試、剛裝好）回空字串＝不快取。"""
+    from src.sc_zh import _display_version
+    runs = run_ids('vehicles', 'uex')
+    return (runs, *_display_version()) if runs.strip('|') else ''
+
+
+def _build_vehicles_brief(visible_only: bool) -> list:
+    rows, _ = VehicleMaster.list_all(limit=0, offset=0, visible_only=visible_only)
     uex_vehicle_price.attach_summaries(rows)
     keys = ('class_name', 'name', 'name_zh', 'vehicle_type', 'size_class', 'manufacturer_code', 'manufacturer_name',
             'role', 'role_zh', 'cargo_capacity_scu', 'msrp')
-    data = [{'id': r['_id'], **{k: r.get(k) for k in keys},
+    return [{'id': r['_id'], **{k: r.get(k) for k in keys},
              'buy_min': (r.get('uex_price') or {}).get('buy_min'),
              'rent_min': (r.get('uex_price') or {}).get('rent_min')} for r in rows]
-    return jsonify({'success': True, 'data': data})
 
 
 @app_item.route('/vehicles/facets', methods=['GET'])

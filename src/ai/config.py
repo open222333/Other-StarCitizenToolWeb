@@ -57,8 +57,48 @@ PROVIDERS = {
         # 模型清單幾百個、大多付費：只收免費（:free 或價格 0）而且支援工具呼叫的
         'free_only': True,
     },
+    # 以下四家（Z1–Z4，2026-12 查的現況）：免費但各有限制，後台說明寫在 label 裡
+    # NVIDIA NIM（build.nvidia.com）：免費開發者帳號、每分鐘約 40 次，條款限開發／測試用途
+    'nvidia': {
+        'label': 'NVIDIA NIM（免費試用，每分鐘約 40 次）',
+        'base_url': 'https://integrate.api.nvidia.com/v1',
+        'default_model': 'openai/gpt-oss-120b',
+        'key_url': 'https://build.nvidia.com/settings/api-keys',
+    },
+    # Mistral：Free mode（原 Experiment 計畫）不用綁卡，但免費方案的請求可能被拿去訓練模型（後台可關）
+    'mistral': {
+        'label': 'Mistral（免費模式，資料可能用於訓練）',
+        'base_url': 'https://api.mistral.ai/v1',
+        'default_model': 'mistral-small-latest',
+        'key_url': 'https://console.mistral.ai/api-keys',
+    },
+    # Cloudflare Workers AI：每天 10,000 neurons 免費；網址要帶帳號 ID（後台填 account_id）
+    'cloudflare': {
+        'label': 'Cloudflare Workers AI（每天 10,000 neurons）',
+        'base_url': 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1',
+        'default_model': '@cf/openai/gpt-oss-120b',
+        'key_url': 'https://dash.cloudflare.com/profile/api-tokens',
+        'needs_account': True,
+    },
+    # Cohere：試用 key 每月 1,000 次、條款不能商用（公會內部工具使用前請自行確認）
+    'cohere': {
+        'label': 'Cohere（試用 key 每月 1,000 次）',
+        'base_url': 'https://api.cohere.ai/compatibility/v1',
+        'default_model': 'command-a-03-2025',
+        'key_url': 'https://dashboard.cohere.com/api-keys',
+    },
 }
-DEFAULT_ORDER = ['gemini', 'groq', 'openrouter', 'cerebras', 'openai']
+DEFAULT_ORDER = ['gemini', 'groq', 'openrouter', 'nvidia', 'mistral', 'cloudflare', 'cohere', 'cerebras', 'openai']
+ACCOUNT_ID_MAX = 64
+
+
+def base_url_of(key: str, p: dict = None) -> str:
+    """供應商的 API 網址；Cloudflare 這種網址要帶帳號 ID 的，用後台填的 account_id 補上（沒填回空字串）。"""
+    meta = PROVIDERS[key]
+    if not meta.get('needs_account'):
+        return meta['base_url']
+    account = ((p or {}).get('account_id') or '').strip()
+    return meta['base_url'].format(account_id=account) if account else ''
 
 RULES_MAX = 4000
 #: 預設回答規範（後台「AI 問答 › 回答規範」可以改；清空或「恢復預設」就用這份）
@@ -150,6 +190,7 @@ def load() -> dict:
             # 第一把能用的 key（模型清單排程、相容舊程式用）
             'api_key': next((k['api_key'] for k in keys if k['enabled']), ''),
             'model': model or meta['default_model'],
+            'account_id': (p.get('account_id') or '').strip(),
         }
     order = [k for k in (doc.get('order') or []) if k in PROVIDERS]
     order += [k for k in DEFAULT_ORDER if k not in order]
@@ -197,11 +238,14 @@ def active_providers() -> list:
         gone = models.disabled_set(key)
         if model in gone and PROVIDERS[key]['default_model'] not in gone:
             model = PROVIDERS[key]['default_model']
+        base_url = base_url_of(key, p)
+        if not base_url:
+            continue     # Cloudflare 沒填帳號 ID：不能用
         for i, k in enumerate(p['keys']):
             if not k['enabled']:
                 continue
             out.append({'key': key, 'key_id': k['id'], 'key_label': key_label(key, k, i),
-                        'label': PROVIDERS[key]['label'], 'base_url': PROVIDERS[key]['base_url'],
+                        'label': PROVIDERS[key]['label'], 'base_url': base_url,
                         'model': model, 'api_key': k['api_key'], 'daily_limit': k['daily_limit'],
                         'no_temperature': bool(PROVIDERS[key].get('no_temperature')),
                         'backup_only': p['backup_only']})
@@ -223,6 +267,7 @@ def status() -> dict:
             'default_model': PROVIDERS[key]['default_model'],
             'enabled': p['enabled'], 'backup_only': p['backup_only'],
             'model': p['model'], 'model_disabled': p['model'] in gone[key],
+            'needs_account': bool(PROVIDERS[key].get('needs_account')), 'account_id': p['account_id'],
             'has_key': any(k['enabled'] for k in keys),
             'masked_key': next((k['masked_key'] for k in keys if k['enabled']), ''),
             'keys': keys,
@@ -415,6 +460,11 @@ def update(data: dict, updated_by: str = '') -> dict:
                 if model is None or len(model) > MODEL_MAX or any(c.isspace() for c in model):
                     raise ValueError(f'{PROVIDERS[key]["label"]} 的模型名稱格式錯誤')
                 sets[f'providers.{key}.model'] = model
+            if 'account_id' in p:
+                acc = p['account_id'] if isinstance(p['account_id'], str) else None
+                if acc is None or len(acc.strip()) > ACCOUNT_ID_MAX or not all(c.isalnum() or c in '-_' for c in acc.strip()):
+                    raise ValueError(f'{PROVIDERS[key]["label"]} 的帳號 ID 格式錯誤')
+                sets[f'providers.{key}.account_id'] = acc.strip()
             keys = None
             if 'keys' in p:
                 keys = _merge_keys(key, current[key]['keys'], p['keys'])

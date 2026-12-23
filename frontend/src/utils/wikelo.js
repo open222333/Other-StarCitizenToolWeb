@@ -2,21 +2,15 @@
 // GET /mission/wikelo/index（公開，整份很小）整站載一次：{uuids: {uuid: {reward, requirement}}, names: {小寫獎勵名稱: 筆數}}
 import { reactive } from 'vue'
 import { getJson } from '@/utils/getJson'
+import { onceLoader } from '@/utils/onceLoader'
 
 export const wikeloIndex = reactive({ uuids: {}, names: {}, loaded: false })
-let pending = null
-
-export function loadWikeloIndex(fetcher = fetch) {
-  if (wikeloIndex.loaded) return Promise.resolve(wikeloIndex)
-  if (!pending) {
-    pending = getJson(fetcher, '/mission/wikelo/index', undefined, '').then(({ ok, data }) => {
-      if (ok) Object.assign(wikeloIndex, { uuids: data.uuids || {}, names: data.names || {}, loaded: true })
-      else pending = null   // 失敗下次再試
-      return wikeloIndex
-    }).catch(() => { pending = null; return wikeloIndex })
-  }
-  return pending
-}
+// 只載一次、失敗下次再試（utils/onceLoader.js）
+export const loadWikeloIndex = onceLoader(async (fetcher = fetch) => {
+  const { ok, data } = await getJson(fetcher, '/mission/wikelo/index', undefined, '')
+  if (ok) Object.assign(wikeloIndex, { uuids: data.uuids || {}, names: data.names || {}, loaded: true })
+  return ok
+})
 
 /** 這些 uuid／名稱有沒有出現在維克洛交易裡（獎勵或需求） */
 export function wikeloHit(uuids = [], names = []) {

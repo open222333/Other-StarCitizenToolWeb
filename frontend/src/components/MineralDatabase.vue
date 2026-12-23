@@ -289,7 +289,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
-import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
+import { urlArr, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
 import { blueprintTypeZh } from '@/utils/blueprintOutputType'
 import { renderMarkdown } from '@/utils/markdown'
 import { loadTranslations, translate } from '@/utils/translations'
@@ -585,13 +585,12 @@ useUrlSync(props.urlPrefix, {
     system.value = urlArr(q.sys)
     place.value = urlStr(q.place)
     method.value = urlStr(q.m)
-    if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
+    sortFromUrl(sort, q)
     pendingOpen = urlStr(q.o)
   },
   write: () => ({
     q: query.value.trim(), sys: system.value, place: place.value, m: method.value,
-    s: sort.sortKey.value === 'name' && sort.sortDir.value === 'asc' ? '' : sort.sortKey.value,
-    d: sort.sortKey.value && sort.sortDir.value === 'desc' ? 'desc' : '', o: openKey.value,
+    ...sortToUrl(sort, 'name'), o: openKey.value,
   }),
 })
 // 資料載好、列表有那一筆時展開一次（會順便載用在哪些藍圖、任務）

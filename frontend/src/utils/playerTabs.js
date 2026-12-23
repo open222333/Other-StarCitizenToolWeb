@@ -39,6 +39,8 @@ export const PLAYER_TABS = [
       { key: 'mining', label: '礦物回波' }, { key: 'loadout', label: '配裝模擬' },
       { key: 'squads', label: '戰術小隊', member: true }, { key: 'cargo', label: '貨艙網格' }, { key: 'crates', label: '貨櫃試算' },
       { key: 'payout', label: '酬勞分配' }, { key: 'gamelog', label: 'LOG 解析' }, { key: 'chatcode', label: '中文轉碼' },
+      // 聲望追蹤器：截圖讀進度條換算聲望分數（components/ReputationTracker.vue，不用登入）
+      { key: 'reputation', label: '聲望追蹤器' },
     ],
   },
   {

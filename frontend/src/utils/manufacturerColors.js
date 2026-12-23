@@ -3,21 +3,16 @@
 // 對應：先比廠商代碼（manufacturer_code，大小寫不分），對不到再比英文全名。
 import { reactive } from 'vue'
 import { getJson } from '@/utils/getJson'
+import { onceLoader } from '@/utils/onceLoader'
 
 export const mfrColors = reactive({ list: [], loaded: false })
-let pending = null
-
-export function loadManufacturerColors(fetcher = (...a) => fetch(...a)) {
-  if (mfrColors.loaded) return Promise.resolve(mfrColors)
-  if (!pending) {
-    pending = getJson(fetcher, '/item/manufacturer-colors', undefined, '').then(({ ok, data }) => {
-      if (ok) Object.assign(mfrColors, { list: data.colors || [], loaded: true })
-      else pending = null
-      return mfrColors
-    }).catch(() => { pending = null; return mfrColors })
-  }
-  return pending
-}
+// 只載一次、失敗下次再試（utils/onceLoader.js）；後台存檔用 setManufacturerColors 直接換
+export const loadManufacturerColors = onceLoader(async (fetcher = (...a) => fetch(...a)) => {
+  if (mfrColors.loaded) return true
+  const { ok, data } = await getJson(fetcher, '/item/manufacturer-colors', undefined, '')
+  if (ok) Object.assign(mfrColors, { list: data.colors || [], loaded: true })
+  return ok
+})
 
 /** 後台存檔後直接換成新的（不用重新整理） */
 export function setManufacturerColors(list) {
