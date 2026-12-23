@@ -148,7 +148,3 @@ async function register() {
   }
 }
 </script>
-
-<style scoped>
-.pam-host { display: contents; }
-</style>

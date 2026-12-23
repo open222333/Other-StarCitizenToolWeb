@@ -187,6 +187,9 @@ def apply(player_id: str, data) -> dict:
     added = updated = unchanged = 0
     now = datetime.utcnow()
     col = Fleet._col()
+    # 已登記那幾筆的識別名稱一次讀回來（原本每一列各查一次，匯入上百艘就是上百次查詢）
+    existing_ids = [ObjectId(r['fleet_id']) for r in result['rows'] if r['fleet_id'] is not None]
+    existing = {str(d['_id']): d for d in col.find({'_id': {'$in': existing_ids}}, {'unit_names': 1})} if existing_ids else {}
     for row in result['rows']:
         qty = row['new_quantity']
         if row['fleet_id'] is None:
@@ -198,7 +201,7 @@ def apply(player_id: str, data) -> dict:
             })
             added += 1
             continue
-        doc = col.find_one({'_id': ObjectId(row['fleet_id'])}, {'unit_names': 1})
+        doc = existing.get(str(row['fleet_id']))
         names = list((doc or {}).get('unit_names') or [])
         names += [''] * (qty - len(names))
         for nick in row['nicknames']:

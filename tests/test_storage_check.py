@@ -32,3 +32,13 @@ def test_admin_shows_problems(client, auth_headers, monkeypatch):
     assert jobs['ship_images']['setup_missing']['label'] == '無法寫入'
     assert jobs['cloud_backup']['setup_missing']['label'] == '未連結'
     assert jobs['items']['setup_missing'] is None
+
+
+def test_check_is_cached(tmp_path, monkeypatch):
+    """結果留 CACHE_SECONDS 秒：排程頁輪詢不用每次都寫檔。"""
+    calls = []
+    real = storage_check._check
+    monkeypatch.setattr(storage_check, '_check', lambda p: calls.append(p) or real(p))
+    d = tmp_path / 'x'
+    assert storage_check.check(d) == '' and storage_check.check(d) == ''
+    assert len(calls) == 1

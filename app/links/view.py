@@ -255,7 +255,7 @@ def delete_software(sw_id):
 @admin_api(*WRITE_ROLES)
 def add_software_release(sw_id):
     """新增版本（multipart/form-data）：platform（windows／android／ios）、version、notes，
-    file（上傳檔案，上限 500 MB）或 url（外部下載網址）擇一。
+    file（上傳檔案，上限＝環境變數 SOFTWARE_MAX_MB，預設 100 MB）或 url（外部下載網址）擇一。
     ---
     tags: [Links]
     security:

@@ -342,8 +342,25 @@ def test_version_snapshot_drops_raw(app, sync_mod, monkeypatch):
     snapshot = db['item_master_versions'].find_one({'_id': 'u1@4.9'})
     assert snapshot is not None
     assert 'raw' not in snapshot, '版本快照仍帶著 raw'
-    # 主檔本身要保留 raw
-    assert 'raw' in db['item_master'].find_one({'_id': 'u1'})
+    # raw 另外存在 item_master_raw（src/models/item_raw.py），主檔不再帶
+    assert 'raw' not in db['item_master'].find_one({'_id': 'u1'})
+    assert db['item_master_raw'].find_one({'_id': 'u1'})['raw'] == {'huge': 'x' * 1000}
+
+
+def test_item_raw_migrate_and_fallback(app):
+    """舊資料 raw 還在主檔：讀的時候退回主檔；migrate() 搬過去後主檔沒有 raw、讀到的一樣。"""
+    from src.models import item_raw
+    db = get_db()
+    db['item_master'].insert_many([{'_id': f'i{n}', 'name': f'I{n}', 'raw': {'n': n, 'uex_prices': {'purchase': []}}}
+                                   for n in range(5)])
+    assert item_raw.get('i3') == {'n': 3, 'uex_prices': {'purchase': []}}
+    assert item_raw.get('i3', ['n']) == {'n': 3}
+    assert set(item_raw.many(['i1', 'i2', 'nope'])) == {'i1', 'i2'}
+    out = item_raw.migrate(batch=2)
+    assert out == {'moved': 5, 'raw_docs': 5, 'left_in_master': 0}
+    assert item_raw.get('i3', ['n']) == {'n': 3}
+    assert [d['raw']['n'] for d in item_raw.iter_docs({}, {'name': 1}, batch=2)] == [0, 1, 2, 3, 4]
+    assert item_raw.migrate() == {'moved': 0, 'raw_docs': 5, 'left_in_master': 0}
 
 
 # ═══════════════════════════════════════════════════════════

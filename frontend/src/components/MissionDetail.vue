@@ -40,7 +40,7 @@
         <dd>
           <template v-if="standing">
             {{ factionLabel(m) }} · <span class="fw-semibold">{{ rankLabel(standing.name) }}</span>
-            <span v-if="translate('rep_rank', standing.name)" class="small text-muted ms-1">{{ standing.name }}</span>
+            <span v-if="repRankZh(standing.name) !== standing.name" class="small text-muted ms-1">{{ standing.name }}</span>
             <span v-if="standing.min !== null" class="md-chance ms-1">{{ fmtInt(standing.min) }} 聲望以上</span>
             <span v-if="standing.max" class="text-muted ms-1">（上限 {{ rankLabel(standing.max) }}）</span>
           </template>
@@ -118,6 +118,7 @@ import SfState from '@/components/SfState.vue'
 import { getJson } from '@/utils/getJson'
 import { factionLabel, fmtChance, fmtCooldown, fmtInt, fmtRep, missionConditions, rewardLabel } from '@/utils/mission'
 import { loadTranslations, translate } from '@/utils/translations'
+import { repRankZh } from '@/utils/repLabel'
 import { bpStateLabel, bpUuid, isBpRegistered, missionPool, registeredInPool } from '@/utils/missionBlueprints'
 import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
@@ -162,8 +163,8 @@ async function register(uuids) {
 function typeLabel(s) { return translate('mission_type', s) || s }
 function systemLabel(s) { return translate('location', s) || s }
 function factionName(s) { return translate('faction', s) || s }
-// 聲望階級名稱：翻譯包有就顯示中文（RepStanding_*，見後端 sc_zh.rep_rank_zh）
-function rankLabel(s) { return translate('rep_rank', s) || s }
+// 聲望階級名稱：翻譯包有就顯示中文，英文另外顯示在旁邊（utils/repLabel.js）
+const rankLabel = repRankZh
 
 const realStanding = s => (typeof s === 'string' && s.trim() && !/placeholder/i.test(s) ? s.trim() : '')
 const standing = computed(() => {

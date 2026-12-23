@@ -1,6 +1,6 @@
 """成品的基礎數值（給藍圖「品質試算」把倍率換算成實際數值）。
 
-來源是物品主檔 item_master.raw（Wiki API 整筆原始資料，同步時就存了）：
+來源是物品的上游原始資料（Wiki API 整筆，同步時存在 item_master_raw，見 src/models/item_raw.py）：
   - description_data：遊戲內說明列出來的數值，例如 Damage Reduction 40%、Temp. Rating -70 / 100 °C
   - clothing（護甲／衣物）：temp_resistance_min／max、damage_resistance_map、radiation_resistance
 
@@ -85,19 +85,20 @@ def for_blueprint(blueprint_uuid: str) -> dict:
     bp = db['blueprint_master'].find_one({'_id': str(blueprint_uuid or '')}, {'output_item_uuid': 1})
     if not bp or not bp.get('output_item_uuid'):
         return {}
-    item = db['item_master'].find_one({'_id': bp['output_item_uuid']}, {'raw': 1})
-    raw = (item or {}).get('raw')
-    return base_stats(raw) if isinstance(raw, dict) else {}
+    from src.models import item_raw
+    raw = item_raw.get(bp['output_item_uuid'])
+    return base_stats(raw) if raw else {}
 
 
 def describe(item_id: str) -> Optional[dict]:
     """物品說明（有中文就是中文，翻譯包 item_Desc*，見 sc_zh.item_desc_zh）與遊戲內說明列出來的數值
     （raw.description_data 原樣），給「物品資料」的詳細資料用。找不到物品回 None。"""
     from src.sc_zh import item_desc_zh, simplified_to_tw
-    doc = get_db()['item_master'].find_one(
-        {'_id': str(item_id or '')}, {'raw.description_data': 1, 'raw.description': 1, 'description_en': 1, 'class_name': 1})
+    from src.models import item_raw
+    doc = get_db()['item_master'].find_one({'_id': str(item_id or '')}, {'description_en': 1, 'class_name': 1})
     if not doc:
         return None
+    doc['raw'] = item_raw.get(doc['_id'], ['description_data', 'description'])
     stats = []
     for d in ((doc.get('raw') or {}).get('description_data') or []):
         if isinstance(d, dict) and d.get('name') and d.get('value') not in (None, ''):

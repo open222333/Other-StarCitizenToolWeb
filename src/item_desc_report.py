@@ -17,7 +17,6 @@ import sys
 from collections import Counter, defaultdict
 
 from src.models import translation as T
-from src.mongo import get_db
 from src.sc_zh import item_desc_zh
 
 REASONS = {
@@ -66,9 +65,10 @@ def classify(item: dict, index: list = None) -> tuple:
 
 
 def report(samples: int = 5) -> dict:
-    items = list(get_db()['item_master'].find(
+    from src.models import item_raw   # raw 另外存（item_master_raw）
+    items = list(item_raw.iter_docs(
         {'is_current': True, 'player_visible': {'$ne': False}, 'description_en': {'$nin': [None, '']}},
-        {'name': 1, 'class_name': 1, 'type': 1, 'description_en': 1, 'raw.description': 1}))
+        {'name': 1, 'class_name': 1, 'type': 1, 'description_en': 1}, ['description']))
     reasons, types, picks = Counter(), defaultdict(Counter), defaultdict(list)
     cn = Counter()
     matched = 0

@@ -33,7 +33,7 @@
           </thead>
           <tbody>
             <tr v-for="y in c.refineryRows" :key="y.terminal + y.commodity">
-              <td class="ps-2">{{ y.terminal }}<span v-if="y.place && y.place !== y.terminal" class="mining-echo__hint ms-1">{{ locationLabel(y.place) }}</span></td>
+              <td class="ps-2">{{ locationLabel(y.terminal) }}<span v-if="y.place && y.place !== y.terminal" class="mining-echo__hint ms-1">{{ locationLabel(y.place) }}</span></td>
               <td>{{ y.system ? locationLabel(y.system) : '—' }}</td>
               <td class="text-end fw-bold" :class="[y.value > 0 ? 'sf-good' : y.value < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasTrend && !refineryHasCapacity }]">{{ fmtYield(y.value) }}</td>
               <template v-if="refineryHasTrend">
@@ -92,7 +92,7 @@
           <select :id="`${uid}-${rv.base}-rf-station`" :value="rv.station" class="form-select form-select-sm"
             @change="setRefine(rv.base, { station: $event.target.value })">
             <option value="">不指定（加成 0%）</option>
-            <option v-for="y in rv.stations" :key="y.terminal" :value="y.terminal">{{ y.terminal }}（{{ fmtYield(y.value) }}）</option>
+            <option v-for="y in rv.stations" :key="y.terminal" :value="y.terminal">{{ locationLabel(y.terminal) }}（{{ fmtYield(y.value) }}）</option>
           </select>
         </div>
         <div class="col-12 col-sm-6">

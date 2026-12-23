@@ -9,6 +9,7 @@
 import logging
 import os
 import tempfile
+import time
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -23,9 +24,23 @@ def _dirs() -> dict:
     return {'software': ('軟體下載', software.base_dir()), 'ship_images': ('艦船圖片', ship_images.base_dir())}
 
 
+#: 檢查結果留多久（秒）。排程頁同步中每 3 秒輪詢一次 /item/sync-jobs，不用每次都真的寫一個檔
+CACHE_SECONDS = 60
+_cache: dict = {}
+
+
 def check(path: Path) -> str:
-    """寫得進去回空字串，不然回原因（給後台看）。資料夾不存在會先試著建立。"""
-    path = Path(path)
+    """寫得進去回空字串，不然回原因（給後台看）。資料夾不存在會先試著建立。結果快取 CACHE_SECONDS 秒。"""
+    key = str(path)
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+        return hit[1]
+    err = _check(Path(path))
+    _cache[key] = (time.monotonic(), err)
+    return err
+
+
+def _check(path: Path) -> str:
     try:
         path.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(prefix='.write-test-', dir=path)

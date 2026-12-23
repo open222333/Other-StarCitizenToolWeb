@@ -10,6 +10,7 @@
 // 目前那一筆會跟著畫面同步（勾已去過、改貨物規劃、換方案都會寫回），寫入有 debounce。
 // 結果可能很大（40 站、星圖），瀏覽器空間不夠時從最舊的開始丟，至少留目前那一筆。
 import { ref, toRaw, watch } from 'vue'
+import { readStored } from '@/composables/useStoredState'
 
 export const TRIP_STORAGE_KEY = 'sc_route_trip_v1'
 export const TRIP_MAX = 10
@@ -43,16 +44,12 @@ function unpack(records, maps) {
 }
 
 function readStorage() {
-  try {
-    const v = JSON.parse(localStorage.getItem(TRIP_STORAGE_KEY) || 'null')
-    if (!v || !Array.isArray(v.records)) return null
-    const records = unpack(v.records, v.maps).filter(r => r && r.id && r.state?.result)
-    if (!records.length) return null
-    const index = Number.isInteger(v.index) && v.index >= 0 && v.index < records.length ? v.index : records.length - 1
-    return { records, index, attached: v.attached !== false }
-  } catch {
-    return null
-  }
+  const v = readStored(TRIP_STORAGE_KEY, null)
+  if (!v || !Array.isArray(v.records)) return null
+  const records = unpack(v.records, v.maps).filter(r => r && r.id && r.state?.result)
+  if (!records.length) return null
+  const index = Number.isInteger(v.index) && v.index >= 0 && v.index < records.length ? v.index : records.length - 1
+  return { records, index, attached: v.attached !== false }
 }
 
 export function useRouteTrip(live) {

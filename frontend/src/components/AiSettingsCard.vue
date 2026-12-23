@@ -134,6 +134,8 @@
                       <input v-model="k.newKey" readonly @focus="unlockInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
                         :aria-label="`${p.label} #${ki + 1} API key`" :disabled="k.remove"
                         :placeholder="k.id ? `${k.masked_key}（留空＝不改）` : '貼上 API key'">
+                      <!-- 存的 key 不是英數符號（例如貼成說明文字）：當作停用，換一把正確的就會自動啟用 -->
+                      <span v-if="k.invalid && !k.newKey.trim()" class="badge text-bg-danger mt-1">格式不對，已停用，請重新貼上</span>
                     </td>
                     <td><input v-model="k.daily_limit" type="number" min="1" class="form-control form-control-sm ai-keys__limit"
                       :aria-label="`${p.label} #${ki + 1} 每日上限`" placeholder="不限" :disabled="k.remove"></td>

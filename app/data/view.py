@@ -597,6 +597,8 @@ def cloud_backup_put():
             client_id: {type: string}
             client_secret: {type: string}
             keep: {type: integer, description: "雲端保留最近幾份（1～365）"}
+            alert_webhook: {type: string, description: "備份失敗通知的 Discord Webhook（空字串＝清掉、沒帶＝不動）"}
+            alert_days: {type: integer, description: "超過幾天沒有成功備份就通知（1～30，預設 3）"}
     responses:
       200:
         description: 更新後的設定
@@ -658,6 +660,28 @@ def cloud_backup_callback():
     return redirect(back + 'ok')
 
 
+@app_data.route('/cloud-backup/alert-test', methods=['POST'])
+@admin_api('admin')
+@limiter.limit('6 per minute')
+def cloud_backup_alert_test():
+    """發一則測試通知到備份失敗通知的 Discord Webhook。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 已發送
+      400:
+        description: 沒設 Webhook 或發送失敗
+    """
+    try:
+        cloud_backup.test_alert()
+    except cloud_backup.CloudBackupError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    return jsonify({'success': True})
+
+
 @app_data.route('/cloud-backup/google', methods=['DELETE'])
 @admin_api('admin')
 def cloud_backup_disconnect():
@@ -691,7 +715,8 @@ def cloud_backup_run():
         description: 沒連結或上傳失敗（message 是原因）
     """
     try:
-        result = cloud_backup.run(get_jwt_identity())
+        # 軟體下載的大檔交給排程傳（網頁請求有逾時）
+        result = cloud_backup.run(get_jwt_identity(), with_software=False)
     except cloud_backup.CloudBackupError as exc:
         return jsonify({'success': False, 'message': str(exc), 'data': _cloud_status()}), 400
     Log.create(get_jwt_identity(), 'cloud_backup_run')

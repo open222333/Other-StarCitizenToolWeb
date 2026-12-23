@@ -1,18 +1,15 @@
 // 航線規劃「我的路線」：存在這台瀏覽器（localStorage，不用登入；換裝置就沒有）。
 // 每筆 { id, name, saved_at（ISO）, data（RoutePlanner.vue 的 routeSnapshot()）}，最多 MAX_SAVED 筆，最新的在前。
 import { ref } from 'vue'
+import { readStored } from '@/composables/useStoredState'
 
 export const SAVED_ROUTES_KEY = 'sc_route_saved_v1'
 export const MAX_SAVED = 50
 export const NAME_MAX = 60
 
 function read() {
-  try {
-    const v = JSON.parse(localStorage.getItem(SAVED_ROUTES_KEY) || '[]')
-    return Array.isArray(v) ? v.filter(r => r && typeof r === 'object' && r.id && r.data) : []
-  } catch {
-    return []
-  }
+  const v = readStored(SAVED_ROUTES_KEY, [])
+  return Array.isArray(v) ? v.filter(r => r && typeof r === 'object' && r.id && r.data) : []
 }
 
 /** 全頁共用一份（多個分頁同時開時，以最後寫入的為準） */

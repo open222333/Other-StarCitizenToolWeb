@@ -23,7 +23,20 @@ from src.mongo import get_db
 
 COLLECTION = 'software'
 PLATFORMS = {'windows': 'Windows', 'android': 'Android', 'ios': 'iOS'}
-MAX_BYTES = 500 * 1024 * 1024
+#: 單檔上限（MB）：環境變數 SOFTWARE_MAX_MB，預設 100。網站走 Cloudflare 時免費／Pro 方案單次上傳上限就是 100 MB；
+#: 沒走 Cloudflare 可以調高，最多 500（各 nginx 設定 /links/software/ 放寬到 520m）。更大的檔案請填外部網址。
+MAX_MB_LIMIT = 500
+
+
+def _max_mb() -> int:
+    try:
+        mb = int(os.environ.get('SOFTWARE_MAX_MB', '100'))
+    except ValueError:
+        mb = 100
+    return max(1, min(mb, MAX_MB_LIMIT))
+
+
+MAX_BYTES = _max_mb() * 1024 * 1024
 NAME_MAX = 80
 DESC_MAX = 2000
 VERSION_MAX = 40
@@ -268,3 +281,29 @@ def download_target(rid: str) -> Optional[dict]:
     if not stored or '/' in stored or not path.is_file():
         return None
     return {'path': path, 'stored': stored, 'name': f.get('original') or stored, 'size': f.get('size') or 0}
+
+
+# ── 雲端備份（src/cloud_backup.py）：上傳過的檔案記 file.cloud_id，下次不重傳 ───────────
+
+def files_to_backup() -> list:
+    """伺服器上有檔案、還沒備份到雲端的版本（含已刪除的軟體／版本：檔案本來就留著）：
+    [{sw_id, rid, path, name（雲端上的檔名）, size}]。"""
+    out = []
+    for doc in _col().find({'releases.file.stored': {'$exists': True}}, {'name': 1, 'releases': 1}):
+        for r in doc.get('releases') or []:
+            f = r.get('file') or {}
+            stored = f.get('stored') or ''
+            if not stored or f.get('cloud_id') or '/' in stored:
+                continue
+            path = base_dir() / stored
+            if not path.is_file():
+                continue
+            label = f"{doc.get('name') or ''} {PLATFORMS.get(r.get('platform'), r.get('platform') or '')} {r.get('version') or ''}"
+            out.append({'sw_id': doc['_id'], 'rid': r['id'], 'path': path, 'size': path.stat().st_size,
+                        'name': f"{' '.join(label.split())} - {f.get('original') or stored}"[:250]})
+    return out
+
+
+def mark_backed_up(sw_id, rid: str, cloud_id: str) -> None:
+    _col().update_one({'_id': sw_id, 'releases.id': rid}, {'$set': {'releases.$.file.cloud_id': cloud_id,
+                                                                  'releases.$.file.cloud_at': datetime.utcnow()}})

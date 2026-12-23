@@ -47,7 +47,7 @@ export function useMineralMarket(fetcher) {
         refineryCapacities.value = capData?.success ? (capData.data || []) : []
         const yieldData = yieldRes ? await yieldRes.json().catch(() => null) : null
         refineryYields.value = yieldData?.success ? (yieldData.data || []) : []
-        loadLocationZh(refineryYields.value.flatMap(y => [y.place, y.system]))
+        loadLocationZh(refineryYields.value.flatMap(y => [y.terminal, y.place, y.system]))
       } finally {
         refineryLoading.value = false
       }
@@ -87,7 +87,7 @@ export function useMineralMarket(fetcher) {
           key: r.terminal?.id || r.terminal?.name, name: r.terminal?.name || '—', place: r.terminal?.place,
           system: r.terminal?.star_system, price: r.price_sell, date: r.date_modified,
         }))
-        loadLocationZh(sellPrices[id].flatMap(r => [r.place, r.system]))
+        loadLocationZh(sellPrices[id].flatMap(r => [r.name, r.place, r.system]))
       }
     }
   }

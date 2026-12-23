@@ -21,6 +21,7 @@ from src.mongo import get_db
 CATALOG = [
     ('物品／藍圖', [
         ('item_master', '物品主檔（含飛船組件）'),
+        ('item_master_raw', '物品原始資料（Wiki API 整筆 raw）'),
         ('blueprint_master', '藍圖主檔'),
         ('commodity_master', 'Wiki 商品主檔'),
         ('blueprint_quality_master', '藍圖品質試算資料'),

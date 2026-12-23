@@ -103,6 +103,11 @@ def clean_db():
     loadout._ships_cache.clear()
     from src.models import item as item_model
     item_model._vehicle_facets_cache.clear()
+    item_model._GAME_VERSION_CACHES.clear()
+    from src.models import vehicle_features
+    vehicle_features.clear_caches()
+    from src import storage_check
+    storage_check._cache.clear()
     from src import game_version
     game_version._data_version_cache.clear()
     from src.sync_version import clear_ttl_caches

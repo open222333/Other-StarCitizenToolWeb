@@ -154,20 +154,27 @@ def _new_id() -> str:
     return secrets.token_hex(4)
 
 
+def key_format_ok(api_key: str) -> bool:
+    """API key 只會是可見的英數符號（ASCII、沒有空白）。貼成中文說明文字之類的，送出時 HTTP 標頭會直接編碼失敗。"""
+    return bool(api_key) and api_key.isascii() and api_key.isprintable() and not any(c.isspace() for c in api_key)
+
+
 def _keys_of(p: dict) -> list:
-    """存的 key 清單（相容舊版單一 api_key）。"""
+    """存的 key 清單（相容舊版單一 api_key）。格式不對的 key（invalid）一律當作停用，後台標出來。"""
     keys = p.get('keys')
     if isinstance(keys, list):
         out = []
         for k in keys:
             if isinstance(k, dict) and (k.get('api_key') or '').strip() and k.get('id'):
+                ok = key_format_ok(k['api_key'].strip())
                 out.append({'id': str(k['id']), 'api_key': k['api_key'].strip(), 'owner': (k.get('owner') or '').strip(),
-                            'enabled': k.get('enabled', True) is not False,
+                            'enabled': k.get('enabled', True) is not False and ok, 'invalid': not ok,
                             'daily_limit': k.get('daily_limit') if isinstance(k.get('daily_limit'), int) else None,
                             'created_at': k.get('created_at')})
         return out
     legacy = (p.get('api_key') or '').strip()
-    return [{'id': 'legacy', 'api_key': legacy, 'owner': '', 'enabled': True, 'daily_limit': None,
+    ok = key_format_ok(legacy)
+    return [{'id': 'legacy', 'api_key': legacy, 'owner': '', 'enabled': ok, 'invalid': not ok, 'daily_limit': None,
              'created_at': None}] if legacy else []
 
 
@@ -261,7 +268,8 @@ def status() -> dict:
     def one(key):
         p = cfg['providers'][key]
         keys = [{'id': k['id'], 'owner': k['owner'], 'enabled': k['enabled'], 'daily_limit': k['daily_limit'],
-                 'masked_key': _mask(k['api_key']), 'created_at': k['created_at']} for k in p['keys']]
+                 'masked_key': _mask(k['api_key']) if not k.get('invalid') else '格式不對', 'invalid': bool(k.get('invalid')),
+                 'created_at': k['created_at']} for k in p['keys']]
         return {
             'key': key, 'label': PROVIDERS[key]['label'], 'key_url': PROVIDERS[key]['key_url'],
             'default_model': PROVIDERS[key]['default_model'],
@@ -308,6 +316,8 @@ def _clean_key(raw, label) -> str:
     api_key = raw.strip() if isinstance(raw, str) else None
     if api_key is None or not api_key or len(api_key) > KEY_MAX or any(c.isspace() for c in api_key):
         raise ValueError(f'{label} 的 API key 格式錯誤')
+    if not key_format_ok(api_key):
+        raise ValueError(f'{label} 的 API key 只會是英文、數字與符號，請確認貼的是 key 本身')
     return api_key
 
 
@@ -352,8 +362,10 @@ def _merge_keys(key: str, old: list, items) -> list:
             seen.add(kid)
         if any(o['api_key'] == api_key for o in out):
             raise ValueError(f'{label} 有兩把一樣的 API key')
+        # 原本格式不對（被當成停用）、這次換了新 key：直接啟用
+        fixed = bool(base and base.get('invalid') and api_key != base['api_key'])
         out.append({'id': new_id, 'api_key': api_key, 'owner': owner.strip(),
-                    'enabled': bool(it.get('enabled', base['enabled'] if base else True)),
+                    'enabled': fixed or bool(it.get('enabled', base['enabled'] if base else True)),
                     'daily_limit': limit,
                     'created_at': (base or {}).get('created_at') or datetime.utcnow()})
     return out

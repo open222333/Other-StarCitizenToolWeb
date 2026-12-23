@@ -17,7 +17,7 @@
         <template v-else>
           <div v-for="r in shown(s.id)" :key="r.key" class="mp-row">
             <span class="mp-row__p">{{ fmtAuec(r.price) }}</span>
-            <span class="min-w-0 text-truncate">{{ r.name }}<span v-if="r.place && !r.name.includes(r.place)" class="text-muted ms-1">{{ locationLabel(r.place) }}</span></span>
+            <span class="min-w-0 text-truncate">{{ locationLabel(r.name) }}<span v-if="r.place && !r.name.includes(r.place)" class="text-muted ms-1">{{ locationLabel(r.place) }}</span></span>
             <span v-if="r.system" class="sf-chip ms-auto">{{ locationLabel(r.system) }}</span>
           </div>
           <button v-if="rows[s.id].length > PREVIEW" type="button" class="btn btn-sm btn-secondary mt-1"
@@ -58,7 +58,7 @@ async function load() {
       key: l.terminal?.id || l.terminal?.name, name: l.terminal?.name || '—', place: l.terminal?.place,
       system: l.terminal?.star_system, price: l.items?.[0]?.price_buy,
     })).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity))
-    loadLocationZh(rows[id].flatMap(r => [r.place, r.system]))
+    loadLocationZh(rows[id].flatMap(r => [r.name, r.place, r.system]))
   }))
 }
 watch(() => props.uex, load, { immediate: true })

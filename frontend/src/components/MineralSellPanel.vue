@@ -26,7 +26,7 @@
           </thead>
           <tbody>
             <tr v-for="r in sellRows(s)" :key="r.key">
-              <td class="ps-2">{{ r.name }}<span v-if="r.place && r.place !== r.name" class="mining-echo__hint ms-1">{{ locationLabel(r.place) }}</span></td>
+              <td class="ps-2">{{ locationLabel(r.name) }}<span v-if="r.place && r.place !== r.name" class="mining-echo__hint ms-1">{{ locationLabel(r.place) }}</span></td>
               <td>{{ r.system ? locationLabel(r.system) : '—' }}</td>
               <td class="text-end fw-bold">{{ fmtPrice(r.price) }} <small class="mining-echo__hint">aUEC</small></td>
               <td class="pe-2 text-end text-nowrap mining-echo__hint">{{ fmtDate(r.date) }}</td>

@@ -1,5 +1,5 @@
 /*!
- * Bootstrap Icons v1.13.2 子集（186 個，frontend/scripts/subset-icons.py 產生，不要手改）
+ * Bootstrap Icons v1.13.2 子集（187 個，frontend/scripts/subset-icons.py 產生，不要手改）
  * Copyright 2019-2024 The Bootstrap Authors
  * Licensed under MIT (https://github.com/twbs/icons/blob/main/LICENSE)
  */
@@ -181,6 +181,7 @@
 .bi-rulers::before { content: "\f523"; }
 .bi-save::before { content: "\f525"; }
 .bi-search::before { content: "\f52a"; }
+.bi-send::before { content: "\f6c0"; }
 .bi-send-fill::before { content: "\f6b9"; }
 .bi-share::before { content: "\f52e"; }
 .bi-shield-fill::before { content: "\f536"; }

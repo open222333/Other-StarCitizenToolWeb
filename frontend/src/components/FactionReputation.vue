@@ -68,7 +68,7 @@
                       <span class="fw-semibold">{{ m.title_zh || m.title }}</span>
                       <span v-if="m.title_zh" class="small text-muted ms-1">{{ m.title }}</span>
                       <span v-if="m.illegal" class="sf-chip sf-chip--warn ms-1">違法</span>
-                      <span v-if="g.key.endsWith('unmatched') && m.min_standing_name" class="sf-chip ms-1">{{ translate('rep_rank', m.min_standing_name) || m.min_standing_name }}</span>
+                      <span v-if="g.key.endsWith('unmatched') && m.min_standing_name" class="sf-chip ms-1">{{ repRankZh(m.min_standing_name) }}</span>
                     </td>
                     <td data-label="類型">{{ m.reward_scope ? typeLabel(m.reward_scope) : '—' }}</td>
                     <td class="d-none d-md-table-cell" data-label="星系">{{ (m.star_systems || []).map(systemLabel).join('、') || '—' }}</td>
@@ -109,6 +109,7 @@ import SfState from '@/components/SfState.vue'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
 import { fmtInt, rewardLabel } from '@/utils/mission'
 import { loadTranslations, translate } from '@/utils/translations'
+import { repRankZh, repScopeLabel } from '@/utils/repLabel'
 
 defineEmits(['registered'])
 const props = defineProps({
@@ -162,7 +163,7 @@ const scopes = computed(() => {
 })
 const scopeIndex = ref(0)
 /** 種類名稱：遊戲翻譯（跟任務類型同一份）→ 英文；沒有名稱的叫「聲望」 */
-function scopeLabel(sc) { return sc ? (translate('mission_type', sc) || sc) : '聲望' }
+const scopeLabel = repScopeLabel
 /** 沒門檻／門檻對不到的任務，屬不屬於這種聲望：任務會給這種聲望、或沒寫給哪種（只有一種時全部算） */
 function inScope(m, sc) {
   if (scopes.value.length <= 1 || !sc) return true
@@ -183,8 +184,8 @@ const groups = computed(() => {
   if (!d || !sc) return []
   const pre = `${scopeIndex.value}-`
   const out = [{ key: `${pre}open`, title: '不需聲望', threshold: null, missions: (d.open || []).filter(m => inScope(m, sc.scope)) }]
-  ;(sc.ranks || []).forEach((r, i) => out.push({ key: `${pre}rank-${i}`, title: translate('rep_rank', r.name) || r.name,
-    en: translate('rep_rank', r.name) ? r.name : '', threshold: r.min_reputation, missions: r.missions || [] }))
+  ;(sc.ranks || []).forEach((r, i) => out.push({ key: `${pre}rank-${i}`, title: repRankZh(r.name),
+    en: repRankZh(r.name) !== r.name ? r.name : '', threshold: r.min_reputation, missions: r.missions || [] }))
   const um = (d.unmatched || []).filter(m => inScope(m, sc.scope))
   if (um.length) out.push({ key: `${pre}unmatched`, title: '其他聲望門檻', threshold: null, missions: um })
   return out

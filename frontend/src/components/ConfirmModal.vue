@@ -36,7 +36,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { Modal } from 'bootstrap'
+import Modal from 'bootstrap/js/dist/modal'
 
 const modalEl = ref(null)
 const message = ref('')

@@ -603,8 +603,6 @@ watch(rows, (list) => {
 </script>
 
 <style scoped>
-/* 售價／精煉視窗 Teleport 到 body 的外層：只為了吃主題，本身不佔版面 */
-.mdb-host { display: contents; }
 .mdb-detail { background: var(--sf-chip-bg); }
 .mdb-sub { --bs-table-bg: transparent; font-size: var(--sf-fs-base); }
 .mdb-sub th { font-size: var(--sf-fs-xs); color: var(--sf-text-muted); font-weight: 600; }

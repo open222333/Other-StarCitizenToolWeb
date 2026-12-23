@@ -229,6 +229,22 @@ def _retire_missing(col, run_id: str, stamp: datetime, scope: Optional[dict] = N
                            {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
 
 
+#: 版本快照（*_versions）每個主檔只留最近幾個遊戲版本；更舊的在同步時刪掉（2026-12-23 使用者決定，原本一直累積）
+VERSION_KEEP = 5
+
+
+def _prune_versions(col, keep: int = VERSION_KEEP) -> int:
+    """版本快照只留最近 keep 個遊戲版本（依該版本第一次出現的時間排，不比版本字串），回傳刪了幾筆。"""
+    firsts = list(col.aggregate([{'$group': {'_id': '$game_version', 'first': {'$min': '$snapshot_at'}}}]))
+    if len(firsts) <= keep:
+        return 0
+    firsts.sort(key=lambda r: (r.get('first') or datetime.min), reverse=True)
+    old = [r['_id'] for r in firsts[keep:]]
+    removed = col.delete_many({'game_version': {'$in': old}}).deleted_count
+    logger.info('scdata_sync: %s 版本快照刪掉舊版本 %s，共 %d 筆', col.name, old, removed)
+    return removed
+
+
 #: 部分明細（WIKI_DETAIL_PARTIAL，例如任務的前置任務）列表那筆沒變也最多隔幾天重抓一次（保險：上游改了明細卻沒動列表）
 DETAIL_MAX_AGE = timedelta(days=14)
 
@@ -256,7 +272,11 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
 
     main_ops: list = []
     history_ops: list = []
+    raw_ops: list = []
     seen = written = skipped = 0
+    # 物品主檔的 raw 另外存在 item_master_raw（src/models/item_raw.py），主檔那筆 $unset 掉
+    from src.models import item_raw
+    split_raw = collection_name == item_raw.MASTER
 
     logger.info('scdata_sync: 同步 %s -> %s', resource, collection_name)
 
@@ -310,11 +330,11 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
         if resource in WIKI_SCOPES:
             doc['_source'] = resource
 
-        main_ops.append(UpdateOne(
-            {'_id': doc['_id']},
-            {'$set': doc, '$setOnInsert': {'first_seen_at': stamp}},
-            upsert=True,
-        ))
+        update = {'$set': doc, '$setOnInsert': {'first_seen_at': stamp}}
+        if split_raw and 'raw' in doc:
+            raw_ops.append(item_raw.save_ops(doc['_id'], doc.pop('raw')))
+            update['$unset'] = {'raw': ''}
+        main_ops.append(UpdateOne({'_id': doc['_id']}, update, upsert=True))
 
         version = doc.get('game_version')
         if version:
@@ -334,12 +354,26 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
             ))
 
         if len(main_ops) >= BULK_SIZE:
+            _flush(item_raw.COLLECTION, raw_ops)   # 先寫 raw，主檔才 $unset
             written += _flush(collection_name, main_ops)
             _flush(history_name, history_ops)
-            main_ops, history_ops = [], []
+            main_ops, history_ops, raw_ops = [], [], []
 
+    _flush(item_raw.COLLECTION, raw_ops)
     written += _flush(collection_name, main_ops)
     _flush(history_name, history_ops)
+    if split_raw:
+        # 這輪沒碰到的（已下架的舊物品）raw 還在主檔：一起搬（第一次部署後跑一次，之後幾乎沒有要搬的）
+        try:
+            moved = item_raw.migrate()
+            if moved['moved']:
+                logger.info('scdata_sync: item_master 的 raw 搬到 item_master_raw %d 筆', moved['moved'])
+        except Exception:
+            logger.exception('scdata_sync: 搬移 item_master raw 失敗（不影響同步）')
+    try:
+        _prune_versions(db[history_name])
+    except Exception:
+        logger.exception('scdata_sync: %s 清舊版本快照失敗（不影響同步）', history_name)
     _report(force=True, phase='下架已移除的項目', seen=seen, total=expected or None)
 
     # ⚠️ 上游資料「短少」時**不要**下架 —— 否則一次不完整的抓取就會把主檔
@@ -917,6 +951,7 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
     elif key == 'cloud_backup':
         from src import cloud_backup
         if not cloud_backup.configured():
+            cloud_backup.check_alert()   # 一直沒連結也算「太久沒備份」，有設 Webhook 就通知
             return stats, [f'{key}: 未連結雲端帳號，略過'], None
         try:
             res = cloud_backup.run()
@@ -925,6 +960,7 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
         except Exception as err:
             logger.exception('scdata_sync: 雲端備份失敗')
             errors.append(f'cloud_backup: {err}')
+        cloud_backup.check_alert()
 
     elif key == 'loaners':
         try:

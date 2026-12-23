@@ -28,6 +28,7 @@ class FakeGoogle:
         self.uploaded = None
         self.trashed = []
         self.token_error = None
+        self.sw_names, self.sw_chunks, self.alerts = [], [], []
 
     def __call__(self, method, url, **kw):
         self.calls.append((method, url))
@@ -42,12 +43,23 @@ class FakeGoogle:
         if url == cloud_backup.REVOKE_URL:
             return FakeRes(200)
         if method == 'POST' and url == f'{cloud_backup.DRIVE}/files':
-            return FakeRes(200, {'id': 'folder1'})
+            return FakeRes(200, {'id': 'sub1' if kw['json'].get('parents') else 'folder1'})
         if method == 'GET' and url.startswith(f'{cloud_backup.DRIVE}/files/'):
             return FakeRes(200, {'id': 'folder1', 'trashed': False})
         if method == 'POST' and url == cloud_backup.UPLOAD:
+            if kw['json']['parents'] == ['sub1']:
+                self.sw_names.append(kw['json']['name'])
+                return FakeRes(200, headers={'Location': 'https://upload.example/sw'})
             assert kw['json']['parents'] == ['folder1']
             return FakeRes(200, headers={'Location': 'https://upload.example/session'})
+        if method == 'PUT' and url == 'https://upload.example/sw':
+            self.sw_chunks.append((kw['headers']['Content-Range'], len(kw['content'])))
+            total = int(kw['headers']['Content-Range'].rsplit('/', 1)[1])
+            end = int(kw['headers']['Content-Range'].split('-')[1].split('/')[0])
+            return FakeRes(200, {'id': f'sw{len(self.sw_names)}'}) if end + 1 == total else FakeRes(308)
+        if method == 'POST' and url.startswith('https://discord.com/api/webhooks/'):
+            self.alerts.append(kw['json']['content'])
+            return FakeRes(200)
         if method == 'PUT' and url == 'https://upload.example/session':
             self.uploaded = kw['content']
             self.files.append({'id': 'new', 'name': 'sc-tool-members-new.json.gz', 'createdTime': '2026-12-31T00:00:00Z'})
@@ -140,3 +152,39 @@ def test_validation(client, auth_headers, google):
     assert 'cloud=cancel' in res.headers['Location']
     with pytest.raises(cloud_backup.CloudBackupError):
         cloud_backup._check_redirect('http://evil.example/data/cloud-backup/google/callback')
+
+
+def test_software_files_and_alert(client, auth_headers, google, monkeypatch, tmp_path):
+    """排程備份順便傳軟體下載的檔案（分段、只傳一次）；超過設定天數沒成功就用 Discord Webhook 通知（一天一次）。"""
+    import io
+    from datetime import datetime, timedelta
+    from src.models import discord_news
+    monkeypatch.setenv('SOFTWARE_DIR', str(tmp_path / 'software'))
+    monkeypatch.setattr(cloud_backup, 'UPLOAD_CHUNK', 256 * 1024)
+    monkeypatch.setattr(discord_news, '_post', lambda url, payload: google('POST', url + '?wait=true', json=payload) and None)
+    hook = 'https://discord.com/api/webhooks/123/abcDEF_xyz'
+    # 沒連結、設了通知：馬上不通知（從設定那天開始算），3 天後通知，一天內不重複
+    assert client.put('/data/cloud-backup', headers=auth_headers, json={'alert_webhook': 'http://evil'}).status_code == 400
+    assert client.put('/data/cloud-backup', headers=auth_headers, json={'alert_webhook': hook, 'alert_days': 3}).status_code == 200
+    assert client.get('/data/cloud-backup', headers=auth_headers).get_json()['data']['masked_alert_webhook'].endswith('••••_xyz')
+    now = datetime.utcnow()
+    assert not cloud_backup.check_alert(now)
+    assert cloud_backup.check_alert(now + timedelta(days=4)) and '還沒連結' in google.alerts[-1]
+    assert not cloud_backup.check_alert(now + timedelta(days=4, hours=2))
+    assert client.post('/data/cloud-backup/alert-test', headers=auth_headers).status_code == 200 and '測試' in google.alerts[-1]
+
+    # 軟體檔案
+    sid = client.post('/links/software', headers=auth_headers, json={'name': '公會助手'}).get_json()['id']
+    client.post(f'/links/software/{sid}/releases', headers=auth_headers, content_type='multipart/form-data',
+                data={'platform': 'windows', 'version': '1.0', 'file': (io.BytesIO(b'MZ' + b'x' * 600_000), 'setup.exe')})
+    state = _connect(client, auth_headers)
+    client.get(f'/data/cloud-backup/google/callback?code=c&state={state}')
+    # 立即備份（網頁請求）不傳軟體檔案
+    assert client.post('/data/cloud-backup/run', headers=auth_headers).get_json()['data']['result']['software'] is None
+    assert google.sw_names == []
+    res = cloud_backup.run('schedule')
+    assert res['software'] == {'uploaded': 1, 'bytes': 600_002}
+    assert google.sw_names == ['公會助手 Windows 1.0 - setup.exe'] and len(google.sw_chunks) == 3, '分段上傳'
+    assert cloud_backup.run('schedule')['software'] == {'uploaded': 0, 'bytes': 0}, '傳過的不重傳'
+    # 成功過：之後 3 天內不通知
+    assert not cloud_backup.check_alert(datetime.utcnow() + timedelta(days=2))

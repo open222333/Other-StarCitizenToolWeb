@@ -269,8 +269,6 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 </script>
 
 <style scoped>
-/* 視窗 Teleport 到 body，外面包一層 .scifi-page 才吃得到玩家頁的主題樣式；本身不佔版面 */
-.spb-host { display: contents; }
 .spb-sub { --bs-table-bg: transparent; font-size: var(--sf-fs-sm); }
 .spb-sub th { white-space: nowrap; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); font-weight: 600; }
 .spb-row-active > td { background: rgba(var(--sf-accent-rgb, 77, 208, 255), .12); }

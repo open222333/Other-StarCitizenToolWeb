@@ -956,6 +956,9 @@ html:has(.scifi-page) { color-scheme: dark; }
     display: block; flex: 0 0 50%; min-width: 0; padding: 0 .5rem 0 0 !important;
     border: 0; background: none; box-shadow: none; text-align: left !important; white-space: normal;
   }
+  /* 欄位在桌面版常加 .text-nowrap（數字不折行）；手機卡片一欄只有半寬，不折行會蓋到右邊那欄（例如「1,200,000 aUEC」蓋住「租用」），
+     這裡一律允許折行，長數字也可以在任意位置斷 */
+  .scifi-page table.sf-stack tr:not(.sf-stack__detail) > td.text-nowrap { white-space: normal !important; overflow-wrap: anywhere; }
   /* 平板才藏的次要欄位，手機卡片裡照樣顯示（卡片有空間放「標籤：值」） */
   .scifi-page table.sf-stack tr:not(.sf-stack__detail) > td.d-none[data-label] { display: block !important; }
   .scifi-page table.sf-stack td[data-label]::before {

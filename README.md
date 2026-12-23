@@ -129,7 +129,7 @@ docker compose exec api git log --oneline -1 2>/dev/null || docker compose exec 
 | 物品類型分組 | http://localhost:8080/admin/settings?tab=items | 後台「系統設定」：物品類型多選篩選（倉庫、新增／異動、物品頁）的分段，每組有名稱、類型（一個類型只能在一組）、代碼前綴（例如 `Char_Armor_`）；沒對到的歸「其他」，群組標題可整組勾選。存在 `app_settings` 的 `item_type_groups`，沒存＝程式預設（`DEFAULT_ITEM_TYPE_GROUPS`）。API：`GET /item/type-groups`（公開）、`PUT /item/type-groups` |
 | 資料備份 | http://localhost:8080/admin/settings?tab=backup | 後台「系統設定」（只有 admin）：匯出／匯入還原不是同步排程抓來的資料——後台帳號、會員、會員的倉庫／藍圖／艦隊、系統設定、工具網站，可選操作日誌與庫存異動紀錄（`src/backup.py`、`/data/backup/*`）。檔案是 gzip 壓縮的 JSON，含密碼雜湊與 UEX token，要自己保管；還原＝勾選的資料表整個換成檔案內容（先寫暫存表再一次換掉，之後重建索引），還原後台帳號時檔案裡必須有目前登入的帳號 |
 | 雲端備份（Google 雲端硬碟） | http://localhost:8080/admin/settings?tab=backup（下方「雲端備份」） | 會員資料（「會員」＋「會員資料」兩組，跟上面「資料備份」同一種檔案，可以直接還原）定期上傳到 Google 雲端硬碟（`src/cloud_backup.py`、`/data/cloud-backup*`）。授權用 OAuth（一般 Gmail 也能用；服務帳戶沒有自己的雲端硬碟空間，只能寫 Workspace 共用雲端硬碟，所以不用），權限只有 `drive.file`：第一次備份時自己建資料夾「星際公民工具備份」，只看得到、只能動這個工具建的檔案。排程是「資料同步排程」的「雲端備份」（預設每天 03:07，沒連結就略過），也可以按「立即備份」；雲端只留最近 N 份（預設 14，更舊的丟垃圾桶），最近 20 次結果顯示在卡片上。用戶端密鑰與 refresh token 存在 `app_settings` 的 `cloud_backup`，只回末 4 碼、不寫進操作紀錄。設定步驟見[雲端備份（Google 雲端硬碟）](#雲端備份google-雲端硬碟) |
-| AI 問答 | http://localhost:8080/admin/settings | 後台「系統設定 › AI 問答」（只有 admin）：Discord `/ask` 像一般 AI 聊天，需要的資料用工具從資料庫查（`src/ai/tools.py`：公會持有的物品／藍圖／船、玩家摘要、物品或商品哪裡買、船艦價格 `ship_price`（遊戲內 aUEC 購買／租船與官網美金價分開）與規格、物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易）；一般問題用 AI 自己的知識回答並標「一般知識，可能已過時」。不開討論串，記「這個人在這個頻道」的對話：同一個人在同一個頻道再 `/ask` 就接上自己的上一題（`src/ai/conversation.py` 的 `ai_conversations`，_id＝`頻道:使用者`：最近 6 題，閒置超過後台「對話記憶」的時間（30 分鐘～7 天，預設 1 小時）重新開始，`/ask` 選「重新開始」清掉前文，文件閒置 8 天後刪；後台「系統設定 › Discord」打開「直接打字追問」並在 Developer Portal 開 Message Content Intent 後，回覆機器人的回答或 @機器人 也算追問）。設定 Gemini、Groq、OpenAI（ChatGPT）、Cerebras、OpenRouter、NVIDIA NIM、Mistral、Cloudflare Workers AI（另填帳號 ID）、Cohere 的 API key 與模型（模型從排程更新的模型清單 `ai_models` 下拉選，清單可看新增／停用／最後編輯日期、可立即更新；`/data/ai/models`、`/data/ai/models/sync`）。每家可以綁好幾把 key（例如朋友各自提供的免費 key）：每把記提供者、可設每日上限、可停用或刪除，後台看每把的冷卻、今天／近 7 天次數與最後錯誤；同一家照順序用，某把被限流或到上限就換同家下一把，都不能用才換下一家，問答紀錄會記用了哪一把；每把也顯示剩餘額度（最後一次回應帶的 `x-ratelimit-*` 標頭：剩幾次請求／token、多久後重置，Groq、OpenAI 有，Gemini 不提供；只從平常的回應順便讀，不會為了查額度另外發請求）、輪換順序（額度用完或出錯自動換下一家並冷卻）、每人限流，可直接測試、看最近紀錄（`src/ai/`、`/data/ai/*`、`bot/cogs/ask.py`；設計見 `docs/AI免費額度輪換設計.md`）。免費方案的服務商可能拿問答內容改進產品 |
+| AI 問答 | http://localhost:8080/admin/settings | 後台「系統設定 › AI 問答」（只有 admin）：Discord `/ask` 像一般 AI 聊天，需要的資料用工具從資料庫查（`src/ai/tools.py`：公會持有的物品／藍圖／船、玩家摘要、物品或商品哪裡買、船艦價格 `ship_price`（遊戲內 aUEC 購買／租船與官網美金價分開）與規格、物品規格、藍圖配方、任務、礦物在哪挖、地點、維克洛交易）；一般問題用 AI 自己的知識回答並標「一般知識，可能已過時」。不開討論串，記「這個人在這個頻道」的對話：同一個人在同一個頻道再 `/ask` 就接上自己的上一題（`src/ai/conversation.py` 的 `ai_conversations`，_id＝`頻道:使用者`：最近 6 題，閒置超過後台「對話記憶」的時間（30 分鐘～7 天，預設 1 小時）重新開始，`/ask` 選「重新開始」清掉前文，文件閒置 8 天後刪；後台「系統設定 › Discord」打開「直接打字追問」並在 Developer Portal 開 Message Content Intent 後，回覆機器人的回答或 @機器人 也算追問）。設定 Gemini、Groq、OpenAI（ChatGPT）、Cerebras、OpenRouter、NVIDIA NIM、Mistral、Cloudflare Workers AI（另填帳號 ID）、Cohere 的 API key 與模型（模型從排程更新的模型清單 `ai_models` 下拉選，清單可看新增／停用／最後編輯日期、可立即更新；`/data/ai/models`、`/data/ai/models/sync`）。每家可以綁好幾把 key（例如朋友各自提供的免費 key）：每把記提供者、可設每日上限、可停用或刪除（key 只接受英文、數字與符號；之前存成中文說明文字之類的會當作停用，後台標「格式不對，已停用，請重新貼上」，換一把正確的就自動啟用），後台看每把的冷卻、今天／近 7 天次數與最後錯誤；同一家照順序用，某把被限流或到上限就換同家下一把，都不能用才換下一家，問答紀錄會記用了哪一把；每把也顯示剩餘額度（最後一次回應帶的 `x-ratelimit-*` 標頭：剩幾次請求／token、多久後重置，Groq、OpenAI 有，Gemini 不提供；只從平常的回應順便讀，不會為了查額度另外發請求）、輪換順序（額度用完或出錯自動換下一家並冷卻）、每人限流，可直接測試、看最近紀錄（`src/ai/`、`/data/ai/*`、`bot/cogs/ask.py`；設計見 `docs/AI免費額度輪換設計.md`）。免費方案的服務商可能拿問答內容改進產品 |
 | 後台登入 | http://localhost:8080/admin/login | 預設帳號 `admin`，密碼見 `.env` 的 `ADMIN_PASSWORD`（**必須改掉，否則 api 會拒絕啟動**） |
 | 玩家自助註冊 | 玩家頁右上角「註冊」（跳出視窗） | 公開，不需登入；舊網址 `/player/register` 導到 `/player/me?register=1` 打開視窗（`components/PlayerAuthModal.vue`） |
 | **玩家登入** | 玩家頁右上角「登入」（跳出視窗） | 跟後台是分開的身分體系（players 集合＋遊戲ID，不是後台 users）。沒有獨立登入頁：`/player/login` 導到 `/player/me?login=1` 打開視窗，`?redirect=` 照帶（登入後回去）；登入成功整頁重新載入 |
@@ -142,7 +142,7 @@ docker compose exec api git log --oneline -1 2>/dev/null || docker compose exec 
 | 航線規劃紀錄／儲存／分享 | http://localhost:8090/player/me?tab=route | 結果上方「規劃紀錄」：這趟每次規劃、中途重新規劃、調整順序各一筆（最多 10 筆），可切回（連同已去過、貨物規劃），存在這台瀏覽器，按「結束」或「終點設為起點」才清空（`composables/useRouteTrip.js`）。表單下面「儲存路線」「我的路線」存在這台瀏覽器（`utils/savedRoutes.js`）；「分享」產生短網址 `?tab=route&sub=plan&r=<代碼>`，不用登入、打開就填入表單並自動規劃（`POST/GET /starmap/nav/share`，`src/models/route_share.py`：只存白名單欄位、代碼＝內容雜湊、一年沒人開自動刪） |
 | 願望清單 | http://localhost:8090/player/me?tab=my&sub=wishlist | 會員功能：資料庫的物品、艦船、船價、飛船組件、礦物、商品購買地點按「願望清單」加入（`components/WishlistButton.vue`、`utils/myWishlist.js`）；清單記數量與備註，帶遊戲內最低買價（UEX）與艦船官網美金價，底下加總（`/player/wishlist`，`src/models/wishlist.py`，最多 300 筆） |
 | 聲望追蹤器 | http://localhost:8090/player/me?tab=toolbox&sub=reputation | 不用登入：選勢力、聲望種類、目前階級，上傳或貼上聲望畫面截圖、拖曳框住進度條自動讀出 %（`utils/reputationBar.js`，只在瀏覽器裡算），換算目前聲望、距下一階、整體進度與「再做幾個任務升階」（`components/ReputationTracker.vue`，資料 `/mission/factions/<id>/reputation`） |
-| 軟體下載 | http://localhost:8090/player/me?tab=tools（上方）／後台 http://localhost:8080/admin/tool-links（下方「軟體下載」） | 後台上傳工具軟體，各平台（Windows／Android／iOS）各自的版本：上傳檔案（單檔 500 MB，`data/software`，檔名用隨機 id）或外部網址（App Store 等）擇一（`src/models/software.py`、`/links/software*`）。玩家頁不用登入，`/player/software` 清單、`/player/software/download/<版本 id>` 下載（記下載次數）。下載大檔：玩家站 nginx（`conf/nginx-web/default.conf`）帶 `X-Software-Accel`，api 回 `X-Accel-Redirect`，檔案由 nginx 直接從唯讀掛載的 `/srv/software` 送（不佔 gunicorn worker）；上傳路徑 `/links/software/` 在各 nginx 設定放寬到 520m、不先暫存。部署：`docker-compose.api.yml`、`docker-compose.web.yml` 都要掛 `./data/software`（web 唯讀），主機 nginx 設定也要換新版（`conf/nginx/host/*.conf`）。刪除是軟刪除，檔案留著；備份只含清單，檔案要另外備份 |
+| 軟體下載 | http://localhost:8090/player/me?tab=tools（上方）／後台 http://localhost:8080/admin/tool-links（下方「軟體下載」） | 後台上傳工具軟體，各平台（Windows／Android／iOS）各自的版本：上傳檔案（單檔上限＝環境變數 `SOFTWARE_MAX_MB`，預設 100 MB——走 Cloudflare 時免費／Pro 方案單次上傳最多 100 MB；沒走 Cloudflare 可以調到 500。`data/software`，檔名用隨機 id）或外部網址（App Store 等）擇一（`src/models/software.py`、`/links/software*`）。玩家頁不用登入，`/player/software` 清單、`/player/software/download/<版本 id>` 下載（記下載次數）。下載大檔：玩家站 nginx（`conf/nginx-web/default.conf`）帶 `X-Software-Accel`，api 回 `X-Accel-Redirect`，檔案由 nginx 直接從唯讀掛載的 `/srv/software` 送（不佔 gunicorn worker）；上傳路徑 `/links/software/` 在各 nginx 設定放寬到 520m、不先暫存。部署：`docker-compose.api.yml`、`docker-compose.web.yml` 都要掛 `./data/software`（web 唯讀），主機 nginx 設定也要換新版（`conf/nginx/host/*.conf`）。刪除是軟刪除，檔案留著；備份只含清單，檔案要另外備份 |
 | 查詢持有資訊 | http://localhost:8090/player/me?tab=search | 查公會裡誰有哪個物品／藍圖／船艦（`/inventory/search`、`/blueprint/holders`、`/player/fleet/holders`）。一張搜尋卡（名稱、玩家＋種類；選單一種類才出現它的專用條件）＋一張整合列表（三類混在一起，不屬於那一類的欄位留空，「詳細」看持有者）。名稱打字就篩（中英文），選定候選則該類用精確值；沒條件都列出全部；條件記在網址（`k`、`q`、`pk`／`pid`／`pn`、`p`、`i_*`／`b_*`／`f_*`），可「複製連結」分享 |
 | 配裝模擬 | http://localhost:8090/player/me?tab=toolbox&sub=loadout | 選船（篩選條件跟資料庫 › 艦船一樣，不預設貨物量）後依掛點分區（駕駛武器、有人／遙控砲塔、點防禦、飛彈、護盾、電源、冷卻、量子、雷達、反制）列出每一格，同款的合成「N×」一起換；「更換」只列種類、尺寸、專屬標籤都對得上的配件，換砲塔／雲台／飛彈架會一併換上它預設的子配件。左邊即時算單發／持續／爆發 DPS（駕駛可連動的遙控砲塔另算合計）、飛彈總傷害、護盾（超過同時運作上限的算備用）、量子航程，並列船體、裝甲減傷、偏轉門檻、穿透倍率；武器列出基礎穿透距離。「電源與訊號」卡：每個耗電者一欄電格（pips），戰鬥／量子兩種模式各自分配，「自動分配」依發電量分、「全部開滿」看上限；分到的格數影響護盾回充、冷卻產量與 EM／IR 訊號，另列截面（模型見 `utils/loadoutPower.js` 檔頭：全部開滿時跟資料集的耗電、EM、IR、冷卻產量一致；換發電機時發電格數依發電量比例估算）。換過的格子記在網址 `&ship=&lo=`（舊網址 `?tab=loadout&ship=…` 也讀得到）與這台瀏覽器，可複製連結分享（`components/LoadoutSimulator.vue`、`LoadoutSlotGroup.vue`、`LoadoutPowerCard.vue`、`utils/loadoutCalc.js`）。資料是「配裝」同步項目（scunpacked-data `ship-items.json`、`ships.json`）的 `ship_item_master`、`ship_loadout_master`，API `GET /item/loadout/ships`、`/item/loadout/ships/<id>`、`/item/loadout/items?types=&ids=`（`src/scdata_loadout.py`、`src/models/loadout.py`） |
 | 戰術小隊 | http://localhost:8090/player/me?tab=toolbox&sub=squads | 戰術小隊分配表（會員功能；計劃見 `docs/戰術小隊分配表實作計劃.md`）：小隊 → 艦船 → 人員，登入玩家都能建立、看全部的表，只有建立者能編輯／刪除，別人的表唯讀、可「複製成我的」。人員打字選玩家就綁定（`/player/search`），選「加為未註冊人員」只記名字；職位可下拉或自填，「移到」換船／換小隊，同一人出現兩次標「重複」，船顯示「人數 / 建議乘員（`crew_max`）」。按「儲存」整張寫入（`rev` 不同回 409）；開著的表記在網址 `&board=<id>`。「分享連結」開了之後 `/player/squad/<分享碼>` 不用登入就能看（`views/SquadSharedView.vue`，noindex，只回暱稱、職位等白名單欄位）。前端 `components/SquadBoards.vue`、`SquadBoardView.vue`、`utils/squadBoard.js`；後端 `src/models/squad.py`、`app/player/squad_view.py`，API `GET/POST /player/squads`、`GET/PUT/DELETE /player/squads/<id>`、`POST /player/squads/<id>/share`、`GET /player/squads/shared/<碼>`（公開，每分鐘 60 次）。每艘船下面列出有這款船（艦隊登記，`/player/fleet/holders`）但還沒排進這張表的玩家，點一下加到那艘船；加入人員的候選裡有這艘船的排前面、標「有這艘船」。後台「戰術小隊」（`views/SquadAdminView.vue`）看全部的表、唯讀查看內容、關閉分享、刪除，API `GET /player/squads/admin`、`GET/DELETE /player/squads/admin/<id>`、`DELETE /player/squads/admin/<id>/share`（`admin_api`） |
@@ -1121,8 +1121,9 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 
 | Collection | `_id` | 筆數（4.9） | 說明 |
 |---|---|---|---|
-| `item_master` | 遊戲 uuid | ~12,300 | 物品主檔（武器、裝備、船零件、塗裝） |
-| `item_master_versions` | `uuid@version` | 累積 | 每個 patch 的唯讀快照 |
+| `item_master` | 遊戲 uuid | ~12,300 | 物品主檔（武器、裝備、船零件、塗裝）；不含 `raw` |
+| `item_master_raw` | 遊戲 uuid | ~12,300 | 物品的上游原始資料（Wiki API 整筆 `raw`，`src/models/item_raw.py`） |
+| `item_master_versions` | `uuid@version` | 最近 5 個版本 | 每個 patch 的唯讀快照 |
 | `vehicle_master` | 遊戲 uuid | ~290 | 載具，含 SCU 容量與置物容器 |
 | `commodity_master` | 遊戲 uuid | ~205 | 貨物，含可用箱體規格 |
 | `uex_items` / `uex_items_prices` / `uex_terminals` | UEX id | — | 價格與終端（需 token） |
@@ -1157,7 +1158,8 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 `retired_at`。庫存紀錄的 `item_id` 外鍵因此不會斷。**查主檔時記得加 `is_current: true`。**
 
 **版本快照。** 每個 patch 各留一份 `*_versions`（`_id` 是 `uuid@version`，只在首次見到時
-寫入）。要比對 4.8 → 4.9 之間某個零件的數值變動時查這裡。
+寫入）。要比對 4.8 → 4.9 之間某個零件的數值變動時查這裡。只留最近 5 個遊戲版本（依第一次出現的時間，
+`tasks/scdata_sync.py` 的 `VERSION_KEEP`），更舊的在同步時刪掉。
 
 **單位陷阱。** `volume_uscu` 是 **µSCU**（1 SCU = 1,000,000 µSCU），載具的
 `cargo_capacity_scu` 已經是 SCU，`vehicle_inventory_uscu` 又是 µSCU。程式裡一律用
@@ -1165,7 +1167,10 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 
 ### 主檔文件長相
 
-常查欄位拉平到頂層方便建索引，原始 API 回應整包留在 `raw`：
+常查欄位拉平到頂層方便建索引，原始 API 回應整包留在 `raw`。物品例外：`raw` 佔每筆約 80%，
+另外存在 `item_master_raw`（同一個 `_id`），主檔的列表、篩選、彙整不用讀它；要讀一律走
+`src/models/item_raw.py`（`get`／`many`／`iter_docs`，舊資料 raw 還在主檔時會退回去讀）。
+舊資料的搬移在物品同步時自動做，也可以手動跑 `docker compose exec api python -m src.models.item_raw`。
 
 ```javascript
 {
@@ -1364,6 +1369,12 @@ curl -s "http://localhost/inventory/capacity?location=Area18&ship=Freelancer%20M
 5. 按「立即備份」確認雲端硬碟出現「星際公民工具備份」資料夾與 `sc-tool-members-*.json.gz`。
 
 之後由「資料同步排程」的「雲端備份」每天跑一次（時間可以改）。要還原：從雲端硬碟下載檔案，在後台「資料備份」匯入。
+
+- **軟體下載的檔案**：排程備份時一起傳到子資料夾「軟體下載檔案」，只傳還沒傳過的（記在版本的 `file.cloud_id`），
+  分段上傳；後台「立即備份」不傳（網頁請求有逾時）。worker 要掛 `./data/software`（`docker-compose.worker.yml`，唯讀）。
+  雲端上不會自動刪舊檔；要還原時下載回 `data/software`（檔名對照在後台「軟體下載」的版本資料）。
+- **失敗通知**：卡片填「失敗通知 Discord Webhook」（頻道設定 › 整合 › Webhooks）與天數（預設 3），
+  超過天數沒有成功備份（包含一直沒連結 Google）就發一則到那個頻道，一天最多一則；可以先按「發送測試通知」。
 
 ### RPO / RTO 目標
 

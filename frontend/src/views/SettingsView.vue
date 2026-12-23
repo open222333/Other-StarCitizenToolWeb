@@ -37,7 +37,7 @@
     </div>
     <div v-if="auth.isAdmin" v-show="tab === 'discord'" id="settings-panel-discord" role="tabpanel" aria-labelledby="settings-tab-discord">
       <DiscordHelp />
-      <DiscordBotCard @dirty="v => dirty.discord = v" />
+      <DiscordBotCard :active="tab === 'discord'" @dirty="v => dirty.discord = v" />
       <DiscordNewsWebhookCard @dirty="v => dirty.discordNews = v" />
     </div>
     <div v-if="auth.isAdmin" v-show="tab === 'ai'" id="settings-panel-ai" role="tabpanel" aria-labelledby="settings-tab-ai">

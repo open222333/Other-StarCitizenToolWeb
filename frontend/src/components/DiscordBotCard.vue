@@ -117,12 +117,30 @@ async function refreshStatus() {
   const data = await fetchCfg()
   if (data?.success && cfg.value) cfg.value = { ...cfg.value, bot: data.data.bot }
 }
+// 機器人狀態每 15 秒更新一次，只在這張卡看得到（設定頁停在 Discord 分頁、瀏覽器分頁在前景）時才打；
+// 切回來時先更新一次。原本整個設定頁開著就一直打（其他分頁、背景分頁也是）。
+const props = defineProps({ active: { type: Boolean, default: true } })
 let timer = null
+const visible = () => props.active && document.visibilityState === 'visible'
+function syncPolling() {
+  if (visible() && !timer) {
+    if (cfg.value) refreshStatus()
+    timer = setInterval(refreshStatus, 15000)
+  } else if (!visible() && timer) {
+    clearInterval(timer)
+    timer = null
+  }
+}
+watch(() => props.active, syncPolling)
 onMounted(() => {
   load()
-  timer = setInterval(refreshStatus, 15000)
+  syncPolling()
+  document.addEventListener('visibilitychange', syncPolling)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', syncPolling)
+})
 
 async function save() {
   saving.value = true

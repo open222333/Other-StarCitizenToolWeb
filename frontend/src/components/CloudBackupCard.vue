@@ -4,7 +4,8 @@
   - OAuth 用戶端 ID／密鑰（密鑰只顯示末 4 碼，留空＝不改）、保留份數
   - 重新導向 URI：要原封不動登記到 Google Cloud 的 OAuth 用戶端（複製按鈕）
   - 連結 Google 帳號：整頁導到 Google 授權，授權完導回這頁（?tab=backup&cloud=ok|error|cancel，toast 後清掉）
-  - 立即備份、最近 20 次結果；排程在「資料同步排程」的「雲端備份」
+  - 立即備份、最近 20 次結果；排程在「資料同步排程」的「雲端備份」（排程另外會傳軟體下載的檔案，立即備份不傳）
+  - 失敗通知：Discord Webhook（只顯示遮蔽過的，留空＝不改、「清除」刪掉）＋天數；「發送測試通知」
 -->
 <template>
   <div class="card border-0 shadow-sm mb-3">
@@ -49,6 +50,25 @@
             <label class="form-label small fw-semibold mb-1" for="cb-keep">保留份數</label>
             <input id="cb-keep" v-model.number="form.keep" type="number" min="1" max="365" class="form-control form-control-sm">
           </div>
+          <div class="col-12 col-lg-8">
+            <label class="form-label small fw-semibold mb-1" for="cb-alert">
+              失敗通知 Discord Webhook
+              <span v-if="cfg.has_alert_webhook" class="text-muted fw-normal">目前：{{ cfg.masked_alert_webhook }}</span>
+            </label>
+            <div class="d-flex gap-2">
+              <input id="cb-alert" v-model="form.alert_webhook" readonly type="text" autocomplete="off" autocapitalize="off"
+                spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore class="form-control form-control-sm secret-input"
+                :placeholder="cfg.has_alert_webhook ? '留空＝不改' : 'https://discord.com/api/webhooks/…'" :disabled="form.clearAlert"
+                @focus="unlockInput">
+              <button v-if="cfg.has_alert_webhook" type="button" class="btn btn-sm text-nowrap"
+                :class="form.clearAlert ? 'btn-secondary' : 'btn-outline-danger'" @click="form.clearAlert = !form.clearAlert">
+                {{ form.clearAlert ? '取消清除' : '清除' }}</button>
+            </div>
+          </div>
+          <div class="col-6 col-lg-4">
+            <label class="form-label small fw-semibold mb-1" for="cb-alert-days">超過幾天沒有成功備份就通知</label>
+            <input id="cb-alert-days" v-model.number="form.alert_days" type="number" min="1" max="30" class="form-control form-control-sm">
+          </div>
         </div>
         <SettingsSaveBar class="mt-3" :dirty="dirty" :saving="saving" @save="save" @cancel="applyCfg(cfg)"
           :saved-text="cfg.updated_at ? `上次更新：${fmtTime(cfg.updated_at)}（${cfg.updated_by || '—'}）` : ''" />
@@ -62,6 +82,11 @@
             <i v-else class="bi bi-cloud-arrow-up me-1"></i>立即備份</button>
           <button v-if="cfg.connected" type="button" class="btn btn-sm btn-outline-danger" :disabled="busy" @click="disconnect">
             <i class="bi bi-x-circle me-1"></i>中斷連結</button>
+          <button type="button" class="btn btn-sm btn-secondary" :disabled="busy || dirty || !cfg.has_alert_webhook" @click="testAlert">
+            <i class="bi bi-send me-1"></i>發送測試通知</button>
+        </div>
+        <div class="small text-muted mt-2">
+          上次成功：{{ fmtTime(cfg.last_ok_at) }}<template v-if="cfg.last_alert_at"> · 上次通知：{{ fmtTime(cfg.last_alert_at) }}</template>
         </div>
 
         <div v-if="cfg.history?.length" class="table-responsive mt-3 cb-history">
@@ -74,6 +99,8 @@
                   <template v-if="h.ok">
                     <i class="bi bi-check-circle text-success me-1"></i>{{ h.name }}（{{ fmtSize(h.size) }}）
                     <span v-if="h.removed" class="text-muted">，清掉 {{ h.removed }} 份舊的</span>
+                    <span v-if="h.software?.uploaded" class="text-muted">，軟體檔案 {{ h.software.uploaded }} 個（{{ fmtSize(h.software.bytes) }}）</span>
+                    <span v-if="h.software?.error" class="text-danger">，軟體檔案失敗：{{ h.software.error }}</span>
                   </template>
                   <span v-else class="text-danger"><i class="bi bi-x-circle me-1"></i>{{ h.error }}</span>
                 </td>
@@ -103,7 +130,7 @@ import { toast } from '@/utils/toast'
 const route = useRoute()
 const router = useRouter()
 const cfg = ref(null)
-const form = ref({ client_id: '', client_secret: '', keep: 14 })
+const form = ref({ client_id: '', client_secret: '', keep: 14, alert_webhook: '', clearAlert: false, alert_days: 3 })
 const loading = ref(true)
 const saving = ref(false)
 const running = ref(false)
@@ -114,10 +141,12 @@ const confirmRef = ref(null)
 
 function applyCfg(data) {
   cfg.value = data
-  form.value = { client_id: data.client_id || '', client_secret: '', keep: data.keep || 14 }
+  form.value = { client_id: data.client_id || '', client_secret: '', keep: data.keep || 14,
+    alert_webhook: '', clearAlert: false, alert_days: data.alert_days || 3 }
 }
 const dirty = computed(() => !!cfg.value && (form.value.client_id.trim() !== (cfg.value.client_id || '')
-  || !!form.value.client_secret.trim() || Number(form.value.keep) !== cfg.value.keep))
+  || !!form.value.client_secret.trim() || Number(form.value.keep) !== cfg.value.keep
+  || !!form.value.alert_webhook.trim() || form.value.clearAlert || Number(form.value.alert_days) !== cfg.value.alert_days))
 const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
 
@@ -141,6 +170,9 @@ async function save() {
   const f = form.value
   const body = { client_id: f.client_id.trim(), keep: Number(f.keep) }
   if (f.client_secret.trim()) body.client_secret = f.client_secret.trim()
+  body.alert_days = Number(f.alert_days)
+  if (f.clearAlert) body.alert_webhook = ''
+  else if (f.alert_webhook.trim()) body.alert_webhook = f.alert_webhook.trim()
   const data = await call(cloudBackupApi.update(body))
   saving.value = false
   if (!data?.success) {
@@ -175,6 +207,14 @@ async function disconnect() {
   }
   applyCfg(data.data)
   toast('已中斷連結。')
+}
+
+async function testAlert() {
+  working.value = true
+  const data = await call(cloudBackupApi.alertTest())
+  working.value = false
+  if (!data?.success) return toast(data?.message || '發送失敗。', 'danger')
+  toast('已發送測試通知，到 Discord 頻道看看。')
 }
 
 async function runNow() {

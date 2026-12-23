@@ -275,10 +275,10 @@ def merge_items(stamp: Optional[datetime] = None) -> dict:
                               {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
 
     # 2. 欄位合併
-    proj = {'raw.name': 1, 'raw.type': 1, 'raw.sub_type': 1, 'raw.size': 1, 'raw.grade': 1, 'raw.manufacturer': 1,
-            'raw.mass': 1, '_merge': 1, 'class_name': 1, 'name_lower': 1, 'name_zh': 1, '_source': 1,
-            **{f: 1 for f in fields}}
-    docs = list(col.find({}, proj))
+    proj = {'_merge': 1, 'class_name': 1, 'name_lower': 1, 'name_zh': 1, '_source': 1, **{f: 1 for f in fields}}
+    # Wiki 的值從上游原始資料（item_master_raw，src/models/item_raw.py）只取這幾個欄位
+    from src.models import item_raw
+    docs = list(item_raw.iter_docs({}, proj, ['name', 'type', 'sub_type', 'size', 'grade', 'manufacturer', 'mass']))
 
     def extra(doc, sets):
         if 'name' in sets:

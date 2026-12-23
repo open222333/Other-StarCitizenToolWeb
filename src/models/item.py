@@ -18,6 +18,10 @@ from src.mongo import get_db
 from src.models import name_search
 from src.sync_version import LatestCache, VersionedTtlCache, run_ids
 from src.models.visibility import STATE_FIELDS as _VIS_FIELDS
+
+#: game_versions() 的快取（主檔 collection → LatestCache），key＝這幾個同步項目最後的 run_id
+_GAME_VERSION_CACHES: dict = {}
+_MASTER_JOBS = ('items', 'vehicles', 'commodities', 'blueprints', 'missions')
 from src.models.visibility import add_filter as add_visibility_filter
 
 #: 列表要帶出「玩家頁面顯示」欄位（後台要顯示、切換）
@@ -50,7 +54,12 @@ class _MasterBase:
     def get(cls, doc_id: str, with_raw: bool = False) -> Optional[dict]:
         """按 uuid 取單筆。不過濾 is_current —— 庫存可能指向已下架的物品。
         預設不含 raw（整包上游原始資料，常比其他欄位加起來還大；待辦 2-2），要的話 with_raw=True。"""
-        return cls._fill_zh(cls._col().find_one({'_id': doc_id}, None if with_raw else {'raw': 0}))
+        doc = cls._col().find_one({'_id': doc_id}, None if with_raw else {'raw': 0})
+        if doc and with_raw and cls.COLLECTION == 'item_master' and 'raw' not in doc:
+            # 物品的 raw 另外存（src/models/item_raw.py）
+            from src.models import item_raw
+            doc['raw'] = item_raw.get(doc_id)
+        return cls._fill_zh(doc)
 
     @classmethod
     def names_by_ids(cls, doc_ids) -> dict:
@@ -162,7 +171,11 @@ class _MasterBase:
 
     @classmethod
     def game_versions(cls) -> list:
-        return sorted(v for v in cls._col().distinct('game_version', {'is_current': True}) if v)
+        """目前在架上的資料有哪些遊戲版本。只會在同步後變，依同步 run_id 快取（每個主檔一份），
+        不用每次（後台同步狀態頁）都對整個主檔跑 distinct。"""
+        cache = _GAME_VERSION_CACHES.setdefault(cls.COLLECTION, LatestCache(
+            lambda: sorted(v for v in cls._col().distinct('game_version', {'is_current': True}) if v)))
+        return cache.get(run_ids(*_MASTER_JOBS))
 
     @classmethod
     def count_current(cls) -> int:
@@ -266,27 +279,40 @@ class ItemMaster(_MasterBase):
 
     @classmethod
     def _facets(cls, visible_only: bool = False, source: str = '') -> dict:
-        """篩選選單的選項：類型、子類型、製造商、尺寸、等級（source：只算飛船組件／其他物品）。"""
+        """篩選選單的選項：類型、子類型、製造商、尺寸、等級（source：只算飛船組件／其他物品）。
+
+        只掃一次：用 projection 只取這幾個欄位，在 Python 彙整。原本是 6 次 distinct＋1 次 aggregate，
+        每次都把整份 item_master（每筆帶很大的 raw）從頭讀一遍，快取過期時要 0.3～0.75 秒。"""
         filt = add_visibility_filter({'is_current': True}, visible_only=visible_only)
         if source in SOURCE_FILTERS:
             filt['_source'] = SOURCE_FILTERS[source]
-        col = cls._col()
-        manufacturers = {}
-        for row in col.aggregate([
-            {'$match': {**filt, 'manufacturer_code': {'$nin': [None, '']}}},
-            {'$group': {'_id': '$manufacturer_code', 'name': {'$first': '$manufacturer_name'}}},
-        ]):
-            manufacturers[row['_id']] = row.get('name') or row['_id']
-        nums = lambda field: sorted(v for v in col.distinct(field, filt) if isinstance(v, (int, float)))
+        fields = ('type', 'sub_type', 'manufacturer_code', 'manufacturer_name', 'size', 'grade', 'item_class')
+        types, sub_types, item_classes, sizes, grades_num, grades_str = set(), set(), set(), set(), set(), set()
+        manufacturers: dict = {}
+        for row in cls._col().find(filt, {f: 1 for f in fields} | {'_id': 0}):
+            for value, bucket in ((row.get('type'), types), (row.get('sub_type'), sub_types),
+                                  (row.get('item_class'), item_classes)):
+                if value and isinstance(value, str):
+                    bucket.add(value)
+            code = row.get('manufacturer_code')
+            if code and code not in manufacturers:
+                manufacturers[code] = row.get('manufacturer_name') or code
+            size, grade = row.get('size'), row.get('grade')
+            if isinstance(size, (int, float)) and not isinstance(size, bool):
+                sizes.add(size)
+            if isinstance(grade, (int, float)) and not isinstance(grade, bool):
+                grades_num.add(grade)
+            elif isinstance(grade, str) and grade:
+                grades_str.add(grade)
         return {
-            'types': sorted(t for t in col.distinct('type', filt) if t),
-            'sub_types': sorted(t for t in col.distinct('sub_type', filt) if t),
+            'types': sorted(types),
+            'sub_types': sorted(sub_types),
             'manufacturers': sorted(({'value': code, 'label': f'{name}（{code}）' if name != code else code}
                                      for code, name in manufacturers.items()), key=lambda o: o['label'].lower()),
-            'sizes': nums('size'),
+            'sizes': sorted(sizes),
             # 飛船組件的等級是字母（A–D），其他物品是數字
-            'grades': nums('grade') + sorted(v for v in col.distinct('grade', filt) if isinstance(v, str) and v),
-            'item_classes': sorted(t for t in col.distinct('item_class', filt) if t),
+            'grades': sorted(grades_num) + sorted(grades_str),
+            'item_classes': sorted(item_classes),
         }
 
     @classmethod
@@ -433,8 +459,8 @@ class ItemMaster(_MasterBase):
                 } for row in rows]
 
         # get() 預設不帶 raw：只撈內嵌價格這一段
-        raw = item.get('raw') if 'raw' in item else (
-            db[cls.COLLECTION].find_one({'_id': item['_id']}, {'raw.uex_prices': 1}) or {}).get('raw')
+        from src.models import item_raw
+        raw = item.get('raw') if 'raw' in item else item_raw.get(item['_id'], ['uex_prices'])
         embedded = ((raw or {}).get('uex_prices') or {}).get('purchase') or []
         return [{
             'price_buy': row.get('price_buy'),

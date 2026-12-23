@@ -32,7 +32,3 @@ const open = ref(false)
 const mounted = ref(false)
 watch(open, v => { if (v) mounted.value = true })
 </script>
-
-<style scoped>
-.ccb-host { display: contents; }
-</style>

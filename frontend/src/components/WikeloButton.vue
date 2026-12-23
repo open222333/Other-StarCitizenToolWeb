@@ -76,7 +76,6 @@ async function openModal() {
 </script>
 
 <style scoped>
-.wkb-host { display: contents; }
 .wkb-group + .wkb-group { margin-top: 1.5rem; }
 .wkb-h {
   display: flex; align-items: center; gap: .5rem; margin: 0 0 .75rem;

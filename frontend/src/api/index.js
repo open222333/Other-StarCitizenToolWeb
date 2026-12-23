@@ -323,6 +323,7 @@ export const cloudBackupApi = {
   authUrl: () => apiFetch('/data/cloud-backup/google/auth-url', { method: 'POST' }),
   disconnect: () => apiFetch('/data/cloud-backup/google', { method: 'DELETE' }),
   run: () => apiFetch('/data/cloud-backup/run', { method: 'POST' }),
+  alertTest: () => apiFetch('/data/cloud-backup/alert-test', { method: 'POST' }),
 }
 
 // ── 新聞 API（後台；app/news/view.py）───────────────────────────────

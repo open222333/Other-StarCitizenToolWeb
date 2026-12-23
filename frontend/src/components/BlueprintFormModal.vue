@@ -72,7 +72,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { Modal } from 'bootstrap'
+import Modal from 'bootstrap/js/dist/modal'
 import { blueprintApi } from '@/api'
 
 defineProps({

@@ -456,3 +456,21 @@ def test_parse_quota_cerebras_and_openrouter_headers():
     assert q['tokens']['limit'] == 60000 and q['tokens']['window'] == 'minute'
     q = router.parse_quota({'x-ratelimit-limit': '20', 'x-ratelimit-remaining': '19', 'x-ratelimit-reset': '1797912000000'}, now)
     assert q['requests'] == {'limit': 20, 'remaining': 19, 'reset_at': '2026-12-22T04:00:00+00:00'}
+
+
+def test_invalid_key_is_disabled_and_flagged(app):
+    """存成中文說明文字之類的 key：當作停用（不會拿去打 API）、後台標「格式不對」；新存的直接擋；換一把正確的自動啟用。"""
+    from datetime import datetime
+    from src.mongo import get_db
+    get_db()['app_settings'].update_one({'_id': 'ai_config'}, {'$set': {'providers.cerebras.keys': [
+        {'id': 'k1', 'api_key': '請到官網申請金鑰', 'owner': '', 'enabled': True, 'daily_limit': None,
+         'created_at': datetime.utcnow()}]}}, upsert=True)
+    cer = config.load()['providers']['cerebras']
+    assert cer['keys'][0]['invalid'] and not cer['keys'][0]['enabled'] and not cer['api_key']
+    row = next(p for p in config.status()['providers'] if p['key'] == 'cerebras')
+    assert row['keys'][0]['invalid'] and not row['has_key'] and row['keys'][0]['masked_key'] == '格式不對'
+    with pytest.raises(ValueError):
+        config.update({'providers': {'cerebras': {'keys': [{'api_key': '金鑰abc123'}]}}})
+    config.update({'providers': {'cerebras': {'keys': [{'id': 'k1', 'api_key': 'csk-good-1234', 'enabled': False}]}}})
+    cer = config.load()['providers']['cerebras']
+    assert cer['keys'][0]['enabled'] and not cer['keys'][0]['invalid'] and cer['api_key'] == 'csk-good-1234'

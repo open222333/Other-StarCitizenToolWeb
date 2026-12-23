@@ -1,7 +1,7 @@
 <!--
   後台「工具網站」頁的「軟體下載」：維護玩家頁「工具網站」分頁上方的軟體下載（src/models/software.py、/links/software*）。
   一個軟體一張卡：名稱、說明、排序、玩家頁顯示；底下是各版本（平台 Windows／Android／iOS、版本、更新說明、
-  上傳的檔案或外部網址、下載次數）。新增版本：上傳檔案（單檔上限 500 MB，有進度條）或填外部網址擇一。
+  上傳的檔案或外部網址、下載次數）。新增版本：上傳檔案（單檔上限看後端 max_bytes，環境變數 SOFTWARE_MAX_MB，預設 100 MB；有進度條）或填外部網址擇一。
   刪除都是軟刪除（檔案留在伺服器的 data/software）。
 -->
 <template>
@@ -136,7 +136,7 @@ const canWrite = computed(() => auth.role === 'admin' || auth.role === 'operator
 const rows = ref([])
 const loading = ref(false)
 const platforms = ref({ windows: 'Windows', android: 'Android', ios: 'iOS' })
-const maxBytes = ref(500 * 1024 * 1024)
+const maxBytes = ref(100 * 1024 * 1024)
 const extensions = ref([])
 const storageError = ref('')
 const confirmRef = ref(null)

@@ -796,3 +796,18 @@ def test_infer_missing_faction_and_standing(app):
     assert Mission.infer_missing() == {'faction': 0, 'standing': 0}
     ids = sorted(r['_id'] for r in Mission.list_all(faction_uuids=['cov'], standings=['Junior'])[0])
     assert ids == ['j1']
+
+
+def test_version_snapshots_keep_recent(monkeypatch):
+    """版本快照只留最近 VERSION_KEEP 個遊戲版本（依第一次出現的時間），更舊的同步時刪掉。"""
+    from datetime import timedelta
+    from tasks import scdata_sync
+    col = get_db()['mission_master_versions']
+    t0 = datetime(2026, 1, 1)
+    for i in range(7):
+        col.insert_many([{'_id': f'm{j}@4.{i}', 'item_uuid': f'm{j}', 'game_version': f'4.{i}',
+                          'snapshot_at': t0 + timedelta(days=30 * i + j)} for j in range(2)])
+    monkeypatch.setattr(scdata_sync, 'VERSION_KEEP', 5)
+    assert scdata_sync._prune_versions(col, 5) == 4
+    assert sorted(col.distinct('game_version')) == ['4.2', '4.3', '4.4', '4.5', '4.6']
+    assert scdata_sync._prune_versions(col, 5) == 0

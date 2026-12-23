@@ -55,8 +55,8 @@ def prices_for(item_id: str) -> dict:
         sell.sort(key=lambda x: -x['price'])
         return {'buy': buy, 'sell': sell, 'source': 'uex'}
 
-    item = get_db()['item_master'].find_one({'_id': str(item_id)}, {'raw.uex_prices': 1}) or {}
-    embedded = (((item.get('raw') or {}).get('uex_prices') or {}).get('purchase')) or []
+    from src.models import item_raw
+    embedded = ((item_raw.get(item_id, ['uex_prices']).get('uex_prices') or {}).get('purchase')) or []
     buy = []
     for r in embedded:
         price = _num(r.get('price_buy'))

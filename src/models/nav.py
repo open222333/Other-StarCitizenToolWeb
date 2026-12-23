@@ -369,8 +369,20 @@ SHIP_FIELDS = {'name': 1, 'class_name': 1, 'size': 1, 'qt_speed': 1, 'qt_spool':
                'qd_uuid': 1, 'qd_size': 1}
 #: 量子引擎來自物品主檔（Wiki API /vehicle-items，見 src/scdata.py 的 _quantum_drive_fields）
 QD_FIELDS = {'name': 1, 'name_zh': 1, 'class_name': 1, 'size': 1, 'grade': 1, 'manufacturer_name': 1, 'item_class': 1,
-             'raw.class': 1, 'raw.description_data': 1, 'raw.grade': 1,
              'qd_speed': 1, 'qd_spool': 1, 'qd_cooldown': 1, 'qd_fuel_per_gm': 1}
+#: 舊資料（還沒重新同步）缺 item_class／grade 時從上游原始資料補（src/models/item_raw.py），只查缺的那幾筆
+QD_RAW_FIELDS = ['class', 'description_data', 'grade']
+
+
+def _with_qd_raw(rows: list) -> list:
+    need = [r['_id'] for r in rows if not r.get('item_class') or r.get('grade') in (None, '')]
+    if need:
+        from src.models import item_raw
+        raws = item_raw.many(need, QD_RAW_FIELDS)
+        for r in rows:
+            if r['_id'] in raws:
+                r['raw'] = raws[r['_id']]
+    return rows
 QD_FILTER = {'is_current': True, 'type': 'QuantumDrive', 'qd_speed': {'$gt': 0}, 'qd_fuel_per_gm': {'$gt': 0}}
 
 
@@ -387,8 +399,8 @@ def _qd_row(r: dict) -> dict:
 
 def quantum_drives() -> list:
     """全部量子引擎（尺寸、速度、啟動時間、每 Gm 油耗），前端依船的引擎槽尺寸篩。"""
-    rows = [r for r in get_db()['item_master'].find(QD_FILTER, QD_FIELDS)
-            if r.get('name') and '<=' not in r['name']]          # 遊戲資料裡的 <= PLACEHOLDER => 不列
+    rows = _with_qd_raw([r for r in get_db()['item_master'].find(QD_FILTER, QD_FIELDS)
+                         if r.get('name') and '<=' not in r['name']])          # 遊戲資料裡的 <= PLACEHOLDER => 不列
     return sorted((_qd_row(r) for r in rows), key=lambda r: (r.get('size') or 0, (r.get('name') or '').lower()))
 
 
@@ -447,7 +459,7 @@ def ship(ship_id, qd_id: str = '') -> dict:
     out = {**DEFAULT_SHIP, **{k: v for k, v in row.items() if v is not None}}
     qd_id = qd_id or out.get('qd_uuid')
     row_qd = db['item_master'].find_one({**QD_FILTER, '_id': qd_id}, QD_FIELDS) if qd_id else None
-    qd = _qd_row(row_qd) if row_qd else None
+    qd = _qd_row(_with_qd_raw([row_qd])[0]) if row_qd else None
     if qd_id and not qd and qd_id != out.get('qd_uuid'):
         raise RouteError('找不到這顆量子引擎')
     if qd:

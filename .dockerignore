@@ -23,6 +23,10 @@ __pycache__
 # Dev / local data
 logs
 docker/database
+# 執行時資料（艦船圖片、軟體下載的檔案，都用 volume 掛進容器）：不要帶進 build context，
+# 不然每次建置都要把可能好幾 GB 的檔案送給 docker、還會打包進 image（COPY . .）
+data/ship_images
+data/software
 
 # IDE
 .vscode

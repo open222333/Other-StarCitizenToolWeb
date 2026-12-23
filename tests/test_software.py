@@ -75,7 +75,7 @@ def test_release_validation(client, auth_headers, monkeypatch):
 
 
 def test_upload_larger_than_global_limit(client, auth_headers, app):
-    """全站 16 MB 上限之外，這支可以收到 500 MB（單一請求放寬）。"""
+    """全站 16 MB 上限之外，這支可以收到 SOFTWARE_MAX_MB（單一請求放寬）。"""
     sid = _create(client, auth_headers)
     app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
     big = io.BytesIO(b'0' * (2 * 1024 * 1024))

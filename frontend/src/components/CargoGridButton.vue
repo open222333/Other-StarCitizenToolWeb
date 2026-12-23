@@ -66,8 +66,3 @@ const viewShips = computed(() => [{
 // 網格資料整站共用一份，第一個按鈕掛上來時載入
 onMounted(() => { if (props.fetcher) useNavBase(props.fetcher).loadCargoGrids() })
 </script>
-
-<style scoped>
-/* 視窗 Teleport 到 body，外面包一層 .scifi-page 才吃得到玩家頁的主題樣式；本身不佔版面 */
-.cgb-host { display: contents; }
-</style>

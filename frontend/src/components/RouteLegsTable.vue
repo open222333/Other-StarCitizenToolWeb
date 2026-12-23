@@ -517,7 +517,6 @@ watch(() => [props.cargoOn, props.seedCargo, props.plan, table.value], () => {
 .sf-chip.rlt-trait--xl { --trait: 168, 107, 255; }
 .sf-chip.rlt-trait--dock { --trait: 255, 163, 26; }
 .sf-chip.rlt-trait--docking { --trait: 24, 201, 230; }
-.rlt-host { display: contents; }
 /* 插入站點視窗：留高度給地點的候選清單 */
 .rlt-insert { min-height: 16rem; }
 .rlt-replan__no { min-width: 1.25rem; text-align: center; color: var(--sf-text-muted); }

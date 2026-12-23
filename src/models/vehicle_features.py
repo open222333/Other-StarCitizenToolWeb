@@ -63,23 +63,33 @@ _LOADERS = {'wikelo': _wikelo, 'store': _store, 'loaner': _loaner, 'cargo_grid':
 _caches = {k: LatestCache(fn) for k, fn in _LOADERS.items()}
 
 
-def ids_with(feature: str) -> set:
-    """符合某個條件的載具 uuid。不認得的 feature 丟 KeyError。"""
+_ALL_JOBS = tuple(dict.fromkeys(j for _, jobs in FEATURES.values() for j in jobs))
+
+
+def _versions() -> dict:
+    """各同步項目最後的 run_id（一次查完；每個條件的快取 key 從這裡挑自己要的）。"""
+    return dict(zip(_ALL_JOBS, run_ids(*_ALL_JOBS).split('|')))
+
+
+def ids_with(feature: str, versions: dict = None) -> set:
+    """符合某個條件的載具 uuid。不認得的 feature 丟 KeyError。versions：_versions() 的結果（好幾個條件一起查時共用）。"""
     _, jobs = FEATURES[feature]
-    return set(_caches[feature].get(run_ids(*jobs)))
+    versions = versions if versions is not None else _versions()
+    return set(_caches[feature].get('|'.join(versions.get(j, '') for j in jobs)))
 
 
 def ids_with_any(features) -> set:
     """好幾個條件取聯集（跟 acquire 一樣：同一欄位多選＝符合任一個）。"""
-    out = set()
+    out, versions = set(), _versions()
     for f in features:
-        out |= ids_with(f)
+        out |= ids_with(f, versions)
     return out
 
 
 def attach(rows: list, key: str = 'vehicle_uuid', target: str = 'vehicle') -> None:
     """我的艦隊每筆的 vehicle 補 features（符合的條件 key 清單），前端在自己的艦隊裡篩「維克洛可換」這些用。"""
-    sets = {f: ids_with(f) for f in FEATURES}
+    versions = _versions()
+    sets = {f: ids_with(f, versions) for f in FEATURES}
     for row in rows:
         dest = row.get(target)
         if isinstance(dest, dict):

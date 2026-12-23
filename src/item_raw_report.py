@@ -1,4 +1,4 @@
-"""物品原始資料（item_master.raw，Wiki API 整筆）裡有哪些欄位：查「使用效果」（醫療筆、食物飲料…）與
+"""物品原始資料（item_master_raw 的 raw，Wiki API 整筆）裡有哪些欄位：查「使用效果」（醫療筆、食物飲料…）與
 「配件效果」（瞄具、槍口、彈匣…）能顯示哪些。
 
 每一類列出：筆數、raw 的欄位（含第二層）出現幾筆、description_data 的名稱出現幾筆，再列幾筆範例
@@ -16,7 +16,6 @@ import re
 import sys
 from collections import Counter
 
-from src.mongo import get_db
 from src.sc_zh import item_desc_zh
 
 DEFAULT_TYPES = ['FPS_Consumable', 'Food', 'Drink', 'WeaponAttachment']
@@ -31,14 +30,14 @@ def _short(v, n=400):
 
 
 def report(types=(), name='', samples=3) -> list:
-    col = get_db()['item_master']
     filt = {'is_current': True}
     if name:
         filt['name'] = {'$regex': re.escape(name), '$options': 'i'}
     elif types:
         filt['type'] = {'$in': list(types)}
     groups: dict = {}
-    for d in col.find(filt, {'name': 1, 'name_zh': 1, 'type': 1, 'sub_type': 1, 'class_name': 1, 'description_en': 1, 'raw': 1}):
+    from src.models import item_raw   # raw 另外存（item_master_raw）
+    for d in item_raw.iter_docs(filt, {'name': 1, 'name_zh': 1, 'type': 1, 'sub_type': 1, 'class_name': 1, 'description_en': 1}):
         # 中文說明（翻譯包，見 sc_zh.item_desc_zh）
         d['description_zh'] = item_desc_zh(d.get('class_name') or '', d.get('description_en') or '')
         key = f"{d.get('type') or '—'}/{d.get('sub_type') or '—'}"

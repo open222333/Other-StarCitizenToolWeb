@@ -133,6 +133,7 @@ import { loadTranslations, translate } from '@/utils/translations'
 import { persistState, readStored } from '@/composables/useStoredState'
 import { toast } from '@/utils/toast'
 import { barPercent } from '@/utils/reputationBar'
+import { repRankLabel, repScopeLabel } from '@/utils/repLabel'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -158,8 +159,8 @@ async function searchFactions(q) {
   return factions.value.filter(f => !t || [f.name, f.name_zh, translate('faction', f.name)]
     .some(x => (x || '').toLowerCase().includes(t)))
 }
-const scopeLabel = sc => (sc ? (translate('mission_type', sc) || sc) : '聲望')
-const rankLabel = name => { const zh = translate('rep_rank', name); return zh && zh !== name ? `${zh}（${name}）` : name }
+const scopeLabel = repScopeLabel
+const rankLabel = repRankLabel
 const fmtPct = v => `${(Math.round(v * 10) / 10).toLocaleString('zh-TW')}%`
 
 // ── 勢力與階級表 ──
