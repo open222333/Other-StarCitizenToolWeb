@@ -37,7 +37,13 @@ def _norm(text) -> str:
 
 
 def vehicle_links() -> dict:
-    """{UEX 載具 id（字串）: vehicle_master._id}；對不到的不列。"""
+    """{UEX 載具 id（字串）: vehicle_master._id}；對不到的不列。
+    只在載具或 UEX 同步後才會變：依 run_id 快取（艦船列表每頁、我的艦隊每次都會用到，原本每次讀兩整張表）。"""
+    from src.sync_version import run_ids
+    return _links_cache.get(run_ids('vehicles', 'uex'))
+
+
+def _vehicle_links() -> dict:
     db = get_db()
     master_ids = set()
     by_name: dict = {}
@@ -61,6 +67,14 @@ def vehicle_links() -> dict:
                 out[uex_id] = hit
                 break
     return out
+
+
+def _make_links_cache():
+    from src.sync_version import LatestCache
+    return LatestCache(_vehicle_links)
+
+
+_links_cache = _make_links_cache()
 
 
 def _uex_ids_by_vehicle(links: dict) -> dict:

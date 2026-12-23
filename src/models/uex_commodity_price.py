@@ -154,7 +154,13 @@ class UexCommodityPrice:
 
     @staticmethod
     def buyable_commodities() -> list:
-        """至少在一個終端買得到（price_buy > 0）的商品，附可購買的終端數，依名稱排序。"""
+        """至少在一個終端買得到（price_buy > 0）的商品，附可購買的終端數，依名稱排序。
+        只在 UEX 同步後才會變：依 run_id 快取（公開端點，原本每次掃整張價格表）。"""
+        from src.sync_version import run_ids
+        return _buyable_cache.get(run_ids('uex'))
+
+    @staticmethod
+    def _buyable_commodities() -> list:
         counts: dict = {}
         sample: dict = {}
         for row in get_db()[PRICES].find(
@@ -363,3 +369,11 @@ class UexCommodityPrice:
             row['commodity_sell_count'] = counts.get(tid, {}).get('sell', 0)
             rows.append(row)
         return sorted(rows, key=lambda r: ([(x or '').lower() for x in r['location']], (r['name'] or '').lower()))
+
+
+def _make_buyable_cache():
+    from src.sync_version import LatestCache
+    return LatestCache(lambda: UexCommodityPrice._buyable_commodities())
+
+
+_buyable_cache = _make_buyable_cache()

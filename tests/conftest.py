@@ -108,6 +108,10 @@ def clean_db():
     vehicle_features.clear_caches()
     from src import storage_check
     storage_check._cache.clear()
+    from src.models import uex_vehicle_price
+    uex_vehicle_price._links_cache.clear()
+    from src.models import uex_commodity_price
+    uex_commodity_price._buyable_cache.clear()
     from src import game_version
     game_version._data_version_cache.clear()
     from src.sync_version import clear_ttl_caches
