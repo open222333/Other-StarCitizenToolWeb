@@ -27,9 +27,32 @@ export function fmtScu(value) {
 
 /** 船艦「取得方式」篩選（UEX 遊戲內價格；多選取聯集），後端參數 acquire */
 export const VEHICLE_ACQUIRE_OPTIONS = [
-  { value: 'buy', label: '可用遊戲幣購買' },
-  { value: 'rent', label: '可租船' },
+  { value: 'buy', label: '遊戲幣可買' },
+  { value: 'rent', label: '可租' },
+  // 維克洛交易的獎勵、RSI 官網商店正在賣（後端 src/models/vehicle_features.py）
+  { value: 'wikelo', label: '維克洛可換' },
+  { value: 'store', label: '官網商店販售中' },
 ]
+
+/** 船艦「其他資料」篩選（多選取聯集），後端參數 feature（src/models/vehicle_features.py） */
+export const VEHICLE_FEATURE_OPTIONS = [
+  { value: 'loaner', label: '有借用船' },
+  { value: 'cargo_grid', label: '有貨物網格' },
+  { value: 'loadout', label: '有配裝資料' },
+]
+
+/** 資料庫 › 艦船「持有」（要登入；後端參數 owned） */
+export const VEHICLE_OWNED_OPTIONS = [
+  { value: '1', label: '已擁有' },
+  { value: '0', label: '未擁有' },
+]
+
+/** 載具（我的艦隊列：vehicle.uex_price＋vehicle.features）符不符合「取得方式」「其他資料」（各自多選取聯集） */
+export function vehicleHasAny(v, keys) {
+  if (!keys?.length) return true
+  return keys.some(k => (k === 'buy' && v?.uex_price?.buy_min) || (k === 'rent' && v?.uex_price?.rent_min)
+    || (v?.features || []).includes(k))
+}
 
 /** 物品「取得方式」篩選（UEX 價格）：GET /item/?acquire=buy|sell */
 export const ITEM_ACQUIRE_OPTIONS = [

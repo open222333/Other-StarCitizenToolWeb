@@ -37,6 +37,8 @@ is_current=True，結果是物品搜尋、autocomplete、庫存 join 大面積�
       "from tasks.scdata_sync import sync_scdata; print(sync_scdata(jobs=['missions']))"
 """
 
+import hashlib
+import json
 import logging
 import time
 import uuid as uuidlib
@@ -227,6 +229,26 @@ def _retire_missing(col, run_id: str, stamp: datetime, scope: Optional[dict] = N
                            {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
 
 
+#: 部分明細（WIKI_DETAIL_PARTIAL，例如任務的前置任務）列表那筆沒變也最多隔幾天重抓一次（保險：上游改了明細卻沒動列表）
+DETAIL_MAX_AGE = timedelta(days=14)
+
+
+def _row_signature(row: dict) -> str:
+    """列表那一筆的指紋（含 game_version）：沒變就不用重抓明細。"""
+    return hashlib.sha1(json.dumps(row, sort_keys=True, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
+
+
+def _cached_details(col, partial_keys, scope: dict) -> dict:
+    """上次抓過明細的 {uuid: (指紋, 抓的時間, {明細欄位: 原始值})}；明細欄位從 raw 取（mapper 會照原樣再解析一次）。"""
+    proj = {'_detail': 1, **{f'raw.{k}': 1 for k in partial_keys}}
+    out = {}
+    for d in col.find({**scope, '_detail.sig': {'$exists': True}}, proj):
+        raw = d.get('raw') or {}
+        if all(k in raw for k in partial_keys):
+            out[d['_id']] = (d['_detail'].get('sig'), d['_detail'].get('at'), {k: raw[k] for k in partial_keys})
+    return out
+
+
 def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> dict:
     collection_name, mapper = WIKI_RESOURCES[resource]
     history_name = f'{collection_name}_versions'
@@ -244,10 +266,15 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
     scope = WIKI_SCOPES.get(resource, {})
     expected = db[collection_name].count_documents({**scope, 'is_current': {'$ne': False}})
     _report(force=True, phase='讀取 Star Citizen Wiki API', seen=0, total=expected or None)
+    # 部分明細：列表那筆（含遊戲版本）跟上次一樣、明細也不太舊，就沿用上次的明細，不重抓。
+    # 任務有前置條件的約 670 筆，每筆都打明細＋間隔，光等待就約 170 秒，大部分晚上其實都沒變。
+    cached = _cached_details(db[collection_name], partial_keys, scope) if partial_when else {}
+    detail_fetched = detail_reused = 0
 
     for row in wiki_rows(client, resource):
         seen += 1
         _report(seen=seen, total=expected or None)
+        detail_sig = None
         if with_detail and row.get('uuid'):
             # 列表欄位不夠的資源（見 src/scdata.py 的 WIKI_DETAIL_RESOURCES）逐筆補明細，
             # 抓失敗就用列表那筆
@@ -257,10 +284,20 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
             time.sleep(SCDATA_REQUEST_DELAY)
         elif partial_when and row.get('uuid') and partial_when(row):
             # 只有部分筆數要、也只取幾個欄位的明細（WIKI_DETAIL_PARTIAL，例如任務的前置任務）
-            detail = wiki_detail(client, resource, row['uuid'])
-            if detail:
-                row = {**row, **{k: detail.get(k) for k in partial_keys}}
-            time.sleep(SCDATA_REQUEST_DELAY)
+            sig = _row_signature(row)
+            hit = cached.get(row['uuid'])
+            if hit and hit[0] == sig and hit[1] and stamp - hit[1] < DETAIL_MAX_AGE:
+                row = {**row, **hit[2]}
+                detail_sig = {'sig': sig, 'at': hit[1]}
+                detail_reused += 1
+            else:
+                detail = wiki_detail(client, resource, row['uuid'])
+                detail_sig = None
+                if detail:
+                    row = {**row, **{k: detail.get(k) for k in partial_keys}}
+                    detail_sig = {'sig': sig, 'at': stamp}
+                detail_fetched += 1
+                time.sleep(SCDATA_REQUEST_DELAY)
         doc = mapper(row)
         if doc is None:
             skipped += 1
@@ -268,6 +305,8 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
 
         doc['_sync'] = {'run_id': run_id, 'at': stamp}
         doc['is_current'] = True
+        if detail_sig:
+            doc['_detail'] = detail_sig
         if resource in WIKI_SCOPES:
             doc['_source'] = resource
 
@@ -324,8 +363,12 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
 
     logger.info('scdata_sync: %s 完成 讀取=%d 寫入=%d 跳過=%d 下架=%d',
                 resource, seen, written, skipped, retired)
-    return {'resource': resource, 'collection': collection_name, 'seen': seen,
-            'written': written, 'skipped': skipped, 'retired': retired}
+    out = {'resource': resource, 'collection': collection_name, 'seen': seen,
+           'written': written, 'skipped': skipped, 'retired': retired}
+    if partial_when:
+        logger.info('scdata_sync: %s 明細 重抓=%d 沿用=%d', resource, detail_fetched, detail_reused)
+        out.update({'detail_fetched': detail_fetched, 'detail_reused': detail_reused})
+    return out
 
 
 def _uex_item_rows(client) -> list:

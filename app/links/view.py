@@ -179,8 +179,11 @@ def list_software_admin():
       200:
         description: 成功
     """
+    from src import storage_check
     return jsonify({'success': True, 'data': software.list_all(), 'platforms': software.PLATFORMS,
-                    'max_bytes': software.MAX_BYTES, 'extensions': sorted(software.ALLOWED_EXT)})
+                    'max_bytes': software.MAX_BYTES, 'extensions': sorted(software.ALLOWED_EXT),
+                    # 上傳資料夾寫不進去（主機上的 data/software 是 root 的）→ 面板直接顯示原因與修法
+                    'storage_error': storage_check.check(software.base_dir())})
 
 
 @app_links.route('/software', methods=['POST'])

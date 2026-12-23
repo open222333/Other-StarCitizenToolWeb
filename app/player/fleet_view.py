@@ -8,7 +8,7 @@ from flask import jsonify, request
 
 from src.limiter import limiter
 from src.models.inventory import StockError
-from src.models.fleet import MAX_QUANTITY as FLEET_MAX_QUANTITY, Fleet, clamp_quantity
+from src.models.fleet import MAX_QUANTITY as FLEET_MAX_QUANTITY, TAG_PRESETS, TAGS_PER_UNIT, TAG_MAX_LEN, Fleet, clamp_quantity
 from src.models import fleet_import
 from src.models.item import VehicleMaster
 from src.models.log import Log
@@ -47,7 +47,12 @@ def list_my_fleet():
     rows = Fleet.find_for_player(player['_id'])
     # 每艘船附遊戲內最低購買價／租船價（vehicle.uex_price；官網美金價是 vehicle.msrp）
     uex_vehicle_price.attach_summaries(rows, key='vehicle_uuid', target='vehicle')
-    return jsonify({'success': True, 'data': rows, 'max_quantity': FLEET_MAX_QUANTITY})
+    # 維克洛可換、官網商店販售中、有借用船、有貨物網格／配裝資料（vehicle.features，跟資料庫 › 艦船同一套條件）
+    from src.models import vehicle_features
+    vehicle_features.attach(rows)
+    return jsonify({'success': True, 'data': rows, 'max_quantity': FLEET_MAX_QUANTITY,
+                    # 每艘標籤：內建選項（遊戲幣、現金）與上限，自訂的標籤從自己用過的彙整（前端）
+                    'tag_presets': list(TAG_PRESETS), 'tags_per_unit': TAGS_PER_UNIT, 'tag_max_len': TAG_MAX_LEN})
 
 
 @app_player.route('/fleet/bulk', methods=['POST'])
@@ -173,6 +178,10 @@ def update_my_fleet(fleet_id):
               properties:
                 unit:  {type: integer, description: "第幾艘（1 起算）"}
                 links: {type: array, items: {type: object}, description: "同 loadout_links 的格式，空陣列 = 清掉這艘的"}
+            unit_tags:
+              type: array
+              description: "每艘的標籤（第 i 個對應第 i 艘，[] = 沒有），整份取代；內建「遊戲幣」「現金」，也可以自訂（每個最多 20 字、每艘最多 8 個），只有自己看得到"
+              items: {type: array, items: {type: string}}
     responses:
       200:
         description: 成功
@@ -183,7 +192,7 @@ def update_my_fleet(fleet_id):
     """
     player = _self_player_doc()
     data = request.get_json(silent=True) or {}
-    if not any(k in data for k in ('quantity', 'notes', 'loadout_links', 'unit_names', 'unit_loadout')):
+    if not any(k in data for k in ('quantity', 'notes', 'loadout_links', 'unit_names', 'unit_loadout', 'unit_tags')):
         raise StockError('沒有要更新的欄位。')
     try:
         ok = Fleet.update_for_player(
@@ -192,7 +201,8 @@ def update_my_fleet(fleet_id):
             notes=data.get('notes') if 'notes' in data else None,
             loadout_links=data.get('loadout_links') if 'loadout_links' in data else None,
             unit_names=data.get('unit_names') if 'unit_names' in data else None,
-            unit_loadout=data.get('unit_loadout') if 'unit_loadout' in data else None)
+            unit_loadout=data.get('unit_loadout') if 'unit_loadout' in data else None,
+            unit_tags=data.get('unit_tags') if 'unit_tags' in data else None)
     except ValueError as exc:
         raise StockError(str(exc))
     if not ok:

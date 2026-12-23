@@ -150,7 +150,7 @@ docker compose exec api git log --oneline -1 2>/dev/null || docker compose exec 
 | 貨櫃試算 | http://localhost:8090/player/me?tab=toolbox&sub=crates | 輸入總量（SCU）、勾可用的貨櫃尺寸，列出最少貨櫃數的拆法與多 1～2 個的其他拆法；湊不剛好時列出最接近的少一點／多一點兩種（`components/CrateCalculator.vue`、`utils/crateCombos.js`，純前端；`npm run test:crates`） |
 | 新聞 | http://localhost:8090/player/me?tab=news | 公會公告與遊戲新聞，不用登入也能看（`components/NewsBoard.vue`）：置頂在前、依發布時間新到舊，搜尋與標籤篩選，點開看全文（Markdown，`utils/markdown.js` 先跳脫 HTML、連結只接受 http/https；`npm run test:markdown`）；`?news=<id>` 直接打開某一則。登入後「艦長室」上方有置頂公告（`NewsBanner.vue`）。後台「新聞」頁（`views/NewsListView.vue`）新增／編輯／刪除（軟刪除），發布時間可設未來（排程）。資料表 `news`，`src/models/news.py` |
 | 藍圖材料試算 | http://localhost:8090/player/me?tab=my&sub=blueprints（我的藍圖 › 每張的「材料」展開） | 輸入要做幾個，列出每種材料總共需要多少；藍圖與礦物材料附 sc-datahub.com 對應頁面的按鈕（後台沒有這個功能） |
-| 我的艦隊 | http://localhost:8090/player/me?tab=my&sub=fleet | 登記的船／載具列表；每一艘的配件網址直接列在船名下面（`btn-loadout` 次要強調色按鈕）。「編輯」跳出視窗設定數量、每艘的識別名稱與配件網址，配件網址每條可關掉「公開」（`private`，只有本人與後台看得到）；識別名稱與公開的配件網址會出現在「查詢持有資訊」（`玩家 · 識別名稱 · 配件碼`） |
+| 我的艦隊 | http://localhost:8090/player/me?tab=my&sub=fleet | 登記的船／載具列表；每一艘的配件網址直接列在船名下面（`btn-loadout` 次要強調色按鈕）。「編輯」跳出視窗設定數量、每艘的識別名稱與配件網址，配件網址每條可關掉「公開」（`private`，只有本人與後台看得到）；識別名稱與公開的配件網址會出現在「查詢持有資訊」（`玩家 · 識別名稱 · 配件碼`）。每艘也可以設標籤（內建「遊戲幣」「現金」，也能自訂，每個最多 20 字、每艘最多 8 個；`fleet.unit_tags`，只有本人看得到，不出現在查詢持有資訊與後台），列上顯示「遊戲幣 ×2」，搜尋卡多「標籤」篩選（任一艘有就列） |
 | 艦隊 JSON 匯入 | http://localhost:8090/player/me?tab=my&sub=fleet（「JSON 匯入」按鈕，跳出視窗） | 匯入 [HangarXPLOR](https://chromewebstore.google.com/detail/star-citizen-hangar-xplor/bhkgemjdepodofcnmekdobmmbifemhkc)（RSI 機庫頁的 Chrome 擴充功能，匯入區有「安裝 HangarXPLOR」按鈕）匯出的 `shiplist.json`：先預覽再確認；數量取現有與船單較大值（重複匯入不會變多），船的自訂名稱填進每艘的區別名稱。規則見 `src/models/fleet_import.py` |
 | LOG 解析 | http://localhost:8090/player/me?tab=toolbox&sub=gamelog | 選擇自己的 `Game.log`（或「貼上文字」直接貼一段 log），整理成中文事件時間軸與本次遊玩回顧；**只在瀏覽器裡解析、不上傳**。死亡紀錄（`<Actor Death>`）會講出原因（damage type 對照成中文）、可能是被誰殺的（NPC 會標 NPC）、武器與地點，回顧列出「可能是被誰殺的」「死亡原因」；判斷「你」用 log 裡的登入紀錄 `Handle[...]`，沒有的話用玩家頁登入的遊戲ID。每個事件下面列出明確數據（死者／兇手與 ID、武器、死亡原因、地點、攻擊方向、Shard、交易金額…，整理過的值旁邊附 log 原文），「原始紀錄」按鈕可看整行原文。Chrome／Edge 可「持續監看」（遊戲進行中即時更新）。規則在 `frontend/src/utils/gameLogRules.json` |
 | 中文轉碼 | http://localhost:8090/player/me?tab=toolbox&sub=chatcode | 上半部：遊戲聊天用的 中文 ↔ `@代碼` 互轉（自動判斷或手動指定方向），字典由伺服器從社群 chsc-tw 下載並快取 24 小時；下半部：遊戲文字代碼（localization key，例如 `vehicle_NameAEGS_Avenger_Stalker`）⇄ 中文／英文查詢，資料是翻譯資料庫 `sc_translations` |
@@ -159,7 +159,7 @@ docker compose exec api git log --oneline -1 2>/dev/null || docker compose exec 
 | 地點資料庫 | http://localhost:8080/admin/locations | 唯讀，星圖地點（星系、行星、衛星、太空站、前哨站…約 2,000 筆），來源 scunpacked-data `starmap.json`，由「地點」同步項目更新；名稱、說明、設施、管轄由翻譯資料庫比對中文 |
 | 資料庫檢視 | http://localhost:8080/admin/data | 唯讀，沒有專屬後台頁面的資料表（Wiki 商品、藍圖品質、UEX 物品／載具／原礦價格、UEX 精煉四張表、翻譯、同步紀錄…）依類別列出筆數，點一個看文件：可選欄位＋關鍵字搜尋、點欄位名稱排序，點一列看完整內容（含 raw）。開放的資料表在 `src/models/data_browser.py` 的 CATALOG，帳號、玩家、token 一律不列；API 在 `/data/collections`。礦物資料庫的「精煉站」分頁用同一套列出 UEX 精煉資料 |
 | 商品資料庫 | http://localhost:8080/admin/commodities | 唯讀，由「UEX 價格」同步項目更新（需 UEX token）。三個分頁直接列資料庫內容方便檢查：「商品」UEX 商品（縮寫代碼如 AGRI、QUAN、類別、參考買賣價、屬性，每筆列出關聯的礦物）；「商品價格」`uex_commodities_prices`（商品 × 交易終端的買價／庫存／賣價／更新時間，後端分頁）；「交易終端」`uex_terminals`（地點、類型、屬性、可買／可賣商品數） |
-| 登記船艦資料／船艦價格 | http://localhost:8090/player/me?tab=my&sub=fleet&open=data | 玩家頁「艦隊 › 登記船艦資料」（綠色按鈕跳出視窗，艦隊分頁的共用搜尋卡移進視窗）：用共用搜尋卡篩選載具主檔（含「取得方式」：只看可用遊戲幣購買／可租船，多選取聯集；後台艦船列表也有，API 參數 `acquire=buy|rent`），列表直接顯示類型、尺寸、廠商、角色；每列有「登記」按鈕（登記 1 艘到我的艦隊），也能勾選多款一次登記（原本的「批量登記」併進來，已登記的標示並禁止重複）。點開看載員、貨艙、質量與價格：官網現金價（`msrp`，美金）、遊戲內最低購買價與租船價（UEX，aUEC）以及每個購買／租船地點。我的艦隊每艘船也顯示這三個價格。後台「艦船」列表多「遊戲內購買」「租船」兩欄（點開看地點），另有「購買價格」「租船價格」分頁列 UEX 價格表原始內容（含對不到載具主檔的） |
+| 登記船艦資料／船艦價格 | http://localhost:8090/player/me?tab=my&sub=fleet&open=data | 玩家頁「艦隊 › 登記船艦資料」（綠色按鈕跳出視窗，艦隊分頁的共用搜尋卡移進視窗）：用共用搜尋卡篩選載具主檔（「取得方式」：遊戲幣可買／可租（UEX）、維克洛可換、官網商店販售中，`acquire=buy|rent|wikelo|store`；「其他資料」：有借用船／有貨物網格／有配裝資料，`feature=loaner|cargo_grid|loadout`；同一欄多選取聯集、欄位之間取交集，見 `src/models/vehicle_features.py`。資料庫 › 艦船另有「持有」：已擁有／未擁有（要登入，`owned=1|0`，跟自己的艦隊比對）；我的艦隊用同樣的條件在前端篩，`/player/fleet` 每筆的 `vehicle.features`），列表直接顯示類型、尺寸、廠商、角色；每列有「登記」按鈕（登記 1 艘到我的艦隊），也能勾選多款一次登記（原本的「批量登記」併進來，已登記的標示並禁止重複）。點開看載員、貨艙、質量與價格：官網現金價（`msrp`，美金）、遊戲內最低購買價與租船價（UEX，aUEC）以及每個購買／租船地點。我的艦隊每艘船也顯示這三個價格。後台「艦船」列表多「遊戲內購買」「租船」兩欄（點開看地點），另有「購買價格」「租船價格」分頁列 UEX 價格表原始內容（含對不到載具主檔的） |
 | 船價 | http://localhost:8090/player/me?tab=items&sub=vehicles（每艘船的「船價」按鈕，跳出視窗） | `components/ShipPriceButton.vue`，不用登入：RSI 商店的美金價（不是遊戲內 aUEC）。`/item/ship-prices` 每艘一列的摘要整站共用一份（`utils/shipPrices.js`，用載具 uuid 對），有資料的船才出現按鈕；按了用 `/item/ship-prices/detail?key=` 抓每段上架期間，視窗裡是摘要（販售狀態、標準價、現價、上次 Warbond、出現頻率）、時間軸（單買／Warbond／其他各一條）和明細表。資料是 `rsi_ships`＋`ccu_offers`（官方確認）與 `ship_sale_history`（Open Hangar，歷史紀錄）合併，同種類的期間重疊時只留 RSI 的（`src/models/ccu.py` 的 `ship_price_list`／`ship_price_detail`）；視窗底下標註 Open Hangar 來源（CC BY 4.0） |
 | 勢力資料 | http://localhost:8090/player/me?tab=items&sub=factions | 玩家頁「資料庫 › 勢力」（`components/FactionDatabase.vue`，不用登入）：`/mission/factions` 全部勢力一張表（合法性、聲望種類 `scopes`、任務類型 `mission_types`、任務數、有藍圖的任務數），可依名稱、聲望種類、任務類型、有沒有任務篩選（預設只列有任務的）。按「聲望」展開 `FactionReputation`（傳 `factionId`）：一個勢力有好幾種聲望（例如紅風物流的立場、貨運）時一種一個按鈕，各自一條階級表。聲望種類＝勢力 `reputation_ladder` 裡的種類（`src/models/mission.py` 的 `ladder_scopes`，認得一條表、`[{scope, ranks}]`、`{種類: [...]}` 幾種結構）＋任務 `reputation_gained` 給這個勢力的 `scope`；任務的 `min_standing_name` 在好幾種聲望都對得到時，放到任務給的那種聲望 |
 | 礦物資料 | http://localhost:8090/player/me?tab=items&sub=minerals | 玩家頁「資料庫 › 礦物」（`components/MineralDatabase.vue`，不用登入）：用 `/mining/deposits`＋`/mining/locations` 算出每種礦物在哪些地點、用哪種方式（船載、地面載具、手持、採集）挖得到，列地點數、最高含量、最高出現率（礦床在當地群組的佔比 × 含有這種礦物的機率）與主要地點，可依名稱、星系、地點、採集方式篩選，展開看每個地點的類型、礦床、含量範圍。地點類型 `location_type` 由地點同步寫入（舊資料從 raw 補） |
@@ -544,6 +544,9 @@ config.ini 只是舊環境的相容 fallback）。原本兩邊都要維護同一
 ### 3. 首次部署
 
 ```bash
+# 要寫檔的資料夾先建好、交給容器裡的 appuser（uid 1001）。不先建的話 docker 會用 root 建，
+# 軟體下載上傳、艦船圖片下載都會寫不進去（後台「工具網站 › 軟體下載」與排程頁會顯示「無法寫入」）
+mkdir -p data/software data/ship_images && sudo chown -R 1001:1001 data/software data/ship_images
 docker compose up -d --build
 ```
 
@@ -796,6 +799,12 @@ sudo mkdir -p /root/nginx-backup
 sudo cp -a /etc/nginx/sites-available /root/nginx-backup/sites-available.$(date +%Y%m%d%H%M)
 sudo cp -a /etc/nginx/sites-enabled   /root/nginx-backup/sites-enabled.$(date +%Y%m%d%H%M)
 ```
+
+> 站台設定（`conf/nginx/host/*.conf`）在 server 層加了安全標頭：`X-Content-Type-Options`、`X-Frame-Options: DENY`、
+> `Content-Security-Policy: frame-ancestors 'none'`、`Referrer-Policy`，HTTPS 版另有 HSTS（一年，不含子網域）；
+> 上游（Flask、玩家站 nginx）送的同名標頭先 `proxy_hide_header` 藏掉，免得重複。location 裡自己寫 `add_header` 的話
+> server 層的不會繼承，要在那個 location 再寫一次。玩家站容器用 `conf/nginx-web/security-headers.conf`（不含 HSTS）。
+> 驗證：`curl -sI https://<網站>/ | grep -iE 'x-frame|nosniff|referrer|strict-transport|security-policy'`
 
 ### Step 4：建立站台設定
 
@@ -1062,7 +1071,7 @@ curl -s -X POST http://localhost:8090/item/sync \
 | 勢力 | Wiki | `/factions?page[size]=100&page[number]=N` | |
 | | Wiki | `/factions/<uuid>` | 每筆明細一次（約 64 次） |
 | 任務 | Wiki | `/missions?page[size]=100&page[number]=N&include=blueprints` | |
-| | Wiki | `/missions/<uuid>` | 有前置條件的任務各抓一次明細（前置任務，數百筆）；維克洛的任務在「維克洛」同步項目另外抓明細 |
+| | Wiki | `/missions/<uuid>` | 有前置條件的任務各抓一次明細（前置任務，數百筆；列表那筆含遊戲版本沒變、明細不到 14 天就沿用上次的，不重抓）；維克洛的任務在「維克洛」同步項目另外抓明細 |
 | 礦物 | GitHub raw | `scunpacked-data/master/resources/resources.json`、`resources/locations.json` | |
 | 地點 | GitHub raw | `scunpacked-data/master/starmap.json` | 之後重建階層、套用設施／倉儲／居住地 |
 | 貨物網格 | GitHub API | `repos/sccargospace/sc-cargo.space/contents/src/grids?ref=main` | 檔案清單 |

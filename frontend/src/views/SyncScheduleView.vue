@@ -199,6 +199,11 @@
                   <span v-else>{{ fmtTime(job.next_run) }}</span>
                 </td>
                 <td>
+                  <!-- 需要先設定的項目（UEX token、雲端備份帳號）：沒設定就顯示原因，不顯示上次結果，免得看起來像成功 -->
+                  <div v-if="job.setup_missing" class="mb-1">
+                    <span class="badge bg-warning text-dark me-1">{{ job.setup_missing.label }}</span>
+                    <span class="text-muted">{{ job.setup_missing.message }}</span>
+                  </div>
                   <template v-if="job.last_finished_at">
                     <span class="badge me-1" :class="resultClass(job)">{{ resultLabel(job) }}</span>
                     <span class="text-nowrap">{{ fmtTime(job.last_finished_at) }}</span>
@@ -208,7 +213,7 @@
                     <span v-if="rateLimited(job)" class="badge bg-danger ms-1">429 ×{{ rateLimited(job) }}</span>
                     <div v-if="job.last_error" class="last-error" :class="job.last_cancelled ? 'text-muted' : 'text-danger'" :title="job.last_error">{{ job.last_error }}</div>
                   </template>
-                  <span v-else class="text-muted">尚未執行</span>
+                  <span v-else-if="!job.setup_missing" class="text-muted">尚未執行</span>
                 </td>
                 <td class="pe-3 text-end text-nowrap">
                   <template v-if="canSync">

@@ -462,9 +462,37 @@ def test_mission_sync_fetches_prerequisites_only(monkeypatch):
     assert g['required_count'] == 2 and [m['title'] for m in g['missions']] == [
         'Advanced Tracker License Certification', 'Active Bounty Evaluation']
 
+    # 列表那筆變了（新版本）才重抓；明細抓失敗保留上次的
+    row['game_version'] = '4.9.9'
     monkeypatch.setattr(scdata_sync, 'wiki_detail', lambda *a: None)
     scdata_sync._sync_wiki_resource(None, 'missions', 'run-2', datetime.utcnow())
     assert col.find_one({'_id': MISSION_ROW['uuid']})['prerequisite_uuids'] == [PRE_A, PRE_B]
+
+
+def test_mission_sync_reuses_unchanged_prerequisites(monkeypatch):
+    """列表那筆（含遊戲版本）沒變就沿用上次的前置任務，不重抓明細；變了、或超過 DETAIL_MAX_AGE 才重抓。"""
+    from datetime import timedelta
+    from tasks import scdata_sync
+
+    monkeypatch.setattr(scdata_sync, 'SCDATA_REQUEST_DELAY', 0)
+    row = {**MISSION_ROW, 'has_prerequisites': True}
+    monkeypatch.setattr(scdata_sync, 'wiki_rows', lambda client, resource: iter([dict(row)]))
+    calls = []
+    monkeypatch.setattr(scdata_sync, 'wiki_detail', lambda c, r, u: calls.append(u) or PREREQ_DETAIL)
+    t0 = datetime(2026, 12, 1)
+    r1 = scdata_sync._sync_wiki_resource(None, 'missions', 'run-1', t0)
+    r2 = scdata_sync._sync_wiki_resource(None, 'missions', 'run-2', t0 + timedelta(days=1))
+    assert len(calls) == 1 and r1['detail_fetched'] == 1 and r2['detail_reused'] == 1
+    doc = get_db()['mission_master'].find_one({'_id': MISSION_ROW['uuid']})
+    assert doc['prerequisite_uuids'] == [PRE_A, PRE_B] and doc['_sync']['run_id'] == 'run-2'
+    assert doc['raw']['prerequisite_groups'], '沿用的明細也要留在 raw，下次才能再沿用'
+    # 內容變了 → 重抓
+    row['title'] = 'Changed'
+    scdata_sync._sync_wiki_resource(None, 'missions', 'run-3', t0 + timedelta(days=2))
+    assert len(calls) == 2
+    # 沒變但明細太舊 → 重抓
+    scdata_sync._sync_wiki_resource(None, 'missions', 'run-4', t0 + timedelta(days=20))
+    assert len(calls) == 3
 
 
 def test_parse_prerequisite_groups():

@@ -436,9 +436,50 @@ def _concept_rows(query: str, manufacturer_codes, usd_range) -> list:
     return hits or [r for r in base if name_search.text_matches(texts(r), query, loose=True)]
 
 
-def _vehicle_id_limits(acquire, auec_range, rent_range=(None, None)):
-    """「取得方式」與「遊戲幣購買價／租船價範圍」要用 UEX 價格表先算出符合的 vehicle uuid（都有就取交集）；都沒有回 None。"""
-    ids = uex_vehicle_price.vehicle_ids_with(acquire) if acquire else None
+#: 取得方式（acquire，多選取聯集）：buy／rent 看 UEX 價格，wikelo／store 看 src/models/vehicle_features.py
+VEHICLE_ACQUIRE = ('buy', 'rent', 'wikelo', 'store')
+#: 其他資料（feature，多選取聯集）：src/models/vehicle_features.py
+VEHICLE_DATA_FEATURES = ('loaner', 'cargo_grid', 'loadout')
+
+
+def _owned_vehicle_ids():
+    """帶玩家 token 時：自己艦隊登記過的載具 uuid；沒登入（或後台 token）回 None。"""
+    from flask_jwt_extended import get_jwt, verify_jwt_in_request
+    from src.models.fleet import Fleet
+    from src.models.player import Player
+    from src.permissions import PLAYER_CLAIM
+    prefix = 'player:'   # 玩家 token 的 identity（app/player/view.py 的 PLAYER_IDENTITY_PREFIX）
+    try:
+        verify_jwt_in_request(optional=True)
+        identity = get_jwt_identity() or ''
+        if not identity or not get_jwt().get(PLAYER_CLAIM) or not identity.startswith(prefix):
+            return None
+    except Exception:
+        return None
+    player = Player.find_by_star_citizen_id(identity[len(prefix):])
+    return Fleet.registered_uuids_for_player(player['_id']) if player else None
+
+
+def _vehicle_id_limits(acquire, auec_range, rent_range=(None, None), features=(), owned=None):
+    """「取得方式」「其他資料」「我已擁有／未擁有」與「遊戲幣購買價／租船價範圍」先算出符合的 vehicle uuid
+    （欄位之間取交集，同一欄位多選取聯集）；都沒有回 None。
+    owned＝(True／False, 我的艦隊 uuid)：False 是「未擁有」，用「全部載具 − 我的艦隊」算。"""
+    from src.models import vehicle_features
+    ids = None
+    if acquire:
+        ids = uex_vehicle_price.vehicle_ids_with([a for a in acquire if a in ('buy', 'rent')])
+        ids |= vehicle_features.ids_with_any([a for a in acquire if a in ('wikelo', 'store')])
+    if features:
+        got = vehicle_features.ids_with_any(features)
+        ids = got if ids is None else ids & got
+    if owned is not None:
+        want, mine = owned
+        if want:
+            ids = set(mine) if ids is None else ids & set(mine)
+        else:
+            from src.mongo import get_db
+            rest = {v['_id'] for v in get_db()['vehicle_master'].find({}, {'_id': 1})} - set(mine)
+            ids = rest if ids is None else ids & rest
     for field, (low, high) in (('buy_min', auec_range), ('rent_min', rent_range)):
         if low is None and high is None:
             continue
@@ -490,7 +531,9 @@ def list_vehicles():
       - {in: query, name: player_visible,     type: integer, description: "後台用：1 = 只看玩家頁面顯示的、0 = 只看不顯示的（玩家 token 一律只看得到顯示的）"}
       - {in: query, name: sort_by,            type: string, description: "name（預設）／crew_max／cargo_capacity_scu／mass_hull／msrp／size_class"}
       - {in: query, name: sort_dir,           type: string, description: "asc（預設）／desc"}
-      - {in: query, name: acquire,            type: array, items: {type: string}, description: "取得方式：buy（可用遊戲幣購買）／rent（可租船），可重複帶多個（取聯集），資料來自 UEX"}
+      - {in: query, name: acquire,            type: array, items: {type: string}, description: "取得方式：buy（遊戲幣可買，UEX）／rent（可租，UEX）／wikelo（維克洛可換）／store（官網商店販售中），可重複帶多個（取聯集）"}
+      - {in: query, name: feature,            type: array, items: {type: string}, description: "其他資料：loaner（有借用船）／cargo_grid（有貨物網格）／loadout（有配裝資料），可重複帶多個（取聯集）"}
+      - {in: query, name: owned,              type: integer, description: "帶玩家 token 時：1＝只看我的艦隊有的、0＝只看沒有的（沒登入忽略）"}
       - {in: query, name: with_prices,        type: integer, description: "1 = 每筆附 uex_price（遊戲內最低購買價／租船價與地點數，見 src/models/uex_vehicle_price.py）"}
       - {in: query, name: usd_min,  type: number, description: "官網售價（美金）下限"}
       - {in: query, name: usd_max,  type: number, description: "官網售價（美金）上限"}
@@ -514,7 +557,13 @@ def list_vehicles():
     manufacturer_codes = request.args.getlist('manufacturer_code')
     size_classes = request.args.getlist('size_class')
     types = request.args.getlist('type')
-    acquire = [a for a in request.args.getlist('acquire') if a in uex_vehicle_price.ACQUIRE_FIELDS]
+    acquire = [a for a in request.args.getlist('acquire') if a in VEHICLE_ACQUIRE]
+    features = [f for f in request.args.getlist('feature') if f in VEHICLE_DATA_FEATURES]
+    owned = None
+    if request.args.get('owned') in ('0', '1'):
+        mine = _owned_vehicle_ids()
+        if mine is not None:
+            owned = (request.args.get('owned') == '1', mine)
     sort_by = request.args.get('sort_by', 'name')
     sort_dir = -1 if request.args.get('sort_dir') == 'desc' else 1
     # 價格（usd＝官網 msrp、auec＝遊戲內最低購買價）與貨艙（SCU）範圍
@@ -535,7 +584,7 @@ def list_vehicles():
     # 名稱搜尋規則見 src/models/name_search.py（多個關鍵字、英文比字首、中文任意位置；沒指定排序時依相符程度排）
     meta: dict = {}
     # 概念船（RSI 商店有、遊戲裡還沒有）：只在條件它們也可能符合時（沒有遊戲內數值的條件）才列
-    with_concepts = not (careers or roles or size_classes or acquire or visibility is not None
+    with_concepts = not (careers or roles or size_classes or acquire or features or owned or visibility is not None
                          or any(v is not None for v in (*auec_range, *rent_range, *scu_range))
                          or (types and 'ship' not in types))
     concepts = _concept_rows(query, manufacturer_codes, usd_range) if with_concepts else []
@@ -546,7 +595,7 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by='name', sort_dir=1, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=_vehicle_id_limits(acquire, auec_range, rent_range), meta=meta)
+            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned), meta=meta)
         uex_vehicle_price.attach_summaries(all_rows)
         key = PRICE_SORTS[sort_by]
         # 依美金價排序：有美金價的概念船一起排進去（其他排序概念船沒有值，接在最後）
@@ -564,7 +613,7 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by=sort_by, sort_dir=sort_dir, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=_vehicle_id_limits(acquire, auec_range, rent_range),
+            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned),
             relevance=not request.args.get('sort_by'), meta=meta)
 
     for row in rows:
@@ -1328,6 +1377,22 @@ def list_source_conflicts(group):
     return jsonify({'success': True, 'data': data})
 
 
+def _jobs_setup_missing() -> dict:
+    """要先設定才會真的跑的項目：沒設定時排程會略過（ok=None），後台要看得出來是「未設定」而不是成功。"""
+    from src import cloud_backup
+    from src.models.app_setting import UexToken
+    out = {}
+    if not UexToken.get():
+        for key in ('uex', 'uex_refinery'):
+            out[key] = {'label': '未設定', 'message': '沒有 UEX token，排程會略過'}
+    from src import ship_images, storage_check
+    if err := storage_check.check(ship_images.base_dir()):
+        out['ship_images'] = {'label': '無法寫入', 'message': err}
+    if not cloud_backup.configured():
+        out['cloud_backup'] = {'label': '未連結', 'message': '還沒連結 Google 帳號（系統設定 › 備份），排程會略過'}
+    return out
+
+
 @app_item.route('/sync-jobs', methods=['GET'])
 @admin_api(*READ_ROLES)
 def list_sync_jobs():
@@ -1352,8 +1417,10 @@ def list_sync_jobs():
     jobs = [_serialize_job(j, running, counts) for j in SyncJobs.all()]
     # 各項目打哪些上游端點、各上游的次數限制（src/scdata.py）
     upstreams = job_upstreams()
+    missing = _jobs_setup_missing()
     for job in jobs:
         job['upstreams'] = upstreams.get(job['key'], [])
+        job['setup_missing'] = missing.get(job['key'])
     return jsonify({'success': True, 'data': {
         'providers': [{'key': k, **v} for k, v in UPSTREAM_PROVIDERS.items()],
         'is_running': bool(running),

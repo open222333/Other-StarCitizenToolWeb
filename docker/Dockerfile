@@ -38,7 +38,7 @@ COPY --from=frontend-builder /build/web-admin/ ./web-admin/
 
 # 以非 root 使用者執行（最小權限原則）
 RUN useradd -m -u 1001 appuser \
-    && mkdir -p /app/logs \
+    && mkdir -p /app/logs /app/data/software /app/data/ship_images \
     && chown -R appuser:appuser /app
 USER appuser
 

@@ -1659,7 +1659,7 @@ def job_upstreams() -> dict:
         if key in WIKI_DETAIL_RESOURCES:
             rows.append({'provider': 'wiki', 'url': f'{wiki}/{key}/<uuid>', 'note': '每筆明細一次'})
         if key in WIKI_DETAIL_PARTIAL:
-            rows.append({'provider': 'wiki', 'url': f'{wiki}/{key}/<uuid>', 'note': '有前置條件的任務各抓一次明細（前置任務）'})
+            rows.append({'provider': 'wiki', 'url': f'{wiki}/{key}/<uuid>', 'note': '有前置條件的任務抓明細（前置任務；列表那筆沒變、14 天內抓過的沿用）'})
         rows += [g(SCUNPACKED_RESOURCES[r][1]) for r in SCUNPACKED_EXTRA.get(key, [])]
         out[key] = rows
     for key, resources in SCUNPACKED_JOBS.items():

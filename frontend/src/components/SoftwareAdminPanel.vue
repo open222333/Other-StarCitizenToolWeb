@@ -15,6 +15,9 @@
           <i v-else class="bi bi-arrow-clockwise me-1"></i>重新整理</button>
       </div>
 
+      <!-- 上傳資料夾寫不進去（主機 data/software 是 root 的）：後端 storage_check 給的原因與修法 -->
+      <div v-if="storageError" class="alert alert-danger py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>{{ storageError }}</div>
+
       <!-- 新增／編輯軟體 -->
       <form v-if="canWrite" class="row g-2 mb-3" @submit.prevent="saveSoftware">
         <div class="col-12 col-md-4">
@@ -135,6 +138,7 @@ const loading = ref(false)
 const platforms = ref({ windows: 'Windows', android: 'Android', ios: 'iOS' })
 const maxBytes = ref(500 * 1024 * 1024)
 const extensions = ref([])
+const storageError = ref('')
 const confirmRef = ref(null)
 
 const fmtSize = (n) => {
@@ -153,6 +157,7 @@ async function load() {
   platforms.value = body.platforms || platforms.value
   maxBytes.value = body.max_bytes || maxBytes.value
   extensions.value = body.extensions || []
+  storageError.value = body.storage_error || ''
 }
 onMounted(load)
 

@@ -39,6 +39,10 @@ LOADOUT_LABEL_MAX = 50
 LOADOUT_URL_MAX = 2000
 #: 每艘船自己看的區別名稱（同一款船有好幾艘時用），只回給登記者本人
 UNIT_NAME_MAX = 50
+#: 每艘船的標籤（只有登記者本人看得到，「我的艦隊」可以用標籤篩選）：內建兩個，也可以自己打
+TAG_PRESETS = ('遊戲幣', '現金')
+TAG_MAX_LEN = 20
+TAGS_PER_UNIT = 8
 _URL_RE = re.compile(r'^https?://[^\s/]+\.[^\s]+$', re.IGNORECASE)
 #: 只填分享代碼（https://erkul.games/s/abcd1234 後面那段）時補成完整網址
 ERKUL_SHARE_BASE = 'https://erkul.games/s/'
@@ -116,6 +120,35 @@ def clean_unit_names(names, quantity: int) -> list:
         if len(name) > UNIT_NAME_MAX:
             raise ValueError(f'第 {i} 艘的區別名稱最多 {UNIT_NAME_MAX} 字')
         out.append(name)
+    while out and not out[-1]:
+        out.pop()
+    return out
+
+
+def clean_unit_tags(tags, quantity: int) -> list:
+    """整理每艘船的標籤：第 i 個對應第 i 艘（[] ＝沒有標籤）；同一艘重複的去掉、超過數量的截掉、結尾空的去掉。
+    格式不對丟 ValueError。"""
+    if not isinstance(tags, list):
+        raise ValueError('標籤格式錯誤')
+    out = []
+    for i, unit in enumerate(tags[:max(0, int(quantity))], 1):
+        if unit is None:
+            unit = []
+        if not isinstance(unit, list):
+            raise ValueError(f'第 {i} 艘的標籤格式錯誤')
+        clean = []
+        for tag in unit:
+            if not isinstance(tag, str):
+                raise ValueError(f'第 {i} 艘的標籤格式錯誤')
+            tag = ' '.join(tag.split())
+            if not tag or tag in clean:
+                continue
+            if len(tag) > TAG_MAX_LEN:
+                raise ValueError(f'標籤最多 {TAG_MAX_LEN} 字')
+            clean.append(tag)
+        if len(clean) > TAGS_PER_UNIT:
+            raise ValueError(f'每艘最多 {TAGS_PER_UNIT} 個標籤')
+        out.append(clean)
     while out and not out[-1]:
         out.pop()
     return out
@@ -213,6 +246,8 @@ class Fleet:
         for row in rows:
             row['vehicle'] = _vehicle_summary(masters.get(row.get('vehicle_uuid')))
             row['unit_loadouts'] = unit_loadouts_of(row)   # 每艘各自的配件網址（舊資料算第 1 艘的）
+            # 每艘的標籤（只回給本人）；匯入把數量改少時可能還留著多的，這裡照數量截
+            row['unit_tags'] = (row.get('unit_tags') or [])[:clamp_quantity(row.get('quantity'))]
         return rows
 
     @classmethod
@@ -296,13 +331,14 @@ class Fleet:
     @classmethod
     def update_for_player(cls, fleet_id: str, player_id: str, *,
                           quantity=None, notes=None, loadout_links=None,
-                          unit_names=None, unit_loadout=None) -> bool:
+                          unit_names=None, unit_loadout=None, unit_tags=None) -> bool:
         """改自己名下某筆登記的數量／備註／配件連結／每艘的區別名稱（只能改自己的）。
 
         unit_loadout＝{unit: 第幾艘（1 起算）, links: [...]}：只改那一艘的配件網址
         （存在 unit_loadouts，整筆的 loadout_links 跟著重算成所有艘的合併）。
         loadout_links、unit_names 格式不對丟 ValueError（見 clean_loadout_links、
-        clean_unit_names）。數量改少時，多出來那幾艘的區別名稱、配件網址一起截掉。
+        clean_unit_names）。數量改少時，多出來那幾艘的區別名稱、配件網址、標籤一起截掉。
+        unit_tags＝每艘的標籤（整份取代，見 clean_unit_tags）。
         """
         try:
             query = {'_id': ObjectId(fleet_id), 'player_id': ObjectId(player_id),
@@ -312,9 +348,9 @@ class Fleet:
         set_fields: dict = {}
         current = None
         if (loadout_links is not None or unit_names is not None or quantity is not None
-                or unit_loadout is not None):
+                or unit_loadout is not None or unit_tags is not None):
             current = cls._col().find_one(
-                query, {'loadout_links': 1, 'unit_names': 1, 'quantity': 1, 'unit_loadouts': 1})
+                query, {'loadout_links': 1, 'unit_names': 1, 'quantity': 1, 'unit_loadouts': 1, 'unit_tags': 1})
             if not current:
                 return False
         if quantity is not None:
@@ -329,6 +365,10 @@ class Fleet:
                 set_fields['unit_names'] = clean_unit_names(unit_names, qty)
             elif current.get('unit_names') and len(current['unit_names']) > qty:
                 set_fields['unit_names'] = clean_unit_names(current['unit_names'], qty)
+            if unit_tags is not None:
+                set_fields['unit_tags'] = clean_unit_tags(unit_tags, qty)
+            elif current.get('unit_tags') and len(current['unit_tags']) > qty:
+                set_fields['unit_tags'] = clean_unit_tags(current['unit_tags'], qty)
             # 舊 API 的 loadout_links（整筆取代）＝全部算第 1 艘的
             units = [set_fields['loadout_links']] if loadout_links is not None else unit_loadouts_of(current)
             if unit_loadout is not None:
@@ -361,7 +401,7 @@ class Fleet:
         except Exception:
             return False
         current = cls._col().find_one(
-            query, {'loadout_links': 1, 'unit_names': 1, 'quantity': 1, 'unit_loadouts': 1})
+            query, {'loadout_links': 1, 'unit_names': 1, 'quantity': 1, 'unit_loadouts': 1, 'unit_tags': 1})
         if not current:
             return False
         qty = clamp_quantity(current.get('quantity'))
@@ -375,6 +415,9 @@ class Fleet:
             raise ValueError(f'只有 {qty} 艘，沒有第 {idx + 1} 艘')
         names = list(current.get('unit_names') or [])
         units = unit_loadouts_of(current)
+        tags = list(current.get('unit_tags') or [])
+        if idx < len(tags):
+            tags.pop(idx)
         if idx < len(names):
             names.pop(idx)
         if idx < len(units):
@@ -383,6 +426,7 @@ class Fleet:
         cls._col().update_one(query, {'$set': {
             'quantity': qty - 1,
             'unit_names': clean_unit_names(names, qty - 1),
+            'unit_tags': clean_unit_tags(tags, qty - 1),
             'unit_loadouts': units,
             'loadout_links': merge_unit_loadouts(units),
             'updated_at': datetime.utcnow(),
@@ -505,7 +549,7 @@ class Fleet:
             {'$sort': dict(cls._admin_sort(sort, sort_dir))},
             {'$facet': {
                 'rows': [{'$skip': max(0, int(offset))}, {'$limit': max(1, min(int(limit), 200))},
-                         {'$project': {'notes': 0, 'unit_names': 0, 'name_lower': 0, 'player_key': 0,
+                         {'$project': {'notes': 0, 'unit_names': 0, 'unit_tags': 0, 'name_lower': 0, 'player_key': 0,
                                        'player.password': 0, 'player.password_hash': 0}}],
                 'total': [{'$count': 'n'}],
             }},

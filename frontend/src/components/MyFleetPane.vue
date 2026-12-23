@@ -26,7 +26,8 @@
     <Teleport defer :to="fleetCardTarget || '#fleet-modal-filters'" :disabled="!fleetCardTarget">
     <div class="card scifi-card sf-search mb-3">
       <div class="card-body py-3">
-        <!-- 排版：第一列名稱＋類型＋取得方式（或概念船），第二列尺寸／廠商／角色，第三列價格、貨物量兩個框並排 -->
+        <!-- 排版：第一列名稱＋類型＋取得方式，第二列尺寸／廠商／角色，第三列其他資料＋標籤（我的艦隊）或持有＋概念船（資料庫），
+             第四列價格、貨物量兩個框並排 -->
         <div class="row g-2 g-md-3 align-items-start fleet-search">
           <div class="col col-lg-5">
             <label class="form-label small mb-1" for="myfleet-q">名稱關鍵字</label>
@@ -40,18 +41,11 @@
               <MultiSelectFilter id="myfleet-type" v-model="myFleetTypes" :options="myFleetTypeOptions"
                 label="類型" placeholder="全部" block />
             </div>
-            <!-- 取得方式只篩我的艦隊；「資料庫 › 艦船」這一格換成「只顯示概念船」 -->
-            <div v-if="!itemsVehActive" class="col-12 col-md-6 col-lg-4">
+            <!-- 取得方式：遊戲幣可買、可租、維克洛可換、官網商店販售中（多選取聯集；我的艦隊、資料庫都能用） -->
+            <div class="col-12 col-md-6 col-lg-4">
               <label class="form-label small mb-1" for="myfleet-acquire">取得方式</label>
               <MultiSelectFilter id="myfleet-acquire" v-model="myFleetAcquire" :options="VEHICLE_ACQUIRE_OPTIONS"
                 label="取得方式" placeholder="全部" block />
-            </div>
-            <!-- 只列 RSI 商店的概念／製作中船（遊戲內數值的條件對它們不套） -->
-            <div v-else class="col-12 col-md-6 col-lg-4">
-              <span class="form-label small mb-1 d-none d-md-block" aria-hidden="true">&nbsp;</span>
-              <div class="sf-pills sf-pills--field">
-                <SfToggle v-model="myFleetConceptOnly">只顯示概念船</SfToggle>
-              </div>
             </div>
             <div class="col-12 col-md-4">
               <label class="form-label small mb-1" for="myfleet-size">尺寸</label>
@@ -68,6 +62,31 @@
               <MultiSelectFilter id="myfleet-role" v-model="myFleetRoles" :options="myFleetRoleOptions"
                 label="角色" placeholder="全部" block searchable />
             </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small mb-1" for="myfleet-feature">其他資料</label>
+              <MultiSelectFilter id="myfleet-feature" v-model="myFleetFeatures" :options="VEHICLE_FEATURE_OPTIONS"
+                label="其他資料" placeholder="全部" block />
+            </div>
+            <!-- 我的艦隊：每艘的標籤（遊戲幣、現金、自訂），有任一艘符合就列（登記船艦資料視窗裡不適用，不顯示） -->
+            <div v-if="!itemsVehActive && !fleetDataOpen" class="col-12 col-md-8">
+              <label class="form-label small mb-1" for="myfleet-tags">標籤</label>
+              <MultiSelectFilter id="myfleet-tags" v-model="myFleetTags" :options="fleetTagOptions"
+                label="標籤" placeholder="全部" block searchable />
+            </div>
+            <template v-else>
+              <!-- 資料庫 › 艦船：跟自己的艦隊比對（要登入） -->
+              <div v-if="!isGuest" class="col-12 col-md-4">
+                <span class="form-label small mb-1 d-block">持有</span>
+                <SfChoice id="myfleet-owned" v-model="myFleetOwned" :options="VEHICLE_OWNED_OPTIONS" label="持有" />
+              </div>
+              <!-- 只列 RSI 商店的概念／製作中船（遊戲內數值的條件對它們不套） -->
+              <div class="col-12 col-md-4">
+                <span class="form-label small mb-1 d-none d-md-block" aria-hidden="true">&nbsp;</span>
+                <div class="sf-pills sf-pills--field">
+                  <SfToggle v-model="myFleetConceptOnly">只顯示概念船</SfToggle>
+                </div>
+              </div>
+            </template>
             <!-- 價格：選哪幾種貨幣就出現哪幾條範圍（拉條＋輸入框＋級距，components/SfRangeFilter.vue），條件之間 AND -->
             <div class="col-12 col-md-6 align-self-start">
               <div class="fleet-box">
@@ -118,6 +137,7 @@
       <VehicleCard v-for="row in myFleetSort.sorted.value" :key="row._id" :vehicle="cardVehicle(row)">
         <template #badges>
           <span class="sf-chip sf-chip--accent ms-1">× {{ row.quantity }}</span>
+          <span v-for="t in fleetTagSummary(row)" :key="t.tag" class="sf-chip ms-1">{{ t.tag }}<template v-if="row.quantity > 1"> ×{{ t.n }}</template></span>
           <span v-if="row.vehicle && row.vehicle.is_current === false" class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
         </template>
         <template #extra>
@@ -174,6 +194,10 @@
             <span v-if="row.vehicle && row.vehicle.is_current === false"
               class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
             <span v-if="row.vehicle?.name_zh" class="sf-name__en">{{ row.name }}</span>
+            <!-- 每艘的標籤：好幾艘時標幾艘（只有自己看得到） -->
+            <div v-if="fleetTagSummary(row).length" class="myfleet-tags">
+              <span v-for="t in fleetTagSummary(row)" :key="t.tag" class="sf-chip">{{ t.tag }}<template v-if="row.quantity > 1"> ×{{ t.n }}</template></span>
+            </div>
             <!-- 配件網址直接列在船名下面（好幾艘時按鈕前面標是哪一艘） -->
             <VehicleLoadoutLinks v-for="u in fleetUnitLoadouts(row)" :key="u.n" :links="u.links" :prefix="u.prefix"
               button-class="btn-loadout" hide-label />
@@ -282,6 +306,8 @@
 import { inject, ref } from 'vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
+import SfChoice from '@/components/SfChoice.vue'
+import { VEHICLE_FEATURE_OPTIONS, VEHICLE_OWNED_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SortSelect from '@/components/SortSelect.vue'
@@ -310,7 +336,7 @@ const {
 } = inject('myBlueprints')
 const {
   loadFleet, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions,
-  myFleetAcquire, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
+  myFleetAcquire, myFleetFeatures, myFleetOwned, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
   myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, fleet, myFleetHasFilter,
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
@@ -338,6 +364,7 @@ const {
 .myfleet-info__label { color: var(--sf-text-muted); white-space: nowrap; }
 .myfleet-info__value { color: var(--sf-text-strong); font-weight: 600; }
 .myfleet-detail { background: var(--sf-panel-2); }
+.myfleet-tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .15rem; }
 
 /* 後台手寫的艦船說明（換行照原樣顯示） */
 .vehicle-note { white-space: pre-line; }

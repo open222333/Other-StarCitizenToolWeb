@@ -1,4 +1,4 @@
-import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
+import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
 import { computed, reactive, ref } from 'vue'
 import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 import { toast } from '@/utils/toast'
@@ -22,8 +22,15 @@ export function useMyFleet($p) {
   // 選項＝載具主檔的 facets（批量登記查得到的）再補上自己艦隊裡有、但主檔已下架的值。
   // 尺寸統一用字串比對（facets 跟後端 size_class 參數都是字串）。
   const myFleetQuery = ref('')
-  // 取得方式：只看可用遊戲幣購買／可租船（UEX 價格 vehicle.uex_price，多選取聯集）
+  // 取得方式：遊戲幣可買／可租（UEX 價格 vehicle.uex_price）、維克洛可換、官網商店販售中（vehicle.features），多選取聯集
   const myFleetAcquire = ref([])
+  // 其他資料：有借用船／貨物網格／配裝資料（vehicle.features，多選取聯集）
+  const myFleetFeatures = ref([])
+  // 持有（只在資料庫 › 艦船）：'1' 已擁有、'0' 未擁有、'' 不限
+  const myFleetOwned = ref('')
+  // 每艘的標籤（只在我的艦隊）：有任一艘帶選到的任一個標籤就列出
+  const myFleetTags = ref([])
+  const fleetTagPresets = ref(['遊戲幣', '現金'])
   // 只顯示概念船（資料庫 › 艦船才有這個開關）
   const myFleetConceptOnly = ref(false)
   const myFleetTypes = ref([])
@@ -34,16 +41,23 @@ export function useMyFleet($p) {
   const myFleetRange = reactive(emptyVehicleRange())
   const PRICE_CURRENCY_OPTIONS = PRICE_CURRENCIES.map(c => ({ value: c.key, label: c.label }))
   const fleetRangeCount = computed(() => vehicleRangeCount(myFleetRange))
-  const fleetSheetCount = computed(() => myFleetAcquire.value.length + myFleetTypes.value.length
+  // 只在其中一邊才有的條件：持有、概念船（資料庫 › 艦船）、標籤（我的艦隊）
+  const modeCount = computed(() => ($p.itemsVehActive.value
+    ? (myFleetConceptOnly.value ? 1 : 0) + (myFleetOwned.value ? 1 : 0)
+    : myFleetTags.value.length))
+  const fleetSheetCount = computed(() => myFleetAcquire.value.length + myFleetFeatures.value.length + myFleetTypes.value.length
     + myFleetSizes.value.length + myFleetMfrs.value.length + myFleetRoles.value.length + fleetRangeCount.value
-    + ($p.itemsVehActive.value && myFleetConceptOnly.value ? 1 : 0))
+    + modeCount.value)
   const myFleetHasFilter = computed(() => !!(myFleetQuery.value.trim() || myFleetAcquire.value.length
+    || myFleetFeatures.value.length || modeCount.value
     || myFleetTypes.value.length
     || myFleetSizes.value.length || myFleetMfrs.value.length || myFleetRoles.value.length || fleetRangeCount.value
     || ($p.itemsVehActive.value && myFleetConceptOnly.value)))
   const fleetFilters = computed(() => ({
     q: myFleetQuery.value.trim(), types: myFleetTypes.value, sizes: myFleetSizes.value,
     manufacturers: myFleetMfrs.value, roles: myFleetRoles.value, acquire: myFleetAcquire.value,
+    features: myFleetFeatures.value,
+    owned: $p.itemsVehActive.value ? myFleetOwned.value : '',
     conceptOnly: $p.itemsVehActive.value && myFleetConceptOnly.value,
     // 範圍條件整份複製（讀到每一層，拉條改了才會重新查）
     priceOn: [...myFleetRange.priceOn],
@@ -86,8 +100,8 @@ export function useMyFleet($p) {
       const v = row.vehicle || {}
       if (q && ![row.name, v.name, v.name_zh, ...(row.unit_names || [])]
         .some(t => (t || '').toLowerCase().includes(q))) return false
-      if (myFleetAcquire.value.length && !myFleetAcquire.value.some(a =>
-        (a === 'buy' && v.uex_price?.buy_min) || (a === 'rent' && v.uex_price?.rent_min))) return false
+      if (!vehicleHasAny(v, myFleetAcquire.value) || !vehicleHasAny(v, myFleetFeatures.value)) return false
+      if (myFleetTags.value.length && !(row.unit_tags || []).some(tags => (tags || []).some(t => myFleetTags.value.includes(t)))) return false
       if (!vehicleInRanges(v, myFleetRange)) return false
       return match(myFleetTypes.value, v.vehicle_type)
         && match(myFleetSizes.value, v.size_class === null || v.size_class === undefined ? '' : String(v.size_class))
@@ -126,6 +140,9 @@ export function useMyFleet($p) {
   function clearMyFleetFilters() {
     myFleetQuery.value = ''
     myFleetAcquire.value = []
+    myFleetFeatures.value = []
+    myFleetOwned.value = ''
+    myFleetTags.value = []
     myFleetConceptOnly.value = false
     myFleetTypes.value = []
     myFleetSizes.value = []
@@ -146,10 +163,62 @@ export function useMyFleet($p) {
     if (res.ok && data?.success) {
       fleet.value = data.data || []
       fleetMaxQuantity.value = data.max_quantity || 99
+      if (data.tag_presets?.length) fleetTagPresets.value = data.tag_presets
       fleetLoaded.value = true
     } else {
       showFleetError(data?.message || '讀取艦隊失敗，請稍後再試')
     }
+  }
+
+  // ── 每艘的標籤（遊戲幣／現金／自訂；只有自己看得到，src/models/fleet.py 的 unit_tags）──
+  /** 選項：內建的＋自己用過的（依使用次數多到少），標籤篩選與編輯視窗共用 */
+  const fleetTagOptions = computed(() => {
+    const count = new Map(fleetTagPresets.value.map(t => [t, 0]))
+    for (const row of fleet.value) for (const tags of row.unit_tags || []) for (const t of tags || []) count.set(t, (count.get(t) || 0) + 1)
+    const presets = fleetTagPresets.value
+    return [...count.entries()]
+      .sort((a, b) => (presets.includes(b[0]) - presets.includes(a[0])) || b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'))
+      .map(([t]) => ({ value: t, label: t }))
+  })
+  /** 列上顯示：每個標籤幾艘，例如 [{tag: '遊戲幣', n: 2}] */
+  function fleetTagSummary(row) {
+    const count = new Map()
+    for (const tags of row.unit_tags || []) for (const t of tags || []) count.set(t, (count.get(t) || 0) + 1)
+    return [...count.entries()].map(([tag, n]) => ({ tag, n }))
+  }
+  const tagDraft = reactive({})   // 「登記 id:第幾艘」→ 輸入中的自訂標籤
+  /** 第 n 艘（1 起算）加上或拿掉一個標籤，整份送出 */
+  async function toggleUnitTag(row, n, tag) {
+    tag = (tag || '').trim().replace(/\s+/g, ' ')
+    if (!tag) return
+    const tags = Array.from({ length: row.quantity }, (_, i) => [...(row.unit_tags?.[i] || [])])
+    const cur = tags[n - 1]
+    const idx = cur.indexOf(tag)
+    if (idx >= 0) cur.splice(idx, 1)
+    else cur.push(tag)
+    return saveUnitTags(row, tags)
+  }
+  async function addUnitTag(row, n) {
+    const key = `${row._id}:${n}`
+    const tag = (tagDraft[key] || '').trim().replace(/\s+/g, ' ')
+    if (!tag) return
+    if ((row.unit_tags?.[n - 1] || []).includes(tag)) { tagDraft[key] = ''; return }
+    if (await toggleUnitTag(row, n, tag)) tagDraft[key] = ''
+  }
+  async function saveUnitTags(row, tags) {
+    savingFleetId.value = row._id
+    const res = await $p.playerAuth.playerFetch(`/player/fleet/${row._id}`, {
+      method: 'PUT', body: JSON.stringify({ unit_tags: tags }),
+    })
+    savingFleetId.value = ''
+    const data = res ? await res.json().catch(() => null) : null
+    if (res?.ok && data?.success) {
+      while (tags.length && !tags[tags.length - 1].length) tags.pop()
+      row.unit_tags = tags
+      return true
+    }
+    showFleetError(data?.message || '儲存標籤失敗，請稍後再試')
+    return false
   }
 
   async function updateFleetQuantity(row, event) {
@@ -175,6 +244,7 @@ export function useMyFleet($p) {
     if (res?.ok && data?.success) {
       row.quantity = qty
       if (row.unit_names?.length > qty) row.unit_names = row.unit_names.slice(0, qty)   // 後端也一起截掉
+      if (row.unit_tags?.length > qty) row.unit_tags = row.unit_tags.slice(0, qty)
       if (row.unit_loadouts?.length > qty) await loadFleet()   // 配件網址合併要重算，直接重抓
     } else {
       if (input) input.value = row.quantity
@@ -337,6 +407,15 @@ export function useMyFleet($p) {
     fleetShipCount,
     myFleetQuery,
     myFleetAcquire,
+    myFleetFeatures,
+    myFleetOwned,
+    myFleetTags,
+    fleetTagPresets,
+    fleetTagOptions,
+    fleetTagSummary,
+    tagDraft,
+    toggleUnitTag,
+    addUnitTag,
     myFleetConceptOnly,
     myFleetTypes,
     myFleetSizes,

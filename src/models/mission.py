@@ -40,7 +40,7 @@ class Mission:
     COLLECTION = MISSION_COLLECTION
 
     #: 列表／明細都不帶 raw（整包上游 JSON）
-    PROJECTION = {'raw': 0}
+    PROJECTION = {'raw': 0, '_detail': 0}
 
     #: 玩家頁「這張藍圖的解鎖任務」只需要這些
     BRIEF_PROJECTION = {

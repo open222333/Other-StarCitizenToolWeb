@@ -184,7 +184,10 @@ def test_seed_migrates_legacy_single_schedule(app):
     db['item_master'].insert_one({'_id': 'i1', 'is_current': True})    # 舊版同步過的有資料
 
     jobs = {j['key']: j for j in SyncJobs.all()}
-    assert all(j['cron'] == '15 3 * * 2' for j in jobs.values())
+    from src.models.sync_schedule import LEGACY_JOB_KEYS, _JOB_DEFAULT_CRON
+    assert all(j['cron'] == '15 3 * * 2' for k, j in jobs.items() if k in LEGACY_JOB_KEYS)
+    assert jobs['cloud_backup']['cron'] == _JOB_DEFAULT_CRON['cloud_backup'], '舊版沒有的項目用自己的預設'
+    assert not jobs['ccu'].get('last_finished_at')
     assert jobs['items']['enabled'] and jobs['blueprints']['enabled']
     assert not jobs['vehicles']['enabled'], '舊排程沒選的資源要停用'
     assert not jobs['uex']['enabled'], 'with_uex=False'
@@ -192,6 +195,42 @@ def test_seed_migrates_legacy_single_schedule(app):
     assert jobs['translations']['enabled'] and jobs['mining']['enabled']
     assert jobs['items']['last_finished_at'] == last, '不然部署完全部項目會立刻全量同步'
     assert not jobs['missions'].get('last_finished_at'), '舊版沒同步過（資料庫是空的）的不能借上次時間'
+
+
+def test_seed_new_job_ignores_legacy_schedule(app):
+    """已經有各項目文件，之後新增的項目：用 SYNC_JOBS 的預設，不抄舊 sync_schedule 的 cron／上次完成時間。"""
+    from src.mongo import get_db
+    from src.models.sync_schedule import _JOB_DEFAULT_CRON
+    db = get_db()
+    last = datetime(2026, 9, 1, 12, 0)
+    db['sync_schedule'].insert_one({'_id': 'default', 'cron': '15 3 * * 2', 'enabled': True})
+    db['sync_runs'].insert_one({'_id': 'r', 'started_at': last, 'finished_at': last, 'ok': True})
+    SyncJobs.all()
+    db['sync_jobs'].delete_one({'_id': 'cloud_backup'})       # 模擬：新版才加的項目
+    job = SyncJobs.get('cloud_backup')
+    assert job['cron'] == _JOB_DEFAULT_CRON['cloud_backup'] and job['enabled']
+    assert not job.get('last_finished_at') and 'last_ok' not in job
+
+
+def test_repair_jobs_seeded_from_legacy(app):
+    """舊版 _seed 抄錯的（新項目被套上舊 cron、借來的「成功」）：沒人改過的改回預設、清掉借來的結果。"""
+    from src.mongo import get_db
+    from src.models.sync_schedule import _JOB_DEFAULT_CRON
+    db = get_db()
+    last = datetime(2026, 9, 1, 12, 0)
+    db['sync_schedule'].insert_one({'_id': 'default', 'cron': '30 4 * * 1', 'enabled': True})
+    SyncJobs._repaired = True
+    SyncJobs.all()
+    db['sync_jobs'].update_one({'_id': 'cloud_backup'}, {'$set': {'cron': '30 4 * * 1', 'last_finished_at': last, 'last_ok': True}})
+    db['sync_jobs'].update_one({'_id': 'game_version'}, {'$set': {'cron': '30 4 * * 1', 'last_finished_at': last, 'last_ok': True,
+                                                                  'last_run_id': 'real'}})
+    db['sync_jobs'].update_one({'_id': 'ccu'}, {'$set': {'cron': '30 4 * * 1', 'updated_by': 'admin'}})
+    SyncJobs._repaired = False
+    jobs = {j['key']: j for j in SyncJobs.all()}
+    assert jobs['cloud_backup']['cron'] == _JOB_DEFAULT_CRON['cloud_backup']
+    assert 'last_ok' not in jobs['cloud_backup'] and 'last_finished_at' not in jobs['cloud_backup']
+    assert jobs['game_version']['cron'] == '11 * * * *' and jobs['game_version']['last_ok'] is True, '真的跑過的結果留著'
+    assert jobs['ccu']['cron'] == '30 4 * * 1', '管理員自己改的不動'
 
 
 def test_seed_keeps_existing_jobs(app):

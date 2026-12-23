@@ -51,10 +51,23 @@ server {
     ssl_session_cache         shared:SSL:10m;
     ssl_session_timeout       1d;
 
-    # HSTS（可選，強制瀏覽器永遠使用 HTTPS）
-    # add_header Strict-Transport-Security "max-age=63072000" always;
 
     client_max_body_size 20M;
+
+    # ── 安全標頭（後台、API、玩家站都經過這裡）。上游（Flask、玩家站 nginx）也會加，先藏掉免得重複兩行 ──
+    # 注意：location 裡自己寫 add_header 的話，這幾行不會繼承，要在那個 location 再寫一次
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header X-XSS-Protection;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # HSTS：只在終結 TLS 的這一層加（一年；沒加 includeSubDomains，免得影響其他子網域）
+    proxy_hide_header Strict-Transport-Security;
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     access_log  /var/log/nginx/access.log;
     error_log   /var/log/nginx/error.log;

@@ -776,3 +776,73 @@ def test_vehicles_brief_cached_until_sync(client, app):
     assert len(client.get('/item/vehicles/brief').get_json()['data']) == len(first)
     db['sync_jobs'].update_one({'_id': 'vehicles'}, {'$set': {'last_run_id': 'r2'}})
     assert len(client.get('/item/vehicles/brief').get_json()['data']) == len(first) + 1
+
+
+def test_player_unit_tags(client, auth_headers, alice, bob, seed_vehicles):
+    """每艘船的標籤（遊戲幣／現金／自訂）：只有本人看得到；數量改少、刪某一艘時跟著調整。"""
+    _bulk(client, alice, ['v-avenger'], quantity=3)
+    body = client.get('/player/fleet', headers=alice).get_json()
+    assert body['tag_presets'] == ['遊戲幣', '現金']
+    url = f"/player/fleet/{body['data'][0]['_id']}"
+    assert client.put(url, json={'unit_tags': [[['x']]]},
+                      headers=alice).status_code == 400, '格式錯（巢狀）'
+    assert client.put(url, json={'unit_tags': [['遊戲幣', ' 遊戲幣 '], [], ['現金', '公會  贈品'], ['多的']]},
+                      headers=alice).status_code == 200
+    row = client.get('/player/fleet', headers=alice).get_json()['data'][0]
+    assert row['unit_tags'] == [['遊戲幣'], [], ['現金', '公會 贈品']], '去重、壓空白、超過數量的截掉'
+    # 刪第 1 艘：後面的往前補
+    assert client.delete(f'{url}/units/1', headers=alice).status_code == 200
+    assert get_db()['fleet'].find_one({'vehicle_uuid': 'v-avenger'})['unit_tags'] == [[], ['現金', '公會 贈品']]
+    client.put(url, json={'quantity': 1}, headers=alice)
+    assert get_db()['fleet'].find_one({'vehicle_uuid': 'v-avenger'})['unit_tags'] == []
+    for bad in ('nope', [['x' * 21]], [[str(i) for i in range(9)]]):
+        assert client.put(url, json={'unit_tags': bad}, headers=alice).status_code == 400, bad
+    # 不公開：查詢持有、後台列表都沒有
+    client.put(url, json={'unit_tags': [['現金']]}, headers=alice)
+    group = next(g for g in client.get('/player/fleet/holders', headers=bob).get_json()['data']
+                 if g['vehicle_uuid'] == 'v-avenger')
+    assert 'unit_tags' not in group['holders'][0]
+    assert 'unit_tags' not in client.get('/item/fleet', headers=auth_headers).get_json()['data'][0]
+    assert client.put(url, json={'unit_tags': []}, headers=bob).status_code == 404
+
+
+def test_vehicle_list_feature_filters(client, alice, seed_vehicles):
+    """資料庫 › 艦船：維克洛可換、官網商店販售中、有借用船、有貨物網格／配裝資料、我已擁有／未擁有。"""
+    from src.models import vehicle_features
+    vehicle_features.clear_caches()
+    db = get_db()
+    db['wikelo_trades'].insert_one({'_id': 't1', 'is_current': True, 'reward_uuids': ['v-cutlass', 'item-x']})
+    db['cargo_grid_master'].insert_one({'_id': 'g1', 'is_current': True, 'vehicle_uuids': ['v-hammerhead']})
+    db['ship_loadout_master'].insert_one({'_id': 'other-id', 'is_current': True, 'class_name': 'avenger_stalker'})
+
+    def ids(qs, headers=None):
+        body = client.get(f'/item/vehicles?limit=100&{qs}', headers=headers or {}).get_json()
+        return {r['_id'] for r in body['data']}
+
+    assert ids('acquire=wikelo') == {'v-cutlass'}
+    assert ids('feature=cargo_grid') == {'v-hammerhead'}
+    assert ids('feature=loadout') == {'v-avenger'}, 'class_name 對得到也算'
+    assert ids('feature=cargo_grid&feature=loadout') == {'v-hammerhead', 'v-avenger'}, '同一欄位取聯集'
+    assert ids('acquire=wikelo&feature=loadout') == set(), '欄位之間取交集'
+    _bulk(client, alice, ['v-avenger', 'v-nox'])
+    assert ids('owned=1', alice) == {'v-avenger', 'v-nox'}
+    assert 'v-avenger' not in ids('owned=0', alice) and 'v-cutlass' in ids('owned=0', alice)
+    assert 'v-cutlass' in ids('owned=1'), '沒登入忽略 owned'
+    assert ids('acquire=store') == set() and ids('feature=loaner') == set(), '沒有商店／借用船資料'
+    # 官網商店：RSI 商店的船對到載具主檔、正在上架
+    from datetime import datetime
+    db['rsi_ships'].insert_one({'_id': 7, 'name': 'Nox', 'manufacturer': 'Aopoa', 'msrp': 45, 'vehicle_uuid': 'v-nox',
+                                'is_current': True})
+    db['ccu_offers'].insert_one({'_id': 'ship:1:7', 'kind': 'ship', 'sku_id': 1, 'ship_rsi_id': 7, 'vehicle_uuid': 'v-nox',
+                                 'price': 45, 'is_current': True, 'store_confirmed': True,
+                                 'periods': [{'start': datetime(2026, 12, 1), 'end': None}]})
+    vehicle_features.clear_caches()
+    assert ids('acquire=store') == {'v-nox'}
+    # 借用船清單：Hammerhead 附借用船
+    db['ship_loaners'].insert_one({'_id': 'hammerhead', 'ship': 'Hammerhead', 'names': [['Hammerhead', False]],
+                                   'loaners': ['Cutlass Black'], 'is_current': True})
+    vehicle_features.clear_caches()
+    assert ids('feature=loaner') == {'v-hammerhead'}
+    # 我的艦隊每筆也帶 features（前端在自己的艦隊裡篩）
+    mine = {r['vehicle_uuid']: r['vehicle']['features'] for r in client.get('/player/fleet', headers=alice).get_json()['data']}
+    assert mine == {'v-avenger': ['loadout'], 'v-nox': ['store']}

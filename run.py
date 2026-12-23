@@ -53,6 +53,10 @@ if _problems:
 app = create_app(config_object=TestingConfig)
 ensure_indexes()
 
+# ── 要寫檔的資料夾（軟體下載、艦船圖片）寫不寫得進去：只記 log、不擋啟動，後台也會顯示 ──
+from src import storage_check  # noqa: E402
+storage_check.log_startup()
+
 # ── 確保系統預設「管理者」使用者模板存在 ──
 admin_tmpl_id = UserTemplate.ensure_defaults()
 

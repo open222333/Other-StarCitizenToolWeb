@@ -298,6 +298,19 @@
           <i class="bi bi-trash"></i>
         </button>
       </div>
+      <!-- 這一艘的標籤：點一下加上／拿掉（內建「遊戲幣」「現金」＋自己用過的），也可以打新的；只有自己看得到 -->
+      <div class="sf-tree-leaf fleet-unit-tags">
+        <span class="sf-tree-title text-nowrap">標籤</span>
+        <div class="sf-pills" role="group" :aria-label="`第 ${n} 艘的標籤`">
+          <SfToggle v-for="o in fleetTagOptions" :key="o.value" :model-value="(row.unit_tags?.[n - 1] || []).includes(o.value)"
+            :disabled="savingFleetId === row._id" @update:model-value="toggleUnitTag(row, n, o.value)">{{ o.label }}</SfToggle>
+        </div>
+        <input v-model="tagDraft[`${row._id}:${n}`]" type="text" class="form-control form-control-sm fleet-tag-input" maxlength="20"
+          placeholder="自訂標籤" :aria-label="`第 ${n} 艘新增自訂標籤`" :disabled="savingFleetId === row._id"
+          @keydown.enter.prevent="addUnitTag(row, n)">
+        <button type="button" class="btn btn-sm btn-success text-nowrap" :disabled="savingFleetId === row._id || !(tagDraft[`${row._id}:${n}`] || '').trim()"
+          @click="addUnitTag(row, n)"><i class="bi bi-plus-lg me-1"></i>加入</button>
+      </div>
       <div v-if="loadoutEditId === `${row._id}:${n}`" class="sf-tree-leaf d-block">
         <div class="mb-1">第 {{ n }} 艘的配件網址</div>
         <div v-for="(link, i) in loadoutDraft" :key="i" class="d-flex flex-wrap gap-2 mb-1">
@@ -794,7 +807,7 @@ const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQua
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
 const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
 } = myFleetState
 
 
@@ -1795,6 +1808,8 @@ provide('myPlayerPage', {
 /* 配件網址編輯列：窄螢幕折行，網址欄可以縮（不撐破 390px） */
 .loadout-label-input { flex: 1 1 8rem; max-width: 10rem; min-width: 0; width: auto; }
 .loadout-url-input { flex: 1 1 12rem; min-width: 0; width: auto; }
+.fleet-unit-tags { flex-wrap: wrap; }
+.fleet-tag-input { flex: 0 1 10rem; min-width: 0; width: auto; }
 .my-bp-filter { min-width: 14rem; }
 .alert-slide-enter-active { transition: all .2s ease; }
 .alert-slide-enter-from   { opacity: 0; transform: translateY(-4px); }

@@ -20,5 +20,6 @@ FROM nginx:1.26-alpine
 
 COPY --from=frontend-builder /build/frontend/dist-web/ /usr/share/nginx/html/
 COPY conf/nginx-web/default.conf /etc/nginx/conf.d/default.conf
+COPY conf/nginx-web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 
 EXPOSE 80

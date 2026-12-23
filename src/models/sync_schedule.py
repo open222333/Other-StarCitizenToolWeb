@@ -29,10 +29,13 @@ cron 一律以 **SCHEDULE_TZ（Asia/Taipei）** 解讀，跟 celeryconfig.py 的
 `0` 與 `7` 都代表週日。不支援 `@daily` 這類別名與 `L`/`W`/`#` 等擴充語法。
 """
 
+import logging
 from typing import Optional
 from datetime import datetime, timedelta, timezone
 
 from src.mongo import get_db
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_ID = 'default'
 
@@ -227,6 +230,10 @@ JOB_KEYS = [k for k, _, _ in SYNC_JOBS]
 JOB_LABELS = {k: label for k, label, _ in SYNC_JOBS}
 _JOB_DEFAULT_CRON = {k: cron for k, _, cron in SYNC_JOBS}
 
+#: 舊版單一排程就有的項目：只有這些在第一次建立時沿用舊排程（見 SyncJobs._seed）
+LEGACY_JOB_KEYS = frozenset({'translations', 'items', 'vehicles', 'commodities', 'blueprints', 'factions', 'missions',
+                             'mining', 'locations', 'uex', 'uex_refinery'})
+
 #: Wiki API 的資源（跟 src/scdata.py 的 WIKI_RESOURCES 一致）
 WIKI_JOB_KEYS = ['items', 'vehicles', 'commodities', 'blueprints', 'factions', 'missions']
 
@@ -274,15 +281,17 @@ class SyncJobs:
     def _seed(cls, existing_ids: set):
         """補上還沒有文件的項目。
 
-        第一次建立時沿用舊版單一排程（sync_schedule collection）的 cron／啟用狀態，
-        上次完成時間取舊的最後一輪同步紀錄——不然部署完所有項目都會被當成
-        「從沒跑過」立刻全量同步一次。之後新增的項目（新的資料庫）用預設值。
+        第一次建立（一筆項目文件都還沒有）時，舊版單一排程（sync_schedule collection）原本就有的項目
+        （LEGACY_JOB_KEYS）沿用它的 cron／啟用狀態，上次完成時間取舊的最後一輪同步紀錄——不然部署完
+        所有項目都會被當成「從沒跑過」立刻全量同步一次。
+        之後新增的項目（新的資料庫、CCU、雲端備份…）一律用 SYNC_JOBS 的預設 cron，也不抄上次完成時間／
+        last_ok：舊的 sync_schedule 文件一直留在資料庫，以前每加一個項目都會被套上舊 cron、看起來像「已經成功過」。
         """
         missing = [k for k in JOB_KEYS if k not in existing_ids]
         if not missing:
             return
         db = get_db()
-        legacy = db[cls.LEGACY_COLLECTION].find_one({'_id': _DEFAULT_ID}) or {}
+        legacy = {} if existing_ids else (db[cls.LEGACY_COLLECTION].find_one({'_id': _DEFAULT_ID}) or {})
         last_run = db['sync_runs'].find_one(
             {'translations_only': {'$ne': True}}, sort=[('started_at', -1)]) if legacy else None
         now = datetime.utcnow()
@@ -296,7 +305,7 @@ class SyncJobs:
                 'updated_by': None,
                 'consecutive_failures': 0,
             }
-            if legacy:
+            if legacy and key in LEGACY_JOB_KEYS:
                 doc['cron'] = legacy.get('cron') or doc['cron']
                 enabled = legacy.get('enabled', True)
                 if key in ('uex', 'uex_refinery'):
@@ -311,9 +320,47 @@ class SyncJobs:
                     doc['last_ok'] = True
             cls._col().update_one({'_id': key}, {'$setOnInsert': doc}, upsert=True)
 
+    _repaired = False
+
+    @classmethod
+    def _repair_legacy_copies(cls):
+        """修正舊版 _seed 留下的錯誤（每個行程做一次，條件式所以重跑無害）：
+        舊版每加一個新項目都抄了舊 sync_schedule 的 cron 與上次完成時間、last_ok=True，
+        結果雲端備份、遊戲版本變成每週一次，還沒跑過就顯示「成功」。
+        - cron：沒人改過（updated_by 是空的）、等於舊排程的 cron、又不是它自己的預設 → 改回預設
+        - 上次結果：從來沒真的跑過（沒有 last_run_id，record_result 一定會寫）→ 清掉借來的時間與 last_ok
+        """
+        if cls._repaired:
+            return
+        cls._repaired = True
+        legacy = get_db()[cls.LEGACY_COLLECTION].find_one({'_id': _DEFAULT_ID})
+        if not legacy:
+            return
+        legacy_cron = legacy.get('cron')
+        for key in JOB_KEYS:
+            if key in LEGACY_JOB_KEYS:
+                continue
+            doc = cls._col().find_one({'_id': key})
+            if not doc or doc.get('updated_by'):
+                continue
+            sets, unsets = {}, {}
+            if legacy_cron and doc.get('cron') == legacy_cron and legacy_cron != _JOB_DEFAULT_CRON[key]:
+                sets['cron'] = _JOB_DEFAULT_CRON[key]
+            if not doc.get('last_run_id') and ('last_finished_at' in doc or 'last_ok' in doc):
+                unsets = {'last_finished_at': '', 'last_started_at': '', 'last_ok': ''}
+            if sets or unsets:
+                update = {}
+                if sets:
+                    update['$set'] = sets
+                if unsets:
+                    update['$unset'] = unsets
+                cls._col().update_one({'_id': key}, update)
+                logger.info('sync_jobs: 修正 %s 沿用舊排程的設定 %s %s', key, sets, list(unsets))
+
     @classmethod
     def all(cls) -> list:
         """全部項目（照 SYNC_JOBS 順序），每筆附 label。沒有的會先建立。"""
+        cls._repair_legacy_copies()
         docs = {d['_id']: d for d in cls._col().find({'_id': {'$in': JOB_KEYS}})}
         if len(docs) < len(JOB_KEYS):
             cls._seed(set(docs))
