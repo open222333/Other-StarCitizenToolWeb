@@ -97,6 +97,9 @@
                   aria-label="全部站點加入規劃" @change="setAllOn(allOnState !== 'all')">
               </div>
               <label for="rp-on-all" class="small fw-semibold mb-0 rp-all-label">全部</label>
+              <!-- 快速篩選：只開有外部貨運（裝卸碼頭）的站點；再按一次回到全部開 -->
+              <SfToggle v-if="dockCount" class="ms-2" :model-value="dockOnly" @update:model-value="setDockOnly">
+                只開外部貨運<span class="ms-1">{{ dockCount }}</span></SfToggle>
             </div>
             <template v-for="(s, i) in stops" :key="s.key">
             <div class="d-flex gap-2 mb-2 align-items-center rp-row" :class="{ 'rp-off': !s.on }">
@@ -536,6 +539,27 @@ const allOnState = computed(() => {
   if (!n) return 'none'
   return n === stops.length || n >= MAX_ON ? 'all' : 'some'
 })
+
+// 「只開外部貨運」：有外部貨運（loading_dock）的站點數、目前是不是正好只開這些（到上限為止）
+const hasDock = s => !!placeOf(s)?.loading_dock
+const dockCount = computed(() => stops.filter(hasDock).length)
+const dockOnly = computed(() => {
+  if (!dockCount.value) return false
+  let n = 0
+  return stops.every(s => {
+    const want = hasDock(s) && n < MAX_ON
+    if (want) n++
+    return s.on === want
+  })
+})
+function setDockOnly(on) {
+  if (!on) return setAllOn(true)
+  let n = 0
+  for (const s of stops) {
+    s.on = hasDock(s) && n < MAX_ON
+    if (s.on) n++
+  }
+}
 
 function setAllOn(on) {
   let n = 0
