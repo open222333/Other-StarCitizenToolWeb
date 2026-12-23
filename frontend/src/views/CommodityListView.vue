@@ -15,6 +15,8 @@
     - 商品價格：uex_commodities_prices（components/UexCommodityPriceTable.vue，後端分頁）
     - 交易終端：uex_terminals（components/UexTerminalTable.vue）
   分頁記在網址 ?tab=prices|terminals。
+  「玩家頁面」欄：PlayerVisibleToggle（dataset commodities，src/models/visibility.py）；不顯示的商品不出現在
+  玩家頁的貨物選單（合約分配、航線）與「商品購買地點」的商品清單。
 -->
 <template>
   <div>
@@ -49,6 +51,9 @@
       <AdminSearchField label="關聯礦物" for-id="commodity-linked" col="col-6 col-md-3 col-xl">
         <SfChoice id="commodity-linked" v-model="linked" :options="[{ value: '1', label: '有' }, { value: '0', label: '無' }]" label="關聯礦物" />
       </AdminSearchField>
+      <AdminSearchField label="玩家頁面" for-id="commodity-visible" col="col-6 col-md-3 col-xl">
+        <SfChoice id="commodity-visible" v-model="playerVisible" :options="VISIBLE_CHOICES" label="玩家頁面" />
+      </AdminSearchField>
       <template #summary>
         <template v-if="hasActiveFilters">符合 {{ filtered.length }} 筆 · </template>共 {{ rows.length }} 筆
       </template>
@@ -67,11 +72,12 @@
                 <th class="text-end sortable" @click="setSort('price_buy')">參考買價<SortIcon k="price_buy" /></th>
                 <th class="text-end sortable" @click="setSort('price_sell')">參考賣價<SortIcon k="price_sell" /></th>
                 <th>屬性</th>
-                <th class="pe-3">關聯礦物</th>
+                <th>關聯礦物</th>
+                <th class="pe-3 sortable" @click="setSort('player_visible')">玩家頁面<SortIcon k="player_visible" /></th>
               </tr>
             </thead>
             <tbody>
-              <SfStateRow :colspan="8" :loading="loading" :error="loadFailed ? '讀取商品資料失敗。' : ''"
+              <SfStateRow :colspan="9" :loading="loading" :error="loadFailed ? '讀取商品資料失敗。' : ''"
                 :empty="!filtered.length" :empty-text="rows.length ? '沒有符合條件的商品' : '還沒有商品資料'" @retry="load">
               <tr v-for="r in filtered" :key="r.id">
                 <td class="ps-3">
@@ -87,13 +93,16 @@
                   <span v-for="f in flagsOf(r)" :key="f.key" class="badge me-1" :class="f.cls">{{ f.label }}</span>
                   <span v-if="!flagsOf(r).length" class="text-muted">—</span>
                 </td>
-                <td class="small pe-3">
+                <td class="small">
                   <span v-if="!r.minerals.length" class="text-muted">—</span>
                   <div v-for="m in r.minerals" :key="m.resource_key + (m.as_raw ? '/raw' : '')">
                     {{ m.zh ? `${m.zh}（${m.resource_name}）` : m.resource_name }}
                     <span v-if="m.as_raw" class="text-muted">· 原礦</span>
                     <span v-if="m.source === 'manual'" class="badge bg-secondary-subtle text-secondary-emphasis ms-1">手動</span>
                   </div>
+                </td>
+                <td class="pe-3">
+                  <PlayerVisibleToggle v-if="r._id" dataset="commodities" :doc-id="String(r._id)" :row="r" />
                 </td>
               </tr>
               </SfStateRow>
@@ -109,6 +118,8 @@
 <script setup>
 import SfChoice from '@/components/SfChoice.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
+import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
+import { VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { miningApi } from '@/api'
@@ -152,7 +163,8 @@ const loadFailed = ref(false)
 const query = ref('')
 const kinds = ref([])
 const flag = ref('')
-const linked = ref('')   // '' 全部／'1' 有關聯礦物／'0' 沒有
+const linked = ref('')
+const playerVisible = ref('')   // '' 全部／'1' 顯示／'0' 不顯示   // '' 全部／'1' 有關聯礦物／'0' 沒有
 const sortKey = ref('code')
 const sortAsc = ref(true)
 
@@ -190,13 +202,15 @@ const kindOptions = computed(() =>
 
 const flagsOf = r => FLAGS.filter(f => r[f.key])
 
-const hasActiveFilters = computed(() => !!(query.value.trim() || kinds.value.length || flag.value || linked.value))
+const hasActiveFilters = computed(() => !!(query.value.trim() || kinds.value.length || flag.value || linked.value
+  || playerVisible.value))
 
 function resetFilters() {
   query.value = ''
   kinds.value = []
   flag.value = ''
   linked.value = ''
+  playerVisible.value = ''
 }
 
 const filtered = computed(() => {
@@ -206,7 +220,8 @@ const filtered = computed(() => {
       .some(t => (t || '').toLowerCase().includes(q)))
     && (!kinds.value.length || kinds.value.includes(r.kind))
     && (!flag.value || r[flag.value])
-    && (!linked.value || (r.minerals.length > 0) === (linked.value === '1')))
+    && (!linked.value || (r.minerals.length > 0) === (linked.value === '1'))
+    && (!playerVisible.value || (r.player_visible !== false) === (playerVisible.value === '1')))
   const key = sortKey.value
   const dir = sortAsc.value ? 1 : -1
   return out.sort((a, b) => {

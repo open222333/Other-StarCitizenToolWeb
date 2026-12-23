@@ -1,6 +1,6 @@
 <!--
   「玩家頁面顯示」開關（後台各遊戲資料庫頁共用：藍圖、任務、礦床、礦物、採礦地點、
-  艦船、地點）。資料欄位與規則見 src/models/visibility.py：
+  艦船、地點、物品、勢力、商品）。資料欄位與規則見 src/models/visibility.py：
     player_visible（實際結果）、player_visible_auto（依名稱自動判斷）、
     player_hidden_reason（自動判斷成不顯示的原因）、player_visible_override（手動設定）。
 

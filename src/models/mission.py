@@ -614,7 +614,8 @@ class Faction:
         """全部勢力（約 64 筆，不分頁，篩選在前端做），附任務數（玩家只算玩家頁面顯示的任務）、
         任務類型 mission_types、聲望種類 scopes（階級表裡的種類＋任務會給的聲望種類）。"""
         counts = cls._mission_counts(visible_only=visible_only)
-        rows = list(cls._col().find({'is_current': True}, cls.PROJECTION)
+        # 玩家不列後台設成「玩家頁面不顯示」的勢力（src/models/visibility.py 的 factions）
+        rows = list(cls._col().find(add_visibility_filter({'is_current': True}, visible_only=visible_only), cls.PROJECTION)
                     .sort('name_lower', ASCENDING))
         for row in rows:
             c = counts.get(row['_id']) or {}
@@ -646,7 +647,7 @@ class Faction:
     @classmethod
     def get(cls, faction_id: str, visible_only: bool = False) -> Optional[dict]:
         """單一勢力＋它發布的任務（摘要；玩家只看得到玩家頁面顯示的任務）。"""
-        doc = cls._col().find_one({'_id': faction_id}, cls.PROJECTION)
+        doc = cls._col().find_one(add_visibility_filter({'_id': faction_id}, visible_only=visible_only), cls.PROJECTION)
         if not doc:
             return None
         doc['missions'] = list(get_db()[MISSION_COLLECTION].find(
@@ -681,8 +682,8 @@ class Faction:
         任務的 min_standing_name 對到階級名稱（不分大小寫）；沒有門檻的放 open，
         門檻對不到階級表的放 unmatched（名稱照原樣顯示）。
         """
-        doc = cls._col().find_one({'_id': faction_id}, {'name': 1, 'name_zh': 1, 'reputation_ladder': 1,
-                                                       'faction_type': 1, 'lawful': 1})
+        doc = cls._col().find_one(add_visibility_filter({'_id': faction_id}, visible_only=visible_only),
+                                  {'name': 1, 'name_zh': 1, 'reputation_ladder': 1, 'faction_type': 1, 'lawful': 1})
         if not doc:
             return None
         filt = add_visibility_filter({'is_current': True, 'faction_uuid': faction_id}, visible_only=visible_only)

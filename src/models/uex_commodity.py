@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Optional
 
 from src.mongo import get_db
+from src.models.visibility import STATE_FIELDS
 
 COLLECTION = 'uex_commodities'
 LINKS = 'mineral_uex_links'
@@ -81,9 +82,11 @@ class UexCommodity:
                 by_commodity.setdefault(link['raw_id'], []).append({**entry, 'as_raw': True})
 
         rows = []
-        for doc in get_db()[COLLECTION].find({}, {f: 1 for f in ('id',) + cls.DETAIL_FIELDS}):
+        for doc in get_db()[COLLECTION].find({}, {f: 1 for f in ('id',) + cls.DETAIL_FIELDS + STATE_FIELDS}):
             row = {f: doc.get(f) for f in cls.DETAIL_FIELDS}
             row['id'] = str(doc.get('id', doc['_id']))
+            row['_id'] = doc['_id']   # 玩家頁面顯示開關用（src/models/visibility.py 的 commodities）
+            row.update({f: doc.get(f) for f in STATE_FIELDS})
             row['minerals'] = by_commodity.get(row['id'], [])
             rows.append(row)
         return sorted(rows, key=lambda r: ((r['code'] or '~').upper(), r['name'] or ''))

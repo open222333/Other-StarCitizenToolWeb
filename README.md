@@ -1112,6 +1112,9 @@ Bed、Display、Door、Button、DockingCollar、LifeSupportVent、WheeledControl
 物品列表每列帶 `same_name`（同名現行物品幾筆，照同一個顯示篩選），玩家頁同名時名稱下面多一行尺寸、等級、class_name，後台標「同名 N 筆」。
 重新統計：`docker compose exec api python -m src.item_same_name_report CF-227 CF-557`（先重跑物品整理，再列同名組數、類型、不顯示原因與指定名稱的每一筆）。
 後台各資料庫頁可以逐筆手動改回顯示（存在 `player_visibility`，同步不會蓋掉）。
+勢力（`faction_master`）與商品（後台「商品資料庫」的 UEX 商品 `uex_commodities`）也有這個欄位：後台勢力、商品資料庫頁多「玩家頁面」欄與篩選；
+不顯示的勢力玩家頁的勢力列表、明細、勢力聲望都看不到（它的任務照任務自己的設定），不顯示的商品不出現在合約分配／航線的貨物選單與
+「商品購買地點」。第一次部署時啟動會自動整批算一次（`visibility.ensure_applied`），之後由勢力、UEX 同步維護。
 
 玩家端的物品類型選單（`/item/types`、`/item/facets`）也只算玩家看得到的物品，選了不會是空的；後台照常看得到全部。
 

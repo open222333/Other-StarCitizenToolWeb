@@ -57,6 +57,13 @@ ensure_indexes()
 from src import storage_check  # noqa: E402
 storage_check.log_startup()
 
+# ── 新加入「玩家頁面顯示」的資料庫（勢力、商品）：第一次部署時整批算一次顯示欄位，之後由同步維護 ──
+try:
+    from src.models import visibility as _visibility  # noqa: E402
+    _visibility.ensure_applied('factions', 'commodities')
+except Exception as _exc:   # noqa: BLE001 — 不擋啟動
+    print(f'[init] 玩家頁面顯示初始化失敗：{_exc}')
+
 # ── 確保系統預設「管理者」使用者模板存在 ──
 admin_tmpl_id = UserTemplate.ensure_defaults()
 

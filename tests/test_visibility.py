@@ -245,3 +245,32 @@ def test_item_list_same_name_and_report(app):
     assert {r['_id']: r['same_name'] for r in rows}['d'] == 2, '後台不篩時算全部'
     r = rep.report()
     assert r['groups'] == 1 and r['extra'] == 1 and r['top'][0] == ('CF-227 Badger Repeater', 2)
+
+
+def test_factions_and_commodities_visibility(client, auth_headers, player_headers):
+    """勢力、商品也可以設「玩家頁面不顯示」：玩家的勢力列表／明細／聲望、貨物選單、可購買商品都不列。"""
+    db = get_db()
+    db['faction_master'].insert_many([
+        {'_id': 'f1', 'name': 'Crusader Security', 'name_lower': 'crusader security', 'is_current': True},
+        {'_id': 'f2', 'name': 'Test Faction', 'name_lower': 'test faction', 'is_current': True},
+    ])
+    db['uex_commodities'].insert_many([{'_id': '1', 'id': 1, 'code': 'AGRI', 'name': 'Agricium'},
+                                       {'_id': '2', 'id': 2, 'code': 'GOLD', 'name': 'Gold'}])
+    db['uex_commodities_prices'].insert_many([
+        {'_id': 'p1', 'id_commodity': 1, 'id_terminal': 9, 'price_buy': 10, 'commodity_name': 'Agricium'},
+        {'_id': 'p2', 'id_commodity': 2, 'id_terminal': 9, 'price_buy': 20, 'commodity_name': 'Gold'}])
+    assert V.ensure_applied('factions', 'commodities') == {'factions': 2, 'commodities': 2}
+    assert V.ensure_applied('factions', 'commodities') == {}, '已經有欄位的不重算'
+    ids = lambda path, h: {r.get('_id') or r.get('id') for r in client.get(path, headers=h).get_json()['data']}  # noqa: E731
+    assert ids('/mission/factions', player_headers) == {'f1'}, '測試用名稱自動不顯示'
+    assert ids('/mission/factions', auth_headers) == {'f1', 'f2'}, '後台全部看得到'
+    # 手動關掉 f1、商品 Gold
+    assert client.put('/item/visibility/factions/f1', json={'player_visible': False}, headers=auth_headers).status_code == 200
+    assert client.get('/mission/factions/f1', headers=player_headers).status_code == 404
+    assert client.get('/mission/factions/f1', headers=auth_headers).status_code == 200
+    assert client.get('/mission/factions/f1/reputation', headers=player_headers).status_code == 404
+    assert client.put('/item/visibility/commodities/2', json={'player_visible': False}, headers=auth_headers).status_code == 200
+    assert {r['name'] for r in client.get('/starmap/nav/commodities', headers=player_headers).get_json()['data']} == {'Agricium'}
+    assert {r['id'] for r in client.get('/player/commodities/buyable', headers=player_headers).get_json()['data']} == {'1'}
+    detail = client.get('/mining/uex-commodities/detail', headers=auth_headers).get_json()['data']
+    assert {r['_id']: r['player_visible'] for r in detail} == {'1': True, '2': False}

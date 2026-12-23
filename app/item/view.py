@@ -1667,7 +1667,7 @@ def cancel_sync_job(key):
                     'message': '已要求停止，跑到下一個進度點就會停下' if state == 'running' else '已取消排隊'})
 
 
-# ── 玩家頁面顯示（藍圖、任務、礦床、礦物、採礦地點、艦船、地點共用，見 src/models/visibility.py）──
+# ── 玩家頁面顯示（藍圖、任務、礦床、礦物、採礦地點、艦船、地點、物品、勢力、商品共用，見 src/models/visibility.py）──
 
 @app_item.route('/visibility/<dataset>/<path:doc_id>', methods=['PUT'])
 @admin_api(*WRITE_ROLES)
@@ -1679,7 +1679,7 @@ def set_player_visibility(dataset, doc_id):
       - Bearer: []
     parameters:
       - {in: path, name: dataset, type: string, required: true,
-         description: "blueprints／missions／mining_deposits／minerals／mining_locations／vehicles／locations"}
+         description: "blueprints／missions／mining_deposits／minerals／mining_locations／vehicles／locations／items／factions／commodities"}
       - {in: path, name: doc_id, type: string, required: true, description: "uuid（礦物是 resource_key）"}
       - in: body
         name: body

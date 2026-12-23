@@ -262,7 +262,8 @@ def commodities() -> list:
         if cached and time.time() - cached[0] < CACHE_TTL:
             return cached[1]
     out, seen = [], set()
-    for r in get_db()['uex_commodities'].find({}, {'id': 1, 'code': 1, 'name': 1}):
+    # 後台設成「玩家頁面不顯示」的商品不列（src/models/visibility.py 的 commodities）
+    for r in get_db()['uex_commodities'].find({'player_visible': {'$ne': False}}, {'id': 1, 'code': 1, 'name': 1}):
         name = (r.get('name') or '').strip()
         if not name or name.lower() in seen:
             continue

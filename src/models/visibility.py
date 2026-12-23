@@ -38,6 +38,9 @@ DATASETS = {
     'vehicles':         ('艦船', 'vehicle_master', 'name'),
     'locations':        ('地點', 'starmap_master', 'name'),
     'items':            ('物品', 'item_master', 'name'),
+    'factions':         ('勢力', 'faction_master', 'name'),
+    # 商品：後台「商品資料庫」（UEX 商品 uex_commodities，_id＝UEX id 字串）；玩家頁的貨物選單、商品購買地點用
+    'commodities':      ('商品', 'uex_commodities', 'name'),
 }
 
 #: 同步項目（src/models/sync_schedule.py 的 SYNC_JOBS）→ 同步完要重新整理的資料庫
@@ -48,6 +51,8 @@ SYNC_JOB_DATASETS = {
     'vehicles': ['vehicles'],
     'locations': ['locations'],
     'items': ['items'],
+    'factions': ['factions'],
+    'uex': ['commodities'],
 }
 
 # ── 自動判斷 ─────────────────────────────────────────────────────
@@ -324,7 +329,26 @@ def set_override(dataset: str, doc_id: str, value, username: str = '') -> Option
     # 其他 worker 最多晚 ttl 秒
     from src.sync_version import clear_ttl_caches
     clear_ttl_caches()
+    if dataset in ('commodities', 'locations'):
+        from src.models import nav   # 航線／合約分配的地點、貨物選單快取（5 分鐘）
+        nav.clear_cache()
     return state
+
+
+def hidden_ids(dataset: str) -> set:
+    """這個資料庫裡玩家頁面不顯示的 _id（量小的資料庫用：勢力、商品）。"""
+    collection = DATASETS[dataset][1]
+    return {d['_id'] for d in get_db()[collection].find({'player_visible': False}, {'_id': 1})}
+
+
+def ensure_applied(*datasets) -> dict:
+    """新加入的資料庫第一次部署時還沒有顯示欄位：有缺的才整批算一次（run.py 啟動時呼叫）。"""
+    out = {}
+    for ds in datasets:
+        collection = DATASETS[ds][1]
+        if collection and get_db()[collection].find_one({'player_visible': {'$exists': False}}, {'_id': 1}):
+            out[ds] = apply(ds)
+    return out
 
 
 # ── 礦物（從礦床成分彙整，沒有自己的文件）──────────────────────────

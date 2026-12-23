@@ -10,6 +10,8 @@
   （見 src/sc_zh.py 的 faction_texts_zh）。
 
   網址參數：?id=<勢力 uuid> 直接展開那一筆（任務資料庫點勢力名稱會跳過來）。
+  「玩家頁面」欄：PlayerVisibleToggle（dataset factions，src/models/visibility.py）；不顯示的勢力玩家頁的勢力列表、
+  勢力聲望都看不到（它發布的任務照任務自己的顯示設定）。
 -->
 <template>
   <div>
@@ -29,6 +31,9 @@
       <AdminSearchField label="任務數" for-id="faction-has-missions" col="col-6 col-md-3 col-xl">
         <SfChoice id="faction-has-missions" v-model="hasMissions" :options="[{ value: '1', label: '有任務' }, { value: '0', label: '沒有任務' }]" label="有任務" />
       </AdminSearchField>
+      <AdminSearchField label="玩家頁面" for-id="faction-visible" col="col-6 col-md-3 col-xl">
+        <SfChoice id="faction-visible" v-model="playerVisible" :options="VISIBLE_CHOICES" label="玩家頁面" />
+      </AdminSearchField>
       <template #options>
         <SfToggle v-model="missingZh">只看沒有中文</SfToggle>
       </template>
@@ -47,11 +52,12 @@
                 <SortTh :sort="fSort" field="is_npc">NPC</SortTh>
                 <SortTh :sort="fSort" field="has_reputation">聲望</SortTh>
                 <SortTh :sort="fSort" field="mission_count" class="text-end">任務數</SortTh>
-                <SortTh :sort="fSort" field="blueprint_mission_count" class="text-end pe-3">給藍圖的任務</SortTh>
+                <SortTh :sort="fSort" field="blueprint_mission_count" class="text-end">給藍圖的任務</SortTh>
+                <SortTh :sort="fSort" field="player_visible" class="pe-3">玩家頁面</SortTh>
               </tr>
             </thead>
             <tbody>
-              <SfStateRow :colspan="8" :loading="loading" :error="loadFailed ? '讀取勢力資料失敗。' : ''"
+              <SfStateRow :colspan="9" :loading="loading" :error="loadFailed ? '讀取勢力資料失敗。' : ''"
                 :empty="!filtered.length" :empty-text="hasActiveFilters ? '沒有符合篩選條件的勢力。' : '尚無勢力資料'" @retry="load">
                 <template v-for="f in fSort.sorted.value" :key="f._id">
                   <tr :ref="el => { if (el) rowEls[f._id] = el }" class="row-click" role="button" tabindex="0"
@@ -78,13 +84,16 @@
                         @click.stop>{{ f.mission_count }}</RouterLink>
                       <span v-else class="text-muted">0</span>
                     </td>
-                    <td class="text-end pe-3">
+                    <td class="text-end">
                       <span v-if="f.blueprint_mission_count">{{ f.blueprint_mission_count }}</span>
                       <span v-else class="text-muted">—</span>
                     </td>
+                    <td class="pe-3">
+                      <PlayerVisibleToggle dataset="factions" :doc-id="f._id" :row="f" />
+                    </td>
                   </tr>
                   <tr v-if="expandedId === f._id">
-                    <td colspan="8" class="detail-cell ps-5 pe-3 py-3">
+                    <td colspan="9" class="detail-cell ps-5 pe-3 py-3">
                       <div class="row g-3">
                         <div class="col-lg-6">
                           <div class="fw-semibold mb-1">說明</div>
@@ -150,6 +159,8 @@ import AdminSearchField from '@/components/AdminSearchField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
+import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
+import { VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
 import { fmtInt, zhPair } from '@/utils/mission'
@@ -165,6 +176,7 @@ const types = ref([])
 const hasReputation = ref('')   // '' 全部／'1' 有／'0' 無
 const hasMissions = ref('')     // '' 全部／'1' 有任務／'0' 沒有任務
 const missingZh = ref(false)
+const playerVisible = ref('')   // '' 全部／'1' 顯示／'0' 不顯示
 
 const expandedId = ref('')
 const detail = ref(null)
@@ -175,7 +187,7 @@ const typeOptions = computed(() =>
   [...new Set(factions.value.map(f => f.faction_type).filter(Boolean))].sort())
 
 const hasActiveFilters = computed(() => !!query.value.trim() || types.value.length > 0
-  || !!hasReputation.value || !!hasMissions.value || missingZh.value)
+  || !!hasReputation.value || !!hasMissions.value || missingZh.value || !!playerVisible.value)
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -184,7 +196,8 @@ const filtered = computed(() => {
     && (!types.value.length || types.value.includes(f.faction_type))
     && (!hasReputation.value || !!f.has_reputation === (hasReputation.value === '1'))
     && (!hasMissions.value || (f.mission_count > 0) === (hasMissions.value === '1'))
-    && (!missingZh.value || !f.name_zh))
+    && (!missingZh.value || !f.name_zh)
+    && (!playerVisible.value || (f.player_visible !== false) === (playerVisible.value === '1')))
 })
 const fSort = useTableSort(filtered)
 
@@ -194,6 +207,7 @@ function resetFilters() {
   hasReputation.value = ''
   hasMissions.value = ''
   missingZh.value = false
+  playerVisible.value = ''
 }
 
 async function load() {

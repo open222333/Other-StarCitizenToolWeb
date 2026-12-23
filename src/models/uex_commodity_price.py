@@ -157,7 +157,11 @@ class UexCommodityPrice:
         """至少在一個終端買得到（price_buy > 0）的商品，附可購買的終端數，依名稱排序。
         只在 UEX 同步後才會變：依 run_id 快取（公開端點，原本每次掃整張價格表）。"""
         from src.sync_version import run_ids
-        return _buyable_cache.get(run_ids('uex'))
+        from src.models.visibility import hidden_ids
+        # 後台設成「玩家頁面不顯示」的商品不列（隨時會改，所以快取之後才過濾）
+        hidden = {str(i) for i in hidden_ids('commodities')}
+        rows = _buyable_cache.get(run_ids('uex'))
+        return [r for r in rows if str(r.get('id')) not in hidden] if hidden else rows
 
     @staticmethod
     def _buyable_commodities() -> list:
