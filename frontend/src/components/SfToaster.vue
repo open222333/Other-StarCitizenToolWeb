@@ -68,7 +68,7 @@ const scifi = computed(() => route.path.startsWith('/player'))
   padding: .7rem .5rem .7rem .85rem; border-radius: .5rem;
   background: var(--t-bg); color: var(--t-text);
   border: 1px solid var(--t-border); border-left: 4px solid rgb(var(--t-c));
-  box-shadow: var(--t-shadow); font-size: .95rem; line-height: 1.5;
+  box-shadow: var(--t-shadow); font-size: var(--sf-fs-sm); line-height: 1.5;
 }
 .sf-toast--success { --t-c: var(--t-success); }
 .sf-toast--warning { --t-c: var(--t-warning); }

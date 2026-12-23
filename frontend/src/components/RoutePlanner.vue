@@ -782,13 +782,13 @@ watch(() => [props.active, route.query.r], ([on, code]) => {
 .rp-switch .form-check-input { width: 2.2em; height: 1.2em; cursor: pointer; }
 .rp-auto { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; padding: .25rem .5rem;
   border: 1px solid var(--sf-border); border-radius: .375rem; background: var(--sf-chip-bg); }
-.rp-path { font-size: 1rem; color: var(--sf-text-muted); }
+.rp-path { font-size: var(--sf-fs-base); color: var(--sf-text-muted); }
 .rp-off .rp-auto, .rp-off .rp-index { opacity: .5; }
 .rp-all { padding-bottom: .4rem; border-bottom: 1px dashed var(--sf-border); }
 .rp-all-label { cursor: pointer; }
 .min-w-0 { min-width: 0; }
 .rp-cargo { border: 1px solid var(--sf-border); border-radius: .5rem; padding: .5rem; }
-.rp-cargo-tag { min-width: 2.5rem; font-size: 1rem; color: var(--sf-text-muted); }
+.rp-cargo-tag { min-width: 2.5rem; font-size: var(--sf-fs-base); color: var(--sf-text-muted); }
 .rp-scu { max-width: 9rem; }
 /* 超寬螢幕（跟 scifi-theme.css 的 .sf-split 同一組條件）：表單分左右兩欄，中間一條分隔線 */
 @media (min-aspect-ratio: 11/5) and (min-width: 1800px) {

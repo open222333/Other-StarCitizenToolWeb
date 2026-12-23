@@ -75,5 +75,11 @@ export const useAuthStore = defineStore('auth', () => {
     return refreshing
   }
 
-  return { token, refreshToken, username, role, isLoggedIn, isAdmin, can, setAuth, clearAuth, tryRefresh }
+  /** 改自己的密碼後後端換發的新 token（舊的全部失效）：只換 token */
+  function updateTokens(data) {
+    if (data?.token) { token.value = data.token; localStorage.setItem(KEYS.token, data.token) }
+    if (data?.refresh_token) { refreshToken.value = data.refresh_token; localStorage.setItem(KEYS.refresh, data.refresh_token) }
+  }
+
+  return { token, refreshToken, username, role, isLoggedIn, isAdmin, can, setAuth, clearAuth, tryRefresh, updateTokens }
 })

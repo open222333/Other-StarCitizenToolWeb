@@ -356,8 +356,10 @@ class Mission:
         from src.scdata import parse_blueprint_pools
 
         ops = []
-        for row in cls._col().find({'raw.blueprints.0': {'$exists': True}},
-                                   {'raw.blueprints': 1, 'blueprint_uuids': 1}):
+        from src.models.master_raw import MISSIONS   # raw 另外存在 mission_master_raw
+        for row in MISSIONS.iter_docs({}, {'blueprint_uuids': 1}, ['blueprints']):
+            if not (row.get('raw') or {}).get('blueprints'):
+                continue
             pools, uuids = parse_blueprint_pools((row.get('raw') or {}).get('blueprints'))
             if uuids != (row.get('blueprint_uuids') or []):
                 ops.append(UpdateOne({'_id': row['_id']}, {'$set': {
@@ -378,8 +380,9 @@ class Mission:
 
         fields = ('title_zh', 'title_key', 'description_zh', 'mission_giver_zh', 'faction_name_zh')
         ops = []
-        for row in cls._col().find({}, {'raw.title': 1, 'raw.description': 1, 'mission_giver': 1,
-                                        'faction_name': 1, **{f: 1 for f in fields}}):
+        from src.models.master_raw import MISSIONS   # raw 另外存在 mission_master_raw
+        for row in MISSIONS.iter_docs({}, {'mission_giver': 1, 'faction_name': 1, **{f: 1 for f in fields}},
+                                      ['title', 'description']):
             raw = row.get('raw') or {}
             texts = mission_text_zh((raw.get('title') or '').strip(), raw.get('description') or '')
             new = {

@@ -227,13 +227,16 @@ class Player:
         try:
             result = cls._col().update_one(
                 {'_id': ObjectId(player_id), 'deleted_at': None},
-                {'$set': {'password': hashed, 'updated_at': datetime.utcnow()}},
+                {'$set': {'password': hashed, 'updated_at': datetime.utcnow()},
+                 '$inc': {'token_version': 1}},   # 之前發的 token 全部失效（src/token_version.py）
             )
         except Exception:
             # player_id 格式不對（不是合法的 ObjectId）—— 呼叫端只需要知道
             # 「沒改到」，不必是 500。呼叫端目前都是後台／玩家自助改密碼，
             # id 來源是 URL 參數或 JWT identity，格式錯就等同「找不到」。
             return False
+        from src import token_version
+        token_version.clear_cache()   # 這個 process 立刻生效（其他 worker 最多晚幾秒）
         return result.matched_count > 0
 
     @classmethod
@@ -295,6 +298,7 @@ class Player:
             )
         except Exception:
             return False
+        # 不動 token_version：已移除的玩家由 player_required／refresh 回 403「帳號已不存在」（訊息比較清楚）
         return result.matched_count > 0
 
     # ── Discord 綁定碼 ───────────────────────────────────────────

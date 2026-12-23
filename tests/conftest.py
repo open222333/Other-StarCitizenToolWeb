@@ -60,7 +60,13 @@ _limiter_mod.limiter = Limiter(
 
 # ─────────────────────────────────────────────────────────────────
 
+import bcrypt
 import pytest
+
+# 測試用最低的 bcrypt 輪數（4）：預設 12 輪一次雜湊約 0.3 秒，註冊＋登入玩家就佔掉測試大半時間。
+# 只影響測試；src/models/user.py、player.py 照樣呼叫 bcrypt.gensalt()。
+_real_gensalt = bcrypt.gensalt
+bcrypt.gensalt = lambda rounds=4, prefix=b'2b': _real_gensalt(4, prefix)
 
 
 @pytest.fixture(scope='session')
@@ -108,6 +114,10 @@ def clean_db():
     vehicle_features.clear_caches()
     from src import storage_check
     storage_check._cache.clear()
+    from src import token_version
+    token_version.clear_cache()
+    from app.item import view as item_view
+    item_view._job_counts_cache.clear()
     from src.models import uex_vehicle_price
     uex_vehicle_price._links_cache.clear()
     from src.models import uex_commodity_price

@@ -86,8 +86,13 @@ class User:
         op = {}
         if set_fields:   op['$set']   = set_fields
         if unset_fields: op['$unset'] = unset_fields
+        if password:
+            op['$inc'] = {'token_version': 1}   # 改密碼：之前發的 token 全部失效（src/token_version.py）
 
         result = cls._col().update_one({'_id': ObjectId(user_id)}, op)
+        if password:
+            from src import token_version
+            token_version.clear_cache()
         return result.matched_count > 0
 
     @classmethod

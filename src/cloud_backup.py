@@ -13,6 +13,9 @@
 排程：後台「資料同步排程」的 cloud_backup（tasks/scdata_sync.py；沒連結就略過）；後台也可以「立即備份」。
 雲端上只留最近 keep 份（預設 14），更舊的丟到垃圾桶（Google 30 天後自動清掉）。
 
+加密（可選）：設了 encrypt_password 就把檔案用 AES-256-GCM 加密（src/backup_crypto.py），檔名多 .enc；
+還原時在後台「資料備份」匯入會要求輸入密碼。密碼存在設定裡（排程要用；後台只顯示有沒有設），遺失＝備份無法還原。
+
 失敗通知：填了 Discord Webhook 的話，超過 alert_days 天（預設 3）沒有成功備份（包含一直沒連結），
 每天最多發一則到那個頻道（check_alert()，排程每次跑「雲端備份」都會檢查，沒連結也會）。
 
@@ -109,6 +112,7 @@ def status() -> dict:
         'has_alert_webhook': bool(d.get('alert_webhook')),
         'masked_alert_webhook': _mask_webhook(d.get('alert_webhook') or ''),
         'last_alert_at': d.get('last_alert_at'),
+        'encrypted': bool(d.get('encrypt_password')),
         'updated_at': d.get('updated_at'),
         'updated_by': d.get('updated_by'),
     }
@@ -135,6 +139,12 @@ def update(data: dict, updated_by: str = '') -> dict:
         if not 1 <= days <= ALERT_DAYS_MAX:
             raise ValueError(f'通知天數要在 1～{ALERT_DAYS_MAX}')
         sets['alert_days'] = days
+    if 'encrypt_password' in data:
+        from src import backup_crypto
+        pw = data['encrypt_password'] if isinstance(data['encrypt_password'], str) else None
+        if pw is None or (pw and not backup_crypto.PASSWORD_MIN <= len(pw) <= backup_crypto.PASSWORD_MAX):
+            raise ValueError(f'加密密碼要 {backup_crypto.PASSWORD_MIN}～{backup_crypto.PASSWORD_MAX} 個字（空字串＝不加密）')
+        sets['encrypt_password'] = pw
     if 'alert_webhook' in data:
         from src.models.discord_news import URL_RE
         url = data['alert_webhook'].strip() if isinstance(data['alert_webhook'], str) else None
@@ -282,13 +292,14 @@ def _ensure_folder(token: str, g: dict, key: str = 'folder_id', name: str = FOLD
 def _upload(token: str, folder: str, name: str, data: bytes) -> str:
     """可續傳上傳（resumable，大檔也行）：先拿上傳網址，再一次送完。回傳檔案 id。"""
     auth = {'Authorization': f'Bearer {token}'}
+    mime = 'application/octet-stream' if name.endswith('.enc') else 'application/gzip'
     res = _http('POST', UPLOAD, params={'uploadType': 'resumable', 'fields': 'id'},
-                headers={**auth, 'X-Upload-Content-Type': 'application/gzip', 'X-Upload-Content-Length': str(len(data))},
-                json={'name': name, 'parents': [folder], 'mimeType': 'application/gzip'})
+                headers={**auth, 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': str(len(data))},
+                json={'name': name, 'parents': [folder], 'mimeType': mime})
     location = res.headers.get('Location') or res.headers.get('location')
     if res.status_code != 200 or not location:
         raise CloudBackupError(f'開始上傳失敗（{res.status_code}）：{res.text[:200]}')
-    res = _http('PUT', location, content=data, headers={**auth, 'Content-Type': 'application/gzip'})
+    res = _http('PUT', location, content=data, headers={**auth, 'Content-Type': mime})
     fid = _json(res).get('id') or ''
     if res.status_code not in (200, 201) or not fid:
         raise CloudBackupError(f'上傳失敗（{res.status_code}）：{res.text[:200]}')
@@ -382,6 +393,12 @@ def run(by: str = '', with_software: bool = True) -> dict:
     try:
         token = _access_token(g)
         data = backup.export_gzip(BACKUP_SETS)
+        if d.get('encrypt_password'):
+            # 加密（src/backup_crypto.py）：還原時在後台「資料備份」匯入會要求輸入密碼
+            from src import backup_crypto
+            data = backup_crypto.encrypt(data, d['encrypt_password'])
+            name += backup_crypto.SUFFIX
+            entry['name'] = name
         folder = _ensure_folder(token, g)
         fid = _upload(token, folder, name, data)
         removed = _prune(token, folder, keep)

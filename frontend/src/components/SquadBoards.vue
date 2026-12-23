@@ -44,7 +44,7 @@
                 <tbody>
                   <tr v-for="b in shownBoards" :key="b.id">
                     <td class="ps-3 sf-stack__title">
-                      <a href="#" class="fw-semibold" @click.prevent="openBoard(b.id)">{{ b.title }}</a>
+                      <span class="fw-semibold">{{ b.title }}</span>
                       <i v-if="b.shared" class="bi bi-link-45deg ms-1 text-muted" title="已開啟分享連結" aria-label="已開啟分享連結"></i>
                     </td>
                     <td data-label="行動時間" class="text-nowrap">{{ fmtEventAt(b.event_at) || '—' }}</td>

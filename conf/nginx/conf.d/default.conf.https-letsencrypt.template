@@ -65,6 +65,9 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Content-Security-Policy "frame-ancestors 'none'" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # 完整 CSP 先 Report-Only 觀察（後台的 API 文件 /apidocs 用 flasgger 的 Swagger UI，可能會有被回報的項目）
+    proxy_hide_header Content-Security-Policy-Report-Only;
+    add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     # HSTS：只在終結 TLS 的這一層加（一年；沒加 includeSubDomains，免得影響其他子網域）
     proxy_hide_header Strict-Transport-Security;
     add_header Strict-Transport-Security "max-age=31536000" always;

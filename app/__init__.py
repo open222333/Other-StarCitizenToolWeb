@@ -120,6 +120,14 @@ def _docs_admin_only(fn):
 
 swagger = Swagger(app, template=template, decorators=[_docs_admin_only])
 jwt = JWTManager(app)
+
+
+@jwt.token_in_blocklist_loader
+def _token_revoked(_header, payload):
+    # 改密碼、移除帳號後，之前發的 token 一律失效（src/token_version.py）
+    from src import token_version
+    return token_version.is_revoked(payload)
+
 limiter.init_app(app)
 
 # CORS origins：

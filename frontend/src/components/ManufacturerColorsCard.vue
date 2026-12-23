@@ -77,7 +77,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { apiFetch } from '@/api'
+import { settingsApi } from '@/api'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { hexLuminance, setManufacturerColors } from '@/utils/manufacturerColors'
@@ -127,7 +127,7 @@ function reset() { rows.value = saved.value.map(newRow) }
 
 async function load() {
   loading.value = true
-  const res = await apiFetch('/item/manufacturer-colors')
+  const res = await settingsApi.manufacturerColors()
   const data = res ? await res.json().catch(() => null) : null
   loading.value = false
   if (!res?.ok || !data?.success) { messageType.value = 'danger'; message.value = data?.message || '讀取失敗。'; return }
@@ -137,7 +137,7 @@ async function load() {
 async function save(colors) {
   saving.value = true
   message.value = ''
-  const res = await apiFetch('/item/manufacturer-colors', { method: 'PUT', body: JSON.stringify({ colors }) })
+  const res = await settingsApi.saveManufacturerColors(colors)
   const data = res ? await res.json().catch(() => null) : null
   saving.value = false
   if (!res?.ok || !data?.success) { messageType.value = 'danger'; message.value = data?.message || '儲存失敗。'; return }

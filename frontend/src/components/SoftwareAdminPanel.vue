@@ -126,7 +126,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { softwareApi } from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import { useAuthStore } from '@/stores/auth'
-import { dateTime } from '@/utils/format'
+import { dateTime, fileSize } from '@/utils/format'
 import { getJson } from '@/utils/getJson'
 import { toast } from '@/utils/toast'
 import { escapeHtml } from '@/utils/html'
@@ -141,12 +141,7 @@ const extensions = ref([])
 const storageError = ref('')
 const confirmRef = ref(null)
 
-const fmtSize = (n) => {
-  if (!n) return '—'
-  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`
-  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(n / 1024))} KB`
-}
+const fmtSize = n => fileSize(n)   // utils/format.js
 
 async function load() {
   loading.value = true

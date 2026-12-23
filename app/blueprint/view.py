@@ -164,6 +164,7 @@ def _my_registered_uuids() -> set:
 
 @app_blueprint.route('/master', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)   # 列表帶 q 是名稱搜尋（邊打邊查）
 def list_master():
     """製造藍圖主檔列表。
     ---

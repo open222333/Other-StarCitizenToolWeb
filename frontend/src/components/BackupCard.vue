@@ -2,7 +2,7 @@
   後台「系統設定」：資料備份（只有 admin 看得到）。匯出／匯入還原「不是同步排程抓來的」資料
   （後台帳號、會員、會員的倉庫／藍圖／艦隊、系統設定、工具網站，可選紀錄），見 src/backup.py、/data/backup/*。
   匯出：勾要哪幾類，下載 .json.gz。匯入：選檔先讀摘要（dry_run），勾要還原哪幾類，按「還原」再按一次「確定還原」才寫入；
-  還原＝整個資料表換成檔案內容（不是合併）。
+  還原＝整個資料表換成檔案內容（不是合併）。雲端備份加密過的檔案（.enc）：後端回 need_password 時出現密碼欄，輸入後再讀一次。
 -->
 <template>
   <div class="card border-0 shadow-sm mb-3">
@@ -30,8 +30,13 @@
         <!-- 匯入還原 -->
         <div class="col-12 col-lg-6">
           <div class="fw-semibold mb-2">匯入還原</div>
-          <input ref="fileEl" type="file" class="form-control form-control-sm" accept=".gz,.json,application/gzip,application/json"
+          <input ref="fileEl" type="file" class="form-control form-control-sm" accept=".gz,.json,.enc,application/gzip,application/json"
             aria-label="選擇備份檔" @change="onFile">
+          <div v-if="needPassword" class="d-flex flex-wrap gap-2 mt-2">
+            <input v-model="password" type="password" autocomplete="off" class="form-control form-control-sm bk-pw"
+              aria-label="備份密碼" placeholder="備份密碼" @keydown.enter="readFile">
+            <button type="button" class="btn btn-sm btn-primary" :disabled="!password || reading" @click="readFile">讀取</button>
+          </div>
           <div v-if="reading" class="text-muted small mt-2">讀取中…</div>
           <template v-if="fileSummary">
             <div class="small text-muted mt-2">匯出時間：{{ fmtTime(fileSummary.exported_at) }}</div>
@@ -63,7 +68,7 @@
 <script setup>
 import { toast } from '@/utils/toast'
 import { onMounted, ref, watch } from 'vue'
-import { apiFetch } from '@/api'
+import { backupApi } from '@/api'
 import { downloadBlob } from '@/utils/download'
 import { dateTime } from '@/utils/format'
 
@@ -96,7 +101,7 @@ function say(text, type = 'success') {
 
 async function loadSets() {
   loading.value = true
-  const res = await apiFetch('/data/backup/sets')
+  const res = await backupApi.sets()
   const data = res ? await res.json().catch(() => null) : null
   loading.value = false
   if (!data?.success) return say(data?.message || '讀取失敗。', 'danger')
@@ -107,8 +112,7 @@ async function loadSets() {
 async function doExport() {
   exporting.value = true
   message.value = ''
-  const qs = exportKeys.value.map(k => `set=${encodeURIComponent(k)}`).join('&')
-  const res = await apiFetch(`/data/backup/export?${qs}`)
+  const res = await backupApi.export(exportKeys.value)
   exporting.value = false
   if (!res?.ok) {
     const data = res ? await res.json().catch(() => null) : null
@@ -120,11 +124,15 @@ async function doExport() {
   say('已匯出。')
 }
 
+const needPassword = ref(false)
+const password = ref('')
+
 function upload(extra) {
   const fd = new FormData()
   fd.append('file', file)
+  if (password.value) fd.append('password', password.value)
   for (const [k, v] of extra) fd.append(k, v)
-  return apiFetch('/data/backup/import', { method: 'POST', body: fd })
+  return backupApi.import(fd)
 }
 
 async function onFile(event) {
@@ -133,12 +141,21 @@ async function onFile(event) {
   importKeys.value = []
   confirming.value = false
   message.value = ''
+  needPassword.value = false
+  password.value = ''
+  if (!file) return
+  readFile()
+}
+
+async function readFile() {
   if (!file) return
   reading.value = true
   const res = await upload([['dry_run', '1']])
   const data = res ? await res.json().catch(() => null) : null
   reading.value = false
+  if (data?.need_password) needPassword.value = true
   if (!data?.success) return say(data?.message || '讀取備份檔失敗。', 'danger')
+  needPassword.value = false
   fileSummary.value = data.data
   importKeys.value = data.data.sets.map(s => s.key)
 }
@@ -155,6 +172,8 @@ async function doRestore() {
   fileSummary.value = null
   importKeys.value = []
   file = null
+  password.value = ''
+  needPassword.value = false
   if (fileEl.value) fileEl.value.value = ''
   loadSets()
 }
@@ -163,3 +182,7 @@ const fmtTime = v => dateTime(v, { empty: '—' })
 
 onMounted(loadSets)
 </script>
+
+<style scoped>
+.bk-pw { max-width: 16rem; }
+</style>

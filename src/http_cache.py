@@ -11,9 +11,11 @@
 from flask import request
 
 #: 加 ETag 的路徑前綴（GET、200、JSON）
-MASTER_PREFIXES = ('/item/', '/mission/', '/mining/', '/blueprint/master', '/starmap/', '/news/tags')
+MASTER_PREFIXES = ('/item/', '/mission/', '/mining/', '/blueprint/master', '/starmap/', '/news/tags',
+                   # 玩家頁的公開資料（跟登入者無關）：中文轉碼代碼表、可購買商品、軟體下載清單、工具網站
+                   '/player/chat-code/', '/player/commodities/buyable', '/player/software', '/player/tool-links')
 #: 不加的（個人或後台、量大又每次不同的）
-EXCLUDE_PREFIXES = ('/item/sync-', '/item/uex-')
+EXCLUDE_PREFIXES = ('/item/sync-', '/item/uex-', '/player/software/download/')
 #: 可以直接用快取一段時間的（秒）
 LONG_CACHE = {'/item/loadout/': 600}
 

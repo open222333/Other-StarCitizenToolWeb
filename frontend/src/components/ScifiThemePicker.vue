@@ -212,7 +212,7 @@ onBeforeUnmount(() => {
   border: 1px solid transparent;
   border-radius: 6px;
   color: var(--sf-text);
-  font-size: .95rem;
+  font-size: var(--sf-fs-sm);
   cursor: pointer;
   text-align: left;
 }

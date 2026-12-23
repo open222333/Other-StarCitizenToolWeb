@@ -360,7 +360,7 @@ const {
 @media (max-width: 767.98px) {
   .myfleet-thumb { width: 5rem; }
 }
-.myfleet-info__item { display: flex; gap: .5rem; font-size: 1rem; min-width: 0; }
+.myfleet-info__item { display: flex; gap: .5rem; font-size: var(--sf-fs-base); min-width: 0; }
 .myfleet-info__label { color: var(--sf-text-muted); white-space: nowrap; }
 .myfleet-info__value { color: var(--sf-text-strong); font-weight: 600; }
 .myfleet-detail { background: var(--sf-panel-2); }

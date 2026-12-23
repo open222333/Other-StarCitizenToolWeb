@@ -2,6 +2,10 @@ from celery.schedules import crontab
 
 timezone = 'Asia/Taipei'
 
+# 任務結果沒有地方讀（派送端只記 task id 拿來終止，見 tasks/scdata_sync.py），不存進 Redis：
+# 原本健康檢查每分鐘、新聞與同步檢查每 5 分鐘各存一筆結果（留 1 天，約 2 千個 key）
+task_ignore_result = True
+
 beat_schedule = {
     # 每天凌晨 3:00 清除 90 天前的操作日誌
     'cleanup-old-logs-daily': {

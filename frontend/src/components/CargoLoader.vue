@@ -220,7 +220,7 @@ const viewShips = computed(() => vehicles.filter(shipOf).map(v => ({
 
 <style scoped>
 .cl-muted { color: var(--sf-text-muted); }
-.cl-cap { font-size: 1rem; color: var(--sf-text-muted); }
+.cl-cap { font-size: var(--sf-fs-base); color: var(--sf-text-muted); }
 .cl-bar { height: .6rem; background: var(--sf-chip-bg); }
 .cl-bar .progress-bar { background: var(--sf-accent); }
 .cl-size { min-width: 3.4rem; gap: .3rem; }

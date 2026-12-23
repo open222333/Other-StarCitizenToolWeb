@@ -9,6 +9,17 @@
 @import "bootstrap/scss/mixins";
 @import "bootstrap/scss/utilities";
 
+// 拿掉網站完全沒用到的工具類群組（2026-12-24 用 grep 掃過 frontend/src、app 的 class）：
+// 工具類原本佔主 CSS 約 67 KB。要用到這些 class 時，把對應的 key 從這裡刪掉就會產生回來。
+$utilities: map-remove(
+  $utilities,
+  "float", "object-fit", "overflow", "overflow-x", "overflow-y", "z-index",
+  "top", "bottom", "start", "end", "translate-middle", "user-select", "font-style",
+  "min-viewport-height", "min-viewport-width", "viewport-width", "max-width", "max-height",
+  "link-opacity", "link-offset", "link-underline", "link-underline-opacity",
+  "column-gap", "row-gap", "rounded-top", "rounded-end", "rounded-bottom", "rounded-start"
+);
+
 @import "bootstrap/scss/root";
 @import "bootstrap/scss/reboot";
 @import "bootstrap/scss/type";

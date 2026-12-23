@@ -8,6 +8,7 @@ from src.models.user_template import UserTemplate
 from src.models.log import Log
 from src.limiter import limiter
 from src.models import login_guard
+from src import token_version
 
 app_auth = Blueprint('auth', __name__)
 
@@ -73,12 +74,12 @@ def login():
     template_id = user.get('template_id')
     resp = {
         'success':     True,
-        'token':       create_access_token(identity=username),
+        'token':       create_access_token(identity=username, additional_claims=token_version.claims(username)),
         'role':        user.get('role', 'viewer'),
         'template_id': str(template_id) if template_id else None,
     }
     if data.get('remember_me'):
-        resp['refresh_token'] = create_refresh_token(identity=username)
+        resp['refresh_token'] = create_refresh_token(identity=username, additional_claims=token_version.claims(username))
 
     Log.create(username, 'login', '登入成功', success=True)
     return jsonify(resp)
@@ -115,7 +116,7 @@ def refresh():
         return jsonify({'success': False, 'message': '使用者不存在'}), 401
     return jsonify({
         'success': True,
-        'token':   create_access_token(identity=username),
+        'token':   create_access_token(identity=username, additional_claims=token_version.claims(username)),
         'role':    user.get('role', 'viewer'),
     })
 

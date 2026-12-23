@@ -55,7 +55,7 @@
 <script setup>
 import { reactive, ref, watch } from 'vue'
 import { getJson } from '@/utils/getJson'
-import { ymd } from '@/utils/format'
+import { fileSize, ymd } from '@/utils/format'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -95,13 +95,7 @@ function groupsOf(sw) {
     return { platform: p, label: list[0].platform_label, latest: list[0], older: list.slice(1) }
   })
 }
-
-const fmtSize = (n) => {
-  if (!n) return ''
-  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`
-  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(n / 1024))} KB`
-}
+const fmtSize = n => fileSize(n, '')
 const metaText = r => [ymd(r.created_at), r.file ? fmtSize(r.file.size) : '外部下載'].filter(Boolean).join(' · ')
 const hrefOf = r => (r.url ? r.url : `/player/software/download/${encodeURIComponent(r.id)}`)
 // 外部網址開新分頁；上傳的檔案直接下載

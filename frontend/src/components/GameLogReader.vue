@@ -158,6 +158,7 @@
 </template>
 
 <script setup>
+import { fileSize as fmtFileSize } from '@/utils/format'
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import SortTh from '@/components/SortTh.vue'
 import { useTableSort } from '@/composables/useTableSort'
@@ -375,10 +376,7 @@ const logSort = useTableSort(rows, { accessors: {
 } })
 const shownRows = computed(() => logSort.sorted.value.slice(0, shownCount.value))
 
-function fmtSize(n) {
-  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(n / 1024))} KB`
-}
+const fmtSize = n => fmtFileSize(n)   // utils/format.js
 
 const fmtClock = d => d.toLocaleTimeString('zh-TW', { hour12: false })
 </script>

@@ -48,7 +48,7 @@ const { close } = useSheet(openRef, dialogEl)
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
   padding: .75rem 1rem; border-bottom: 1px solid var(--sf-border);
 }
-.sfm-title { font-size: 1.15rem; font-weight: 700; margin: 0; color: var(--sf-text-strong); }
+.sfm-title { font-size: var(--sf-fs-md); font-weight: 700; margin: 0; color: var(--sf-text-strong); }
 .sfm-body { padding: 1rem; overflow-y: auto; flex: 1 1 auto; }
 @media (max-width: 767.98px) {
   .sfm-backdrop { padding: 0; }

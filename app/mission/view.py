@@ -36,6 +36,7 @@ def _multi(name: str) -> list:
 
 @app_mission.route('/', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)   # 列表帶 q 是名稱搜尋（邊打邊查）
 def list_missions():
     """任務列表（分頁）。
     ---

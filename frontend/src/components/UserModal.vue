@@ -70,11 +70,13 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import Modal from 'bootstrap/js/dist/modal'
+import { useAuthStore } from '@/stores/auth'
 import { userApi } from '@/api'
 
 defineProps({
   templates: { type: Array, default: () => [] },
 })
+const auth = useAuthStore()
 const emit = defineEmits(['saved'])
 
 const ROLE_LABELS = { admin: '管理員', operator: '操作員', viewer: '檢視者' }
@@ -118,7 +120,10 @@ async function save() {
     let res
     if (editId.value) {
       const payload = { template_id: form.templateId }
-      if (form.password) payload.password = form.password
+      if (form.password) {
+        payload.password = form.password
+        payload.remember_me = !!auth.refreshToken   // 改的是自己的話，後端換發新 token（舊的失效）
+      }
       res = await userApi.update(editId.value, payload)
     } else {
       const username = form.username.trim()
@@ -127,7 +132,7 @@ async function save() {
     }
     if (!res) return
     const data = await res.json()
-    if (data.success) { hide(); emit('saved') }
+    if (data.success) { auth.updateTokens(data); hide(); emit('saved') }
     else { error.value = data.message || '儲存失敗' }
   } finally {
     saving.value = false

@@ -121,10 +121,22 @@ def export_gzip(keys) -> bytes:
     return b''.join(export_stream(keys))
 
 
-def load_file(raw: bytes) -> dict:
-    """讀備份檔（gzip 或純 JSON 都可以），檢查格式。"""
+class PasswordRequired(Exception):
+    """加密的備份檔（雲端備份設了加密密碼，src/backup_crypto.py）：要密碼才能讀。"""
+
+
+def load_file(raw: bytes, password: str = '') -> dict:
+    """讀備份檔（gzip 或純 JSON 都可以；雲端備份加密過的要 password），檢查格式。"""
     if not raw:
         raise BackupError('檔案是空的')
+    from src import backup_crypto
+    if backup_crypto.is_encrypted(raw):
+        if not password:
+            raise PasswordRequired('這是加密的備份檔，請輸入備份密碼')
+        try:
+            raw = backup_crypto.decrypt(raw, password)
+        except backup_crypto.CryptoError as exc:
+            raise BackupError(str(exc)) from exc
     if raw[:2] == b'\x1f\x8b':
         try:
             raw = gzip.decompress(raw)

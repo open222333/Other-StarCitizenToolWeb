@@ -62,7 +62,7 @@
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, ref, watch } from 'vue'
-import { apiFetch } from '@/api'
+import { settingsApi } from '@/api'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import { useAuthStore } from '@/stores/auth'
 import { itemTypeZh, loadItemTypeZh, matchesGroup, setItemTypeGroups } from '@/utils/itemType'
@@ -135,7 +135,7 @@ function applyData(data) {
 
 async function load() {
   loading.value = true
-  const [res, typesRes] = await Promise.all([apiFetch('/item/type-groups'), apiFetch('/item/types')])
+  const [res, typesRes] = await Promise.all([settingsApi.typeGroups(), settingsApi.itemTypes()])
   const data = await readJson(res)
   const types = await readJson(typesRes)
   loading.value = false
@@ -165,7 +165,7 @@ function move(from, to) {
 async function save(groups) {
   saving.value = true
   message.value = ''
-  const res = await apiFetch('/item/type-groups', { method: 'PUT', body: JSON.stringify({ groups }) })
+  const res = await settingsApi.saveTypeGroups(groups)
   const data = await readJson(res)
   saving.value = false
   if (!res?.ok || !data?.success) {

@@ -102,7 +102,7 @@ function pickPage(on) {
 .ibp-list { border: 1px solid var(--sf-border); border-radius: .5rem; overflow: hidden; }
 .ibp-row {
   display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) 12rem 3.5rem 3.5rem; gap: .5rem; align-items: center;
-  padding: .4rem .75rem; margin: 0; border-top: 1px solid var(--sf-border); cursor: pointer; font-size: 1rem;
+  padding: .4rem .75rem; margin: 0; border-top: 1px solid var(--sf-border); cursor: pointer; font-size: var(--sf-fs-base);
 }
 .ibp-row:first-child { border-top: 0; }
 .ibp-row:hover { background: var(--sf-chip-bg); }

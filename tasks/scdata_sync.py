@@ -255,10 +255,15 @@ def _row_signature(row: dict) -> str:
 
 
 def _cached_details(col, partial_keys, scope: dict) -> dict:
-    """上次抓過明細的 {uuid: (指紋, 抓的時間, {明細欄位: 原始值})}；明細欄位從 raw 取（mapper 會照原樣再解析一次）。"""
-    proj = {'_detail': 1, **{f'raw.{k}': 1 for k in partial_keys}}
+    """上次抓過明細的 {uuid: (指紋, 抓的時間, {明細欄位: 原始值})}；明細欄位從 raw 取（mapper 會照原樣再解析一次）。
+    raw 拆到 <主檔>_raw 的（src/models/master_raw.py）從那邊讀。"""
+    from src.models import master_raw
+    store = master_raw.STORES.get(col.name)
+    filt = {**scope, '_detail.sig': {'$exists': True}}
+    docs = (store.iter_docs(filt, {'_detail': 1}, list(partial_keys)) if store
+            else col.find(filt, {'_detail': 1, **{f'raw.{k}': 1 for k in partial_keys}}))
     out = {}
-    for d in col.find({**scope, '_detail.sig': {'$exists': True}}, proj):
+    for d in docs:
         raw = d.get('raw') or {}
         if all(k in raw for k in partial_keys):
             out[d['_id']] = (d['_detail'].get('sig'), d['_detail'].get('at'), {k: raw[k] for k in partial_keys})
@@ -274,9 +279,10 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
     history_ops: list = []
     raw_ops: list = []
     seen = written = skipped = 0
-    # 物品主檔的 raw 另外存在 item_master_raw（src/models/item_raw.py），主檔那筆 $unset 掉
-    from src.models import item_raw
-    split_raw = collection_name == item_raw.MASTER
+    # 物品、任務主檔的 raw 另外存在 <主檔>_raw（src/models/master_raw.py），主檔那筆 $unset 掉
+    from src.models import master_raw
+    raw_store = master_raw.STORES.get(collection_name)
+    split_raw = raw_store is not None
 
     logger.info('scdata_sync: 同步 %s -> %s', resource, collection_name)
 
@@ -332,7 +338,7 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
 
         update = {'$set': doc, '$setOnInsert': {'first_seen_at': stamp}}
         if split_raw and 'raw' in doc:
-            raw_ops.append(item_raw.save_ops(doc['_id'], doc.pop('raw')))
+            raw_ops.append(raw_store.save_ops(doc['_id'], doc.pop('raw')))
             update['$unset'] = {'raw': ''}
         main_ops.append(UpdateOne({'_id': doc['_id']}, update, upsert=True))
 
@@ -354,22 +360,24 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
             ))
 
         if len(main_ops) >= BULK_SIZE:
-            _flush(item_raw.COLLECTION, raw_ops)   # 先寫 raw，主檔才 $unset
+            if split_raw:
+                _flush(raw_store.COLLECTION, raw_ops)   # 先寫 raw，主檔才 $unset
             written += _flush(collection_name, main_ops)
             _flush(history_name, history_ops)
             main_ops, history_ops, raw_ops = [], [], []
 
-    _flush(item_raw.COLLECTION, raw_ops)
+    if split_raw:
+        _flush(raw_store.COLLECTION, raw_ops)
     written += _flush(collection_name, main_ops)
     _flush(history_name, history_ops)
     if split_raw:
         # 這輪沒碰到的（已下架的舊物品）raw 還在主檔：一起搬（第一次部署後跑一次，之後幾乎沒有要搬的）
         try:
-            moved = item_raw.migrate()
+            moved = raw_store.migrate()
             if moved['moved']:
-                logger.info('scdata_sync: item_master 的 raw 搬到 item_master_raw %d 筆', moved['moved'])
+                logger.info('scdata_sync: %s 的 raw 搬到 %s %d 筆', collection_name, raw_store.COLLECTION, moved['moved'])
         except Exception:
-            logger.exception('scdata_sync: 搬移 item_master raw 失敗（不影響同步）')
+            logger.exception('scdata_sync: 搬移 %s raw 失敗（不影響同步）', collection_name)
     try:
         _prune_versions(db[history_name])
     except Exception:

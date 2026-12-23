@@ -388,7 +388,7 @@ import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, ref, watch } from 'vue'
-import { apiFetch } from '@/api'
+import { aiApi } from '@/api'
 import { dateTime } from '@/utils/format'
 
 const cfg = ref(null)
@@ -527,14 +527,14 @@ const providerLabel = key => cfg.value?.providers.find(p => p.key === key)?.labe
 
 async function load() {
   loading.value = true
-  const { body: data } = await getJson(apiFetch, '/data/ai/config')
+  const { body: data } = await getJson(() => aiApi.config(), '')
   loading.value = false
   if (!data?.success) return say(data?.message || '讀取失敗。', 'danger')
   applyCfg(data.data)
 }
 
 async function loadModels() {
-  const { body: data } = await getJson(apiFetch, '/data/ai/models')
+  const { body: data } = await getJson(() => aiApi.models(), '')
   if (!data?.success) return
   models.value = data.data.rows
   modelsSyncedAt.value = data.data.synced_at
@@ -542,7 +542,7 @@ async function loadModels() {
 
 async function syncModels() {
   modelsSyncing.value = true
-  const { body: data } = await getJson(apiFetch, '/data/ai/models/sync', { method: 'POST' })
+  const { body: data } = await getJson(() => aiApi.syncModels(), '')
   modelsSyncing.value = false
   if (!data?.success) return say(data?.message || '更新失敗。', 'danger')
   await loadModels()
@@ -554,7 +554,7 @@ async function syncModels() {
 
 // 測試完只更新各供應商的狀態（冷卻、今天次數），不要蓋掉還沒儲存的表單
 async function refreshRuntime() {
-  const { body: data } = await getJson(apiFetch, '/data/ai/config')
+  const { body: data } = await getJson(() => aiApi.config(), '')
   if (!data?.success || !cfg.value) return
   // 模型清單更新後「已停用」可能變了：只同步這個旗標，不動表單其他欄位
   const disabled = Object.fromEntries(data.data.providers.map(p => [p.key, p.model_disabled]))
@@ -585,14 +585,11 @@ async function save() {
       })),
     }
   }
-  const { body: data } = await getJson(apiFetch, '/data/ai/config', {
-    method: 'PUT',
-    body: JSON.stringify({ enabled: f.enabled, order: f.providers.map(p => p.key), user_per_minute: f.user_per_minute,
+  const { body: data } = await getJson(() => aiApi.saveConfig({ enabled: f.enabled, order: f.providers.map(p => p.key), user_per_minute: f.user_per_minute,
       user_per_day: f.user_per_day, user_per_minute_on: f.user_per_minute_on, user_per_day_on: f.user_per_day_on,
       conversation_minutes: f.conversation_minutes, concurrency: f.concurrency, strategy: f.strategy, providers,
       rules: f.rules.trim() === cfg.value.default_rules.trim() ? '' : f.rules,
-      search: { provider: f.search.provider, monthly_limit: f.search.monthly_limit, ...(f.search.newKey.trim() ? { api_key: f.search.newKey.trim() } : {}) } }),
-  })
+      search: { provider: f.search.provider, monthly_limit: f.search.monthly_limit, ...(f.search.newKey.trim() ? { api_key: f.search.newKey.trim() } : {}) } }), '')
   saving.value = false
   if (!data?.success) return say(data?.message || '儲存失敗。', 'danger')
   applyCfg(data.data)
@@ -604,7 +601,7 @@ async function test() {
   testing.value = true
   testResult.value = null
   message.value = ''
-  const { body: data } = await getJson(apiFetch, '/data/ai/test', { method: 'POST', body: JSON.stringify({ question: question.value }) })
+  const { body: data } = await getJson(() => aiApi.test({ question: question.value }), '')
   testing.value = false
   if (!data?.success) return say(data?.message || '測試失敗。', 'danger')
   testResult.value = data.data
@@ -628,19 +625,18 @@ async function testSearch() {
   if (!searchQuery.value.trim() || searching.value) return
   searching.value = true
   searchResult.value = null
-  const { body: data } = await getJson(apiFetch, '/data/ai/search-test', { method: 'POST',
-    body: JSON.stringify({ query: searchQuery.value, scope: searchScope.value }) })
+  const { body: data } = await getJson(() => aiApi.searchTest({ query: searchQuery.value, scope: searchScope.value }), '')
   searching.value = false
   if (!data?.success) return toast(data?.message || '搜尋失敗。', 'danger')
   searchResult.value = data.data
   // 只更新本月用量，不動還沒儲存的表單
-  const r2 = await apiFetch('/data/ai/config')
+  const r2 = await aiApi.config()
   const d2 = r2 ? await r2.json().catch(() => null) : null
   if (d2?.success && cfg.value) cfg.value.search = d2.data.search
 }
 
 async function loadLogs() {
-  const { body: data } = await getJson(apiFetch, '/data/ai/logs?limit=30')
+  const { body: data } = await getJson(() => aiApi.logs(30), '')
   logs.value = data?.success ? data.data : []
 }
 function toggleLogs() {

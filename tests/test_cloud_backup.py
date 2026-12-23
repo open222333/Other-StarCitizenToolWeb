@@ -188,3 +188,31 @@ def test_software_files_and_alert(client, auth_headers, google, monkeypatch, tmp
     assert cloud_backup.run('schedule')['software'] == {'uploaded': 0, 'bytes': 0}, '傳過的不重傳'
     # 成功過：之後 3 天內不通知
     assert not cloud_backup.check_alert(datetime.utcnow() + timedelta(days=2))
+
+
+def test_encrypted_backup_roundtrip(client, auth_headers, google):
+    """設了加密密碼：上傳 .enc 檔；後台匯入要密碼（need_password），密碼錯不行、對的可以讀。"""
+    import io
+    from src import backup_crypto
+    assert client.put('/data/cloud-backup', headers=auth_headers, json={'encrypt_password': 'short'}).status_code == 400
+    assert client.put('/data/cloud-backup', headers=auth_headers, json={'encrypt_password': 'correct horse'}).status_code == 200
+    assert client.get('/data/cloud-backup', headers=auth_headers).get_json()['data']['encrypted'] is True
+    state = _connect(client, auth_headers)
+    client.get(f'/data/cloud-backup/google/callback?code=c&state={state}')
+    res = client.post('/data/cloud-backup/run', headers=auth_headers).get_json()['data']['result']
+    assert res['name'].endswith('.json.gz.enc') and backup_crypto.is_encrypted(google.uploaded)
+
+    def imp(password=None):
+        data = {'file': (io.BytesIO(google.uploaded), res['name']), 'dry_run': '1'}
+        if password is not None:
+            data['password'] = password
+        return client.post('/data/backup/import', headers=auth_headers, data=data,
+                           content_type='multipart/form-data').get_json()
+    assert imp()['need_password'] is True
+    bad = imp('wrong password')
+    assert not bad['success'] and '密碼不對' in bad['message']
+    ok = imp('correct horse')
+    assert ok['success'] and {s['key'] for s in ok['data']['sets']} == {'players', 'player_data'}
+    # 關掉加密
+    client.put('/data/cloud-backup', headers=auth_headers, json={'encrypt_password': ''})
+    assert client.get('/data/cloud-backup', headers=auth_headers).get_json()['data']['encrypted'] is False

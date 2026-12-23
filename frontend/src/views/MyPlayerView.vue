@@ -435,7 +435,8 @@
     <!-- ══════════ 內容區（滿版） ══════════ -->
     <div class="scifi-body sf-split">
     <SfState v-if="loadingPlayer || playerError" class="mb-3" :loading="loadingPlayer" :error="playerError" @retry="loadPlayer" />
-    <MyWarehousePane />
+    <!-- 艦長室三個面板第一次用到才載入（主 chunk 變小）；藍圖、艦隊的搜尋卡也會 Teleport 到資料庫 › 藍圖／艦船 -->
+    <MyWarehousePane v-if="paneOnce('warehouse')" />
 
 
     <!-- ══════════ 資料庫：搜尋條件、排序、頁碼、展開的那一筆都記在網址上（composables/useUrlSync.js），
@@ -515,7 +516,7 @@
       :vehicle-facets="vehicleFacets" :vehicle-size-options="vehicleSizeOptions" :manufacturer-options="manufacturerOptions" />
 
 
-    <MyBlueprintsPane />
+    <MyBlueprintsPane v-if="paneOnce('blueprints') || paneOnce('bpdata')" />
 
     <!-- ══════════ 任務（唯讀任務資料庫；藍圖欄標出自己已登記幾張，見 components/MissionBrowser.vue）══════════ -->
     <!-- 任務 › 共用搜尋：名稱即時篩；類型／勢力／星系／合法性／條件手機收進「篩選」面板。
@@ -584,7 +585,7 @@
         @registered="onBulkRegistered" @faction="openFactionRep" />
     </div>
 
-    <MyFleetPane />
+    <MyFleetPane v-if="paneOnce('fleet') || paneOnce('vehicles')" />
     <MyWishlistPane v-if="!isGuest && paneOnce('wishlist')" />
 
     <!-- ══════════ 礦物參考查詢 ══════════ -->
@@ -672,7 +673,8 @@
     :loc-zh="locZh" :home-location="homeLocation" :history="history" :type-options="itemTypeOptions"
     :dismantle-options="dismantleOptions" @done="onStockDone" />
   <BlueprintQualityModal v-if="bpQualityMounted" ref="bpQualityInst" :fetcher="playerAuth.playerFetch" />
-  <BlueprintMissionsModal ref="bpMissionsRef" :fetcher="playerAuth.playerFetch" :registered-uuids="isGuest ? null : myBlueprintUuids" />
+  <BlueprintMissionsModal v-if="bpMissionsMounted" ref="bpMissionsInst" :fetcher="playerAuth.playerFetch"
+    :registered-uuids="isGuest ? null : myBlueprintUuids" />
 
   <!-- ══════════ 手機底部導覽列（上方分頁列在手機上藏起來）：常用的四個＋「更多」 ══════════ -->
   <nav v-if="isPhone" class="sf-bottom-nav" aria-label="主分頁">
@@ -770,7 +772,6 @@ const CommodityBuyFinder = defineAsyncComponent(() => import('@/components/Commo
 const FactionReputation = defineAsyncComponent(() => import('@/components/FactionReputation.vue'))
 const PlayerHoldersSearch = defineAsyncComponent(() => import('@/components/PlayerHoldersSearch.vue'))
 const FleetImport = defineAsyncComponent(() => import('@/components/FleetImport.vue'))
-import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import { blueprintTypeLabel, blueprintTypeOptions as blueprintTypeOptionsOf } from '@/utils/blueprintOutputType'
@@ -784,9 +785,9 @@ import { dateTime as formatTs } from '@/utils/format'
 import { useMyFleet } from '@/composables/useMyFleet'
 import { useMyInventory } from '@/composables/useMyInventory'
 import { useMyBlueprintList } from '@/composables/useMyBlueprintList'
-import MyWarehousePane from '@/components/MyWarehousePane.vue'
-import MyBlueprintsPane from '@/components/MyBlueprintsPane.vue'
-import MyFleetPane from '@/components/MyFleetPane.vue'
+const MyWarehousePane = defineAsyncComponent(() => import('@/components/MyWarehousePane.vue'))
+const MyBlueprintsPane = defineAsyncComponent(() => import('@/components/MyBlueprintsPane.vue'))
+const MyFleetPane = defineAsyncComponent(() => import('@/components/MyFleetPane.vue'))
 
 // 倉庫（共用篩選、物品庫存、庫存紀錄；composables/useMyInventory.js）
 const myInventoryState = useMyInventory({ get playerAuth() { return playerAuth }, get locLabel() { return locLabel }, get historyOpen() { return historyOpen }, get loadHistory() { return loadHistory } })
@@ -817,9 +818,11 @@ const playerAuth = usePlayerAuthStore()
 const isGuest = computed(() => !playerAuth.isLoggedIn)
 
 // 點藍圖名稱看解鎖任務（「我的藍圖」「查詢 › 持有藍圖」共用一個彈窗）
-const bpMissionsRef = ref(null)
+// 第一次點才載入（useLazyComponent，同 StockWizard）
+const bpMissions = useLazyComponent(() => import('@/components/BlueprintMissionsModal.vue'), ['open'])
+const { component: BlueprintMissionsModal, mounted: bpMissionsMounted, inst: bpMissionsInst, proxy: bpMissionsRef } = bpMissions
 function openBpMissions(bp) {
-  bpMissionsRef.value?.open(bp)
+  bpMissionsRef.open(bp)
 }
 const scifiTheme = useScifiThemeStore()
 
@@ -1177,6 +1180,15 @@ function loadForTab(tab, sub) {
   // 艦隊、航線、貨艙網格、配裝模擬、戰術小隊（機庫的船排前面）、資料庫 › 艦船（標已登記）
   if ((pane === 'fleet' || pane === 'vehicles' || tab === 'route' || pane === 'cargo' || pane === 'loadout' || pane === 'squads')
     && !fleetLoaded.value) loadFleet()
+  // 自己的庫存：倉庫、維克洛（比對持有數量）才用得到；地點清單只有倉庫（篩選、新增／異動視窗）用
+  if ((pane === 'warehouse' || pane === 'wikelo') && !inventoryLoaded.value) {
+    inventoryLoaded.value = true
+    loadMyInventory()
+  }
+  if (pane === 'warehouse' && !locationsLoaded) {
+    locationsLoaded = true
+    loadLocations()
+  }
   // 倉庫搜尋卡的「物品類型」「拆解材料」選項
   if (pane === 'warehouse' && !itemTypes.value.length) loadItemTypes()
   if (pane === 'warehouse' && !dismantleMaterials.value.length) loadDismantleMaterials()
@@ -1294,12 +1306,15 @@ async function changePassword() {
   try {
     const res = await playerAuth.playerFetch('/player/me/password', {
       method: 'PUT',
-      body: JSON.stringify({ current_password: current, new_password: next }),
+      // 只有原本有「記住我」才要新的 refresh token
+      body: JSON.stringify({ current_password: current, new_password: next, remember_me: !!playerAuth.refreshToken }),
     })
     if (!res) { pwError.value = '網路錯誤，請稍後再試'; return }
     const data = await res.json().catch(() => null)
     if (res.ok && data?.success) {
-      toast('密碼已更新')
+      // 改密碼後其他裝置都會被登出；這個分頁換成後端發的新 token 繼續用
+      playerAuth.updateTokens(data)
+      toast('密碼已更新，其他裝置需要重新登入')
       pwForm.current_password = ''
       pwForm.new_password = ''
       pwForm.confirm_password = ''
@@ -1384,6 +1399,8 @@ async function loadTabConfig() {
 // 地點資料庫裡「可存放」的地點（/starmap/storage-locations，即使還沒有人登記過庫存
 // 也能選）。地點資料還沒同步時退回翻譯表裡的遊戲地點名稱。
 const locations = ref([])
+let locationsLoaded = false   // 第一次進倉庫才載（loadForTab）
+const inventoryLoaded = ref(false)
 async function loadLocations() {
   const [res, storage] = await Promise.all([
     playerAuth.playerFetch('/inventory/locations'),
@@ -1680,8 +1697,8 @@ onMounted(() => {
     loadTabConfig()
   } else {
     loadPlayer()
-    loadLocations()
-    loadMyInventory()
+    // 倉庫的庫存、地點清單改成進「倉庫」（或維克洛要比對持有數量）才載，見 loadForTab；
+    // 原本不管停在哪個分頁都先打 /player/inventory、/inventory/locations、/starmap/storage-locations
     loadBlueprints()
   }
   // 直接以 ?tab=blueprints / ?tab=search&sub=blueprints 開場時補載
@@ -1799,7 +1816,7 @@ provide('myPlayerPage', {
 
 <style scoped>
 /* 沒登入點到會員功能分頁的登入提示 */
-.stock-paste-raw { font-size: 1rem; color: var(--sf-text-muted); }
+.stock-paste-raw { font-size: var(--sf-fs-base); color: var(--sf-text-muted); }
 /* 工具網站分組（列的樣式在 scifi-theme.css 的 .sf-tree-*） */
 .holder-ship { margin-bottom: .4rem; }
 .myfleet-qty { width: 9.5rem; }

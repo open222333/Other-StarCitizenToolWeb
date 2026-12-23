@@ -87,7 +87,17 @@ def update_user(user_id):
     if not User.update(user_id, password=password, role=role, template_id=template_id):
         return jsonify({'success': False, 'message': '使用者不存在'}), 404
 
-    return jsonify({'success': True})
+    resp = {'success': True}
+    # 改密碼會讓那個帳號之前的 token 全部失效（src/token_version.py）；改的是自己的話換發新的，不用重新登入
+    me = User.find_by_username(get_jwt_identity())
+    if password and me and str(me['_id']) == str(user_id):
+        from flask_jwt_extended import create_access_token, create_refresh_token
+        from src import token_version
+        claims = token_version.claims(me['username'])
+        resp['token'] = create_access_token(identity=me['username'], additional_claims=claims)
+        if data.get('remember_me'):
+            resp['refresh_token'] = create_refresh_token(identity=me['username'], additional_claims=claims)
+    return jsonify(resp)
 
 
 @app_user.route('/<user_id>', methods=['DELETE'])

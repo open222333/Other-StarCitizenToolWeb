@@ -292,7 +292,7 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 .spb-tl__title { margin: 18px 0 10px 6.25rem; font-size: var(--sf-fs-sm); font-weight: 600; color: var(--sf-text-muted); }
 .spb-tl__lane--chart { align-items: stretch; }
 .spb-tl__label--y { position: relative; }
-.spb-tl__ytick { position: absolute; right: 0; transform: translateY(50%); font-size: .75rem; line-height: 1; color: var(--sf-text-muted); white-space: nowrap; }
+.spb-tl__ytick { position: absolute; right: 0; transform: translateY(50%); font-size: var(--sf-fs-xs); line-height: 1; color: var(--sf-text-muted); white-space: nowrap; }
 .spb-tl__track--price { height: 120px; background: none; border-radius: 0; }
 .spb-tl__track--days { height: 56px; background: none; border-radius: 0; border-bottom: 1px solid var(--sf-border); }
 .spb-tl__grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--sf-border); opacity: .6; }
@@ -307,7 +307,7 @@ onMounted(() => { loadShipPrices(props.fetcher) })
 .spb-tl__bar:hover, .spb-tl__bar:focus-visible { outline: 2px solid var(--sf-text-strong, #fff); outline-offset: 1px; }
 .spb-tl__lane--axis { margin-bottom: 0; }
 .spb-tl__track--axis { height: 1.2rem; background: none; border-top: 1px solid var(--sf-border); border-radius: 0; }
-.spb-tl__tick { position: absolute; top: 2px; font-size: .75rem; color: var(--sf-text-muted); padding-left: 3px; border-left: 1px solid var(--sf-border); line-height: 1; }
+.spb-tl__tick { position: absolute; top: 2px; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); padding-left: 3px; border-left: 1px solid var(--sf-border); line-height: 1; }
 .spb-tl__readout { margin-left: 6.25rem; margin-top: .25rem; min-height: 1.5rem; font-size: var(--sf-fs-sm); color: var(--sf-text-strong, var(--sf-text)); }
 @media (max-width: 767.98px) {
   .spb-tl__label { flex-basis: 4.5rem; font-size: var(--sf-fs-xs); }

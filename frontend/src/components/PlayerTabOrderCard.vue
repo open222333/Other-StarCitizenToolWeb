@@ -86,7 +86,7 @@
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { apiFetch } from '@/api'
+import { settingsApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { PLAYER_TABS, normalizeTabAccess, orderSubTabs, orderTabs, subKey } from '@/utils/playerTabs'
 
@@ -166,7 +166,7 @@ async function readJson(res) {
 
 async function load() {
   loading.value = true
-  const res = await apiFetch('/player/settings/tab-order')
+  const res = await settingsApi.tabOrder()
   const data = await readJson(res)
   loading.value = false
   if (!res?.ok || !data?.success) {
@@ -227,7 +227,7 @@ function onDrop(i) {
 async function save(keys, accessMap) {
   saving.value = true
   message.value = ''
-  const res = await apiFetch('/player/settings/tab-order', { method: 'PUT', body: JSON.stringify({ tab_order: keys, tab_access: { ...accessMap } }) })
+  const res = await settingsApi.saveTabOrder({ tab_order: keys, tab_access: { ...accessMap } })
   const data = await readJson(res)
   saving.value = false
   if (!res?.ok || !data?.success) {

@@ -320,6 +320,10 @@ def set_override(dataset: str, doc_id: str, value, username: str = '') -> Option
     state = _state(dataset, doc, value, ctx)
     if collection:
         get_db()[collection].update_one({'_id': doc_id}, {'$set': state})
+    # 篩選選項、礦物資料這些依同步版本的短期快取（src/sync_version.py VersionedTtlCache）：這個 process 立刻重算，
+    # 其他 worker 最多晚 ttl 秒
+    from src.sync_version import clear_ttl_caches
+    clear_ttl_caches()
     return state
 
 

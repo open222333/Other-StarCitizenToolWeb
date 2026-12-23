@@ -14,7 +14,7 @@ from flask_jwt_extended import (
     get_jwt, get_jwt_identity, jwt_required,
 )
 
-from src import WMS_SCOPE_ID
+from src import WMS_SCOPE_ID, token_version
 from src.limiter import limiter
 from src.timeutil import iso_utc
 from src.models.inventory import OWNER_PLAYER, Inventory, StockError
@@ -320,6 +320,7 @@ def set_player_password(player_id):
 
 @app_player.route('/register', methods=['POST'])
 @limiter.limit('10 per minute')
+@limiter.limit('20 per day')   # 同一個 IP 一天最多註冊 20 個帳號（擋灌帳號）
 def register_player():
     """玩家自助註冊：暱稱、遊戲ID（唯一）、密碼。註冊完成即可用 /player/login 登入。"""
     data = request.get_json(silent=True) or {}
@@ -386,7 +387,7 @@ def login_player():
     login_guard.clear('player', star_citizen_id)
 
     identity = _player_identity(star_citizen_id)
-    claims = {PLAYER_CLAIM: True}
+    claims = {PLAYER_CLAIM: True, **token_version.claims(identity)}
     resp = {
         'success':         True,
         'token':           create_access_token(identity=identity, additional_claims=claims),
@@ -417,7 +418,8 @@ def refresh_player():
 
     return jsonify({
         'success': True,
-        'token':   create_access_token(identity=identity, additional_claims={PLAYER_CLAIM: True}),
+        'token':   create_access_token(identity=identity,
+                                       additional_claims={PLAYER_CLAIM: True, **token_version.claims(identity)}),
     })
 
 
@@ -471,7 +473,10 @@ def chat_code_dictionary():
         description: 從來沒有成功下載過，也下載不到
     """
     try:
-        return jsonify({'success': True, 'data': get_chat_code_dictionary()})
+        res = jsonify({'success': True, 'data': get_chat_code_dictionary()})
+        # 代碼表一天才更新一次（伺服器快取 24 小時）：瀏覽器直接用 1 小時，之後靠 ETag 確認（src/http_cache.py）
+        res.headers['Cache-Control'] = 'public, max-age=3600'
+        return res
     except ChatCodeError as err:
         return jsonify({'success': False, 'message': str(err)}), 503
 
@@ -714,7 +719,13 @@ def change_my_password():
         return jsonify({'success': False, 'message': '目前密碼不正確'}), 400
 
     Player.set_password(player['_id'], new_password)
-    return jsonify({'success': True})
+    # 改密碼會讓之前所有裝置的 token 失效（src/token_version.py）；這個分頁換發新的繼續用
+    identity = _player_identity(scid)
+    claims = {PLAYER_CLAIM: True, **token_version.claims(identity)}
+    resp = {'success': True, 'token': create_access_token(identity=identity, additional_claims=claims)}
+    if data.get('remember_me', True):
+        resp['refresh_token'] = create_refresh_token(identity=identity, additional_claims=claims)
+    return jsonify(resp)
 
 
 

@@ -50,6 +50,7 @@ def _paging() -> tuple:
 
 @app_item.route('/', methods=['GET'])
 @public_api
+@limiter.limit(SEARCH_LIMIT)   # 列表帶 q 是名稱搜尋（邊打邊查）
 def list_items():
     """物品主檔列表（後台「物品」、玩家頁「倉庫 › 物品資料」）。
 
@@ -1248,8 +1249,17 @@ def sync_run_detail(run_id):
     return jsonify({'success': True, 'data': run})
 
 
+#: _job_counts() 的快取：筆數只在同步後才變（排程頁同步中每 3 秒輪詢，原本每次 9 個 count_documents）
+_COUNT_JOBS = ('translations', 'items', 'vehicles', 'commodities', 'blueprints', 'factions', 'missions',
+               'mining', 'locations', 'uex')
+
+
 def _job_counts() -> dict:
-    """各同步項目目前在資料庫裡的筆數（排程頁顯示用）。"""
+    """各同步項目目前在資料庫裡的筆數（排程頁顯示用），依這幾個項目最後的 run_id 快取。"""
+    return _job_counts_cache.get(run_ids(*_COUNT_JOBS))
+
+
+def _count_jobs_now() -> dict:
     from src.models import translation as T
     from src.models.item import BlueprintMaster
     from src.models.mining import MiningDeposit
@@ -1268,6 +1278,10 @@ def _job_counts() -> dict:
         'locations': Starmap.count_current(),
         'uex': get_db()['uex_items'].estimated_document_count(),
     }
+
+
+from src.sync_version import LatestCache as _LatestCache  # noqa: E402
+_job_counts_cache = _LatestCache(_count_jobs_now)
 
 
 def _serialize_job(job: dict, running: set, counts: dict) -> dict:

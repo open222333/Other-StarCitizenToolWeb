@@ -31,6 +31,18 @@ export const usePlayerAuthStore = defineStore('playerAuth', () => {
     else localStorage.removeItem(KEYS.refresh)
   }
 
+  /** 改密碼後後端換發的新 token（舊的全部失效，見後端 src/token_version.py）：只換 token，其他不動 */
+  function updateTokens(data) {
+    if (data?.token) {
+      token.value = data.token
+      localStorage.setItem(KEYS.token, data.token)
+    }
+    if (data?.refresh_token) {
+      refreshToken.value = data.refresh_token
+      localStorage.setItem(KEYS.refresh, data.refresh_token)
+    }
+  }
+
   function clearAuth() {
     token.value = refreshToken.value = starCitizenId.value = nickname.value = ''
     Object.values(KEYS).forEach(k => localStorage.removeItem(k))
@@ -99,6 +111,6 @@ export const usePlayerAuthStore = defineStore('playerAuth', () => {
 
   return {
     token, refreshToken, starCitizenId, nickname,
-    isLoggedIn, setAuth, clearAuth, tryRefresh, playerFetch,
+    isLoggedIn, setAuth, clearAuth, updateTokens, tryRefresh, playerFetch,
   }
 })

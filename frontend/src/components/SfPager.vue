@@ -52,5 +52,5 @@ const btnClass = computed(() => ['btn', 'btn-sm', props.admin ? 'btn-outline-sec
 </script>
 
 <style scoped>
-.sf-pager__info { font-size: .95rem; color: var(--bs-secondary-color); }
+.sf-pager__info { font-size: var(--sf-fs-sm); color: var(--bs-secondary-color); }
 </style>

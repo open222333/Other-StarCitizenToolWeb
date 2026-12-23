@@ -466,11 +466,11 @@ defineExpose({ openNew, openAdjust })
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
   padding: .75rem 1rem; border-bottom: 1px solid var(--sf-border);
 }
-.sw-title { font-size: 1.15rem; font-weight: 700; margin: 0; color: var(--sf-text-strong); }
+.sw-title { font-size: var(--sf-fs-md); font-weight: 700; margin: 0; color: var(--sf-text-strong); }
 .sw-steps { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: 0; padding: 0; }
 .sw-step {
   display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border-radius: 999px;
-  border: 1px solid var(--sf-border-hi); background: var(--sf-chip-bg); color: var(--sf-text-muted); font-size: 1rem;
+  border: 1px solid var(--sf-border-hi); background: var(--sf-chip-bg); color: var(--sf-text-muted); font-size: var(--sf-fs-base);
 }
 .sw-step:disabled { opacity: .5; }
 .sw-step.is-active { color: var(--sf-accent-text, var(--sf-accent)); border-color: var(--sf-accent); }

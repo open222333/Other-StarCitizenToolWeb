@@ -88,5 +88,5 @@ watch(() => props.url, load)
 
 <style scoped>
 .upl-section + .upl-section { margin-top: .5rem; }
-.upl-table td { font-size: .875rem; }
+.upl-table td { font-size: var(--sf-fs-xs); }
 </style>

@@ -1057,7 +1057,7 @@ watch([() => props.plan, system], () => nextTick(() => {
 .rm3d__canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--sf-accent); }
 .rm3d__system {
   position: absolute; left: .75rem; top: .6rem; pointer-events: none;
-  font-weight: 700; font-size: 1.05rem; letter-spacing: .08em; text-transform: uppercase;
+  font-weight: 700; font-size: var(--sf-fs-md); letter-spacing: .08em; text-transform: uppercase;
   color: #dbe6ff; text-shadow: 0 0 10px rgba(var(--sf-accent-rgb), .6);
 }
 .rm3d__tools { position: absolute; right: .6rem; top: .6rem; display: flex; flex-direction: column; gap: .3rem; }
@@ -1065,15 +1065,15 @@ watch([() => props.plan, system], () => nextTick(() => {
 .rm3d__tip, .rm3d__info {
   position: absolute; max-width: 18rem; padding: .35rem .55rem;
   background: rgba(5, 10, 20, .88); border: 1px solid rgba(var(--sf-accent-rgb), .45); border-radius: .4rem;
-  font-size: .9rem; color: #e6edf9; backdrop-filter: blur(4px);
+  font-size: var(--sf-fs-sm); color: #e6edf9; backdrop-filter: blur(4px);
 }
 .rm3d__tip { pointer-events: none; white-space: nowrap; }
 .rm3d__info { left: .6rem; bottom: .6rem; right: 3.4rem; max-width: 24rem; }
 .rm3d__info-title { overflow-wrap: anywhere; }
-.rm3d__tip-sub { color: #9fb0cc; font-size: .85rem; }
+.rm3d__tip-sub { color: #9fb0cc; font-size: var(--sf-fs-xs); }
 .rm3d__scale {
   position: absolute; right: .7rem; bottom: .5rem; pointer-events: none;
-  font-size: .8rem; color: #8fa3c4; text-shadow: 0 0 4px #000;
+  font-size: var(--sf-fs-xs); color: #8fa3c4; text-shadow: 0 0 4px #000;
 }
 .rm3d__stop { cursor: pointer; border: 0; user-select: none; }
 </style>

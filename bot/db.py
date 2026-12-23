@@ -47,7 +47,8 @@ async def init_indexes() -> None:
 # ─────────────────────────────────────────────────────────── 主檔
 
 async def search_items(query: str, limit: int = 25) -> list:
-    return await _run(ItemMaster.search, query, limit)
+    # bot 的使用者是玩家：不列玩家頁面不顯示的物品（同 search_vehicles、網站的 /item/search）
+    return await _run(ItemMaster.search, query, limit, visible_only=True)
 
 
 async def get_item(item_id: str) -> Optional[dict]:

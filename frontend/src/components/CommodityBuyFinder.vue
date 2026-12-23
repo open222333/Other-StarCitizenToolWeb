@@ -386,7 +386,7 @@ useUrlSync(props.urlPrefix, {
   padding: .3rem .45rem;
   border-radius: 4px;
   cursor: pointer;
-  font-size: 1rem;
+  font-size: var(--sf-fs-base);
   color: var(--sf-text);
   white-space: nowrap;
 }

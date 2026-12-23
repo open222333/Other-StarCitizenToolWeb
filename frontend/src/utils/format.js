@@ -33,3 +33,11 @@ export function usd(v) {
 
 /** 整數加千分位 → 「12,345」（zh-TW） */
 export const int = n => Number(n).toLocaleString('zh-TW')
+
+/** 檔案大小（位元組 → KB／MB／GB）：沒有值回 empty；最小顯示 1 KB（軟體下載、雲端備份、遊戲紀錄共用） */
+export function fileSize(n, empty = '—') {
+  if (!n && n !== 0) return empty
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(n / 1024))} KB`
+}

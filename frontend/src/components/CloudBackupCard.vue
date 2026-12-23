@@ -5,6 +5,7 @@
   - 重新導向 URI：要原封不動登記到 Google Cloud 的 OAuth 用戶端（複製按鈕）
   - 連結 Google 帳號：整頁導到 Google 授權，授權完導回這頁（?tab=backup&cloud=ok|error|cancel，toast 後清掉）
   - 立即備份、最近 20 次結果；排程在「資料同步排程」的「雲端備份」（排程另外會傳軟體下載的檔案，立即備份不傳）
+  - 加密密碼（可選，src/backup_crypto.py）：設了之後雲端上的檔案是 .json.gz.enc，在「資料備份」匯入時要輸入密碼
   - 失敗通知：Discord Webhook（只顯示遮蔽過的，留空＝不改、「清除」刪掉）＋天數；「發送測試通知」
 -->
 <template>
@@ -65,6 +66,20 @@
                 {{ form.clearAlert ? '取消清除' : '清除' }}</button>
             </div>
           </div>
+          <div class="col-12 col-lg-8">
+            <label class="form-label small fw-semibold mb-1" for="cb-enc">
+              備份加密密碼
+              <span class="fw-normal" :class="cfg.encrypted ? 'text-success' : 'text-muted'">{{ cfg.encrypted ? '目前：已設定' : '目前：不加密' }}</span>
+            </label>
+            <div class="d-flex gap-2">
+              <input id="cb-enc" v-model="form.encrypt_password" type="password" autocomplete="new-password"
+                class="form-control form-control-sm" :disabled="form.clearEnc" maxlength="200"
+                :placeholder="cfg.encrypted ? '留空＝不改' : '8 個字以上；留空＝不加密'">
+              <button v-if="cfg.encrypted" type="button" class="btn btn-sm text-nowrap"
+                :class="form.clearEnc ? 'btn-secondary' : 'btn-outline-danger'" @click="form.clearEnc = !form.clearEnc">
+                {{ form.clearEnc ? '取消' : '不加密' }}</button>
+            </div>
+          </div>
           <div class="col-6 col-lg-4">
             <label class="form-label small fw-semibold mb-1" for="cb-alert-days">超過幾天沒有成功備份就通知</label>
             <input id="cb-alert-days" v-model.number="form.alert_days" type="number" min="1" max="30" class="form-control form-control-sm">
@@ -122,7 +137,7 @@ import { cloudBackupApi } from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { copyText } from '@/utils/clipboard'
-import { dateTime } from '@/utils/format'
+import { dateTime, fileSize } from '@/utils/format'
 import { getJson } from '@/utils/getJson'
 import { unlockInput } from '@/utils/secretInput'
 import { toast } from '@/utils/toast'
@@ -130,7 +145,8 @@ import { toast } from '@/utils/toast'
 const route = useRoute()
 const router = useRouter()
 const cfg = ref(null)
-const form = ref({ client_id: '', client_secret: '', keep: 14, alert_webhook: '', clearAlert: false, alert_days: 3 })
+const form = ref({ client_id: '', client_secret: '', keep: 14, alert_webhook: '', clearAlert: false, alert_days: 3,
+  encrypt_password: '', clearEnc: false })
 const loading = ref(true)
 const saving = ref(false)
 const running = ref(false)
@@ -142,11 +158,12 @@ const confirmRef = ref(null)
 function applyCfg(data) {
   cfg.value = data
   form.value = { client_id: data.client_id || '', client_secret: '', keep: data.keep || 14,
-    alert_webhook: '', clearAlert: false, alert_days: data.alert_days || 3 }
+    alert_webhook: '', clearAlert: false, alert_days: data.alert_days || 3, encrypt_password: '', clearEnc: false }
 }
 const dirty = computed(() => !!cfg.value && (form.value.client_id.trim() !== (cfg.value.client_id || '')
   || !!form.value.client_secret.trim() || Number(form.value.keep) !== cfg.value.keep
-  || !!form.value.alert_webhook.trim() || form.value.clearAlert || Number(form.value.alert_days) !== cfg.value.alert_days))
+  || !!form.value.alert_webhook.trim() || form.value.clearAlert || Number(form.value.alert_days) !== cfg.value.alert_days
+  || !!form.value.encrypt_password || form.value.clearEnc))
 const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
 
@@ -171,6 +188,8 @@ async function save() {
   const body = { client_id: f.client_id.trim(), keep: Number(f.keep) }
   if (f.client_secret.trim()) body.client_secret = f.client_secret.trim()
   body.alert_days = Number(f.alert_days)
+  if (f.clearEnc) body.encrypt_password = ''
+  else if (f.encrypt_password) body.encrypt_password = f.encrypt_password
   if (f.clearAlert) body.alert_webhook = ''
   else if (f.alert_webhook.trim()) body.alert_webhook = f.alert_webhook.trim()
   const data = await call(cloudBackupApi.update(body))
@@ -241,10 +260,7 @@ function handleReturn() {
 }
 
 const fmtTime = v => dateTime(v, { empty: '—', utc: true })
-function fmtSize(n) {
-  if (!n && n !== 0) return '—'
-  return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
-}
+const fmtSize = n => fileSize(n)   // utils/format.js
 
 onMounted(() => {
   handleReturn()

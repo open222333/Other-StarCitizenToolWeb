@@ -154,7 +154,7 @@ const shownGroups = computed(() => groups.value
 <style scoped>
 .scm-empty, .scm-muted { color: var(--sf-text-muted); padding: .5rem 0; }
 .scm-scroll { overflow-x: auto; }
-.scm-table { min-width: 36rem; font-size: 1rem; }
+.scm-table { min-width: 36rem; font-size: var(--sf-fs-base); }
 .scm-table th, .scm-table td { border-color: var(--sf-border); }
 .scm-label-col { width: 9rem; min-width: 7rem; color: var(--sf-text-muted); font-weight: 600; white-space: nowrap;
   position: sticky; left: 0; background: var(--sf-panel); z-index: 1; }

@@ -485,7 +485,9 @@ def test_mission_sync_reuses_unchanged_prerequisites(monkeypatch):
     assert len(calls) == 1 and r1['detail_fetched'] == 1 and r2['detail_reused'] == 1
     doc = get_db()['mission_master'].find_one({'_id': MISSION_ROW['uuid']})
     assert doc['prerequisite_uuids'] == [PRE_A, PRE_B] and doc['_sync']['run_id'] == 'run-2'
-    assert doc['raw']['prerequisite_groups'], '沿用的明細也要留在 raw，下次才能再沿用'
+    assert 'raw' not in doc, 'raw 另外存在 mission_master_raw（src/models/master_raw.py）'
+    raw = get_db()['mission_master_raw'].find_one({'_id': MISSION_ROW['uuid']})['raw']
+    assert raw['prerequisite_groups'], '沿用的明細也要留在 raw，下次才能再沿用'
     # 內容變了 → 重抓
     row['title'] = 'Changed'
     scdata_sync._sync_wiki_resource(None, 'missions', 'run-3', t0 + timedelta(days=2))

@@ -101,7 +101,7 @@ import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { unlockInput } from '@/utils/secretInput'
 import { toast } from '@/utils/toast'
 import { computed, onMounted, ref, watch } from 'vue'
-import { apiFetch } from '@/api'
+import { discordApi, newsApi } from '@/api'
 import { dateTime } from '@/utils/format'
 
 const origin = window.location.origin
@@ -137,8 +137,7 @@ async function json(res) {
 
 async function load() {
   loading.value = true
-  const [data, tags] = await Promise.all([json(await apiFetch('/data/discord/news-webhook')),
-    json(await apiFetch('/news/admin/tag-settings'))])
+  const [data, tags] = await Promise.all([json(await discordApi.newsWebhook()), json(await newsApi.tagSettings())])
   loading.value = false
   if (!data?.success) {
     message.value = data?.message || '讀取失敗。'
@@ -156,7 +155,7 @@ async function save() {
   const body = { enabled: f.enabled, tags: f.tags, site_url: (f.site_url || '').trim() || origin }
   if (f.clearUrl) body.url = ''
   else if (f.url.trim()) body.url = f.url.trim()
-  const data = await json(await apiFetch('/data/discord/news-webhook', { method: 'PUT', body: JSON.stringify(body) }))
+  const data = await json(await discordApi.saveNewsWebhook(body))
   saving.value = false
   if (!data?.success) {
     message.value = data?.message || '儲存失敗。'
@@ -168,7 +167,7 @@ async function save() {
 
 async function test() {
   testing.value = true
-  const data = await json(await apiFetch('/data/discord/news-webhook/test', { method: 'POST' }))
+  const data = await json(await discordApi.testNewsWebhook())
   testing.value = false
   if (data?.data) cfg.value = { ...cfg.value, ...data.data }
   if (!data?.success) {
@@ -180,7 +179,7 @@ async function test() {
 
 async function loadPending() {
   pendingLoading.value = true
-  const data = await json(await apiFetch('/data/discord/news-webhook/pending?limit=30'))
+  const data = await json(await discordApi.pendingNews(30))
   pendingLoading.value = false
   pending.value = data?.success ? data.data : []
   picked.value = pending.value.filter(r => r.suggested).map(r => r.id)
@@ -196,8 +195,7 @@ function pickAll(on) {
 async function resend() {
   if (!picked.value.length || resending.value) return
   resending.value = true
-  const data = await json(await apiFetch('/data/discord/news-webhook/resend', { method: 'POST',
-    body: JSON.stringify({ ids: picked.value }) }))
+  const data = await json(await discordApi.resendNews(picked.value))
   resending.value = false
   if (!data?.success) {
     toast(data?.message || '補發失敗。', 'danger')

@@ -2,7 +2,7 @@
 
 資料來源優先序：
   1. uex_items_prices（需 UEX_API_TOKEN，較完整）
-  2. item_master.raw.uex_prices（Wiki API 內嵌，沒 token 也有）
+  2. 物品原始資料（item_master_raw，src/models/item_raw.py）的 uex_prices（Wiki API 內嵌，沒 token 也有）
 兩者都是社群眾包資料，與實際伺服器可能有落差。
 """
 

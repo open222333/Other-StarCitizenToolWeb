@@ -64,5 +64,5 @@ onBeforeUnmount(() => robots?.remove())
 <style scoped>
 .sqs-page { min-height: 100vh; padding: 1rem; }
 .sqs-wrap { max-width: 96rem; margin: 0 auto; }
-.sqs-brand { font-size: 1.15rem; font-weight: 700; color: var(--sf-text-strong, var(--sf-text)); }
+.sqs-brand { font-size: var(--sf-fs-md); font-weight: 700; color: var(--sf-text-strong, var(--sf-text)); }
 </style>

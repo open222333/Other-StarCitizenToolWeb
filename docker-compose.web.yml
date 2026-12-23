@@ -23,6 +23,8 @@ services:
     #（conf/nginx-web/default.conf 的 /_software/，src/models/software.py）
     volumes:
       - ./data/software:/srv/software:ro
+      # 艦船圖片（worker 下載、這裡唯讀）：/item/ship-images/ 由這個 nginx 直接送（conf/nginx-web/default.conf）
+      - ./data/ship_images:/srv/ship_images:ro
     depends_on:
       api:
         condition: service_healthy

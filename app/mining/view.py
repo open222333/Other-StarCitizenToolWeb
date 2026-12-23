@@ -12,6 +12,16 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity
 
 from src.limiter import limiter
+from src.sync_version import VersionedTtlCache, run_ids
+
+#: 礦床、地點、精煉資料只在同步後才變：依同步版本＋翻譯版本快取，最多 60 秒
+#: （後台改「玩家頁面顯示」不經過同步，一分鐘內反映；同物品篩選選項的做法）
+_mining_cache = VersionedTtlCache(60)
+
+
+def _cached(key, jobs, loader):
+    from src.models import translation as T
+    return _mining_cache.get(key, (run_ids(*jobs), T.cache_version()), loader)
 from src.timeutil import iso_utc
 from src.permissions import READ_ROLES, WRITE_ROLES, admin_api, viewer_sees_hidden, public_api
 
@@ -36,7 +46,9 @@ def list_deposits():
       200:
         description: 成功
     """
-    return jsonify({'success': True, 'data': MiningDeposit.list_all(visible_only=not viewer_sees_hidden())})
+    visible_only = not viewer_sees_hidden()
+    return jsonify({'success': True, 'data': _cached(('deposits', visible_only), ('mining',),
+                                                     lambda: MiningDeposit.list_all(visible_only=visible_only))})
 
 
 @app_mining.route('/locations', methods=['GET'])
@@ -51,7 +63,9 @@ def list_locations():
       200:
         description: 成功
     """
-    return jsonify({'success': True, 'data': MiningLocation.list_all(visible_only=not viewer_sees_hidden())})
+    visible_only = not viewer_sees_hidden()
+    return jsonify({'success': True, 'data': _cached(('locations', visible_only), ('mining', 'locations'),
+                                                     lambda: MiningLocation.list_all(visible_only=visible_only))})
 
 
 @app_mining.route('/systems', methods=['GET'])
@@ -81,7 +95,7 @@ def list_refinery_yields():
       200:
         description: "data: [{base, commodity, terminal, place, system, value, week, month}]，依加成由高到低（week／month 為近 7／30 天，沒有就是 null）"
     """
-    return jsonify({'success': True, 'data': uex_refinery_yield.list_all()})
+    return jsonify({'success': True, 'data': _cached('yields', ('uex_refinery',), uex_refinery_yield.list_all)})
 
 
 @app_mining.route('/refinery-capacities', methods=['GET'])
@@ -96,7 +110,7 @@ def list_refinery_capacities():
       200:
         description: "data: [{terminal, place, system, capacity_pct}]"
     """
-    return jsonify({'success': True, 'data': uex_refinery_yield.list_capacities()})
+    return jsonify({'success': True, 'data': _cached('capacities', ('uex_refinery',), uex_refinery_yield.list_capacities)})
 
 
 @app_mining.route('/refinery-methods', methods=['GET'])

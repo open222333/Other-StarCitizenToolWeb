@@ -368,7 +368,7 @@ onBeforeUnmount(() => ro?.disconnect())
 .cv3d__canvas:active { cursor: grabbing; }
 .cv3d__tools { position: absolute; top: .5rem; right: .5rem; display: flex; gap: .35rem; }
 .cv3d__legend { position: absolute; left: .5rem; bottom: .5rem; display: flex; flex-wrap: wrap; gap: .25rem .6rem;
-  padding: .25rem .5rem; border-radius: .4rem; background: rgba(0, 0, 0, .35); color: #fff; font-size: 1rem; }
+  padding: .25rem .5rem; border-radius: .4rem; background: rgba(0, 0, 0, .35); color: #fff; font-size: var(--sf-fs-base); }
 .cv3d__key { display: inline-flex; align-items: center; gap: .25rem; }
 .cv3d__key i { width: .8rem; height: .8rem; border-radius: .15rem; display: inline-block; }
 </style>

@@ -67,7 +67,7 @@ import { unlockInput } from '@/utils/secretInput'
 import SettingsSaveBar from '@/components/SettingsSaveBar.vue'
 import { toast } from '@/utils/toast'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { apiFetch } from '@/api'
+import { discordApi } from '@/api'
 import { dateTime } from '@/utils/format'
 
 const STATE = {
@@ -99,7 +99,7 @@ const emit = defineEmits(['dirty'])
 watch(dirty, v => emit('dirty', v))
 
 async function fetchCfg() {
-  return (await getJson(apiFetch, '/data/discord/config')).body
+  return (await getJson(() => discordApi.config(), '')).body
 }
 async function load() {
   loading.value = true
@@ -150,7 +150,7 @@ async function save() {
   else if (form.value.token.trim()) body.token = form.value.token.trim()
   if (form.value.guild.trim() !== savedGuild.value) body.guild_id = form.value.guild.trim()
   if (form.value.messageContent !== !!cfg.value.message_content) body.message_content = form.value.messageContent
-  const { body: data } = await getJson(apiFetch, '/data/discord/config', { method: 'PUT', body: JSON.stringify(body) })
+  const { body: data } = await getJson(() => discordApi.saveConfig(body), '')
   saving.value = false
   if (!data?.success) {
     message.value = data?.message || '儲存失敗。'

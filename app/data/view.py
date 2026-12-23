@@ -188,6 +188,7 @@ def backup_import():
       - {in: formData, name: file, type: file, required: true, description: "匯出的備份檔（.json.gz 或 .json）"}
       - {in: formData, name: set, type: string, description: "要還原的資料，可重複帶多個（dry_run 時不用）"}
       - {in: formData, name: dry_run, type: string, description: "1＝只回摘要"}
+      - {in: formData, name: password, type: string, description: "加密的備份檔（雲端備份設了加密密碼）要帶；沒帶會回 need_password"}
     responses:
       200:
         description: "dry_run：data 是摘要；否則 data.restored 是 {資料表: 筆數}"
@@ -198,11 +199,14 @@ def backup_import():
     if not upload:
         return jsonify({'success': False, 'message': '請選擇備份檔'}), 400
     try:
-        data = backup.load_file(upload.read())
+        data = backup.load_file(upload.read(), request.form.get('password') or '')
         if (request.form.get('dry_run') or '') in ('1', 'true'):
             return jsonify({'success': True, 'data': backup.summary(data)})
         keys = request.form.getlist('set')
         counts = backup.restore(data, keys, keep_username=get_jwt_identity())
+    except backup.PasswordRequired as exc:
+        # 前端看到 need_password 就跳出密碼欄
+        return jsonify({'success': False, 'message': str(exc), 'need_password': True}), 400
     except backup.BackupError as exc:
         return jsonify({'success': False, 'message': str(exc)}), 400
     Log.create(get_jwt_identity(), 'backup_import', detail=json.dumps(counts, ensure_ascii=False))
@@ -599,6 +603,7 @@ def cloud_backup_put():
             keep: {type: integer, description: "雲端保留最近幾份（1～365）"}
             alert_webhook: {type: string, description: "備份失敗通知的 Discord Webhook（空字串＝清掉、沒帶＝不動）"}
             alert_days: {type: integer, description: "超過幾天沒有成功備份就通知（1～30，預設 3）"}
+            encrypt_password: {type: string, description: "備份檔加密密碼（8～200 字，空字串＝不加密、沒帶＝不動）"}
     responses:
       200:
         description: 更新後的設定

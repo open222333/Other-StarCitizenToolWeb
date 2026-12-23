@@ -42,7 +42,7 @@ defineProps({
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   gap: .35rem .75rem; align-content: start;
 }
-.vdd-field { display: flex; gap: .5rem; font-size: 1rem; }
+.vdd-field { display: flex; gap: .5rem; font-size: var(--sf-fs-base); }
 .vdd-field__label { color: var(--sf-text-muted); white-space: nowrap; }
 .vdd-field__value { color: var(--sf-text-strong); font-weight: 600; }
 .vdd-note { white-space: pre-line; }

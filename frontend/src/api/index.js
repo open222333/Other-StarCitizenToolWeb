@@ -315,6 +315,44 @@ export const dataApi = {
   apiSpec: () => apiFetch('/data/api-spec'),
 }
 
+// ── 系統設定頁各卡片（views/SettingsView.vue；只給後台）──────────────────
+const put = data => ({ method: 'PUT', body: JSON.stringify(data) })
+const post = data => ({ method: 'POST', ...(data === undefined ? {} : { body: JSON.stringify(data) }) })
+export const discordApi = {
+  config: () => apiFetch('/data/discord/config'),
+  saveConfig: data => apiFetch('/data/discord/config', put(data)),
+  newsWebhook: () => apiFetch('/data/discord/news-webhook'),
+  saveNewsWebhook: data => apiFetch('/data/discord/news-webhook', put(data)),
+  testNewsWebhook: () => apiFetch('/data/discord/news-webhook/test', post()),
+  pendingNews: (limit = 30) => apiFetch(`/data/discord/news-webhook/pending?limit=${limit}`),
+  resendNews: ids => apiFetch('/data/discord/news-webhook/resend', post({ ids })),
+}
+export const aiApi = {
+  config: () => apiFetch('/data/ai/config'),
+  saveConfig: data => apiFetch('/data/ai/config', put(data)),
+  models: () => apiFetch('/data/ai/models'),
+  syncModels: () => apiFetch('/data/ai/models/sync', post()),
+  test: data => apiFetch('/data/ai/test', post(data)),
+  searchTest: data => apiFetch('/data/ai/search-test', post(data)),
+  logs: (limit = 30) => apiFetch(`/data/ai/logs?limit=${limit}`),
+}
+export const backupApi = {
+  sets: () => apiFetch('/data/backup/sets'),
+  // keys：要匯出的資料組（回應是 gzip 檔，呼叫端自己讀 blob）
+  export: keys => apiFetch(`/data/backup/export?${keys.map(k => `set=${encodeURIComponent(k)}`).join('&')}`),
+  // 匯入（先讀摘要 dry_run，再勾要還原的）：FormData
+  import: formData => apiFetch('/data/backup/import', { method: 'POST', body: formData }),
+}
+export const settingsApi = {
+  typeGroups: () => apiFetch('/item/type-groups'),
+  saveTypeGroups: groups => apiFetch('/item/type-groups', put({ groups })),
+  itemTypes: () => apiFetch('/item/types'),
+  manufacturerColors: () => apiFetch('/item/manufacturer-colors'),
+  saveManufacturerColors: colors => apiFetch('/item/manufacturer-colors', put({ colors })),
+  tabOrder: () => apiFetch('/player/settings/tab-order'),
+  saveTabOrder: data => apiFetch('/player/settings/tab-order', put(data)),
+}
+
 // ── 雲端備份（Google 雲端硬碟，只給 admin；app/data/view.py、src/cloud_backup.py）──────
 export const cloudBackupApi = {
   get: () => apiFetch('/data/cloud-backup'),

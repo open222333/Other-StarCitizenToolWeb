@@ -805,6 +805,10 @@ sudo cp -a /etc/nginx/sites-enabled   /root/nginx-backup/sites-enabled.$(date +%
 > 上游（Flask、玩家站 nginx）送的同名標頭先 `proxy_hide_header` 藏掉，免得重複。location 裡自己寫 `add_header` 的話
 > server 層的不會繼承，要在那個 location 再寫一次。玩家站容器用 `conf/nginx-web/security-headers.conf`（不含 HSTS）。
 > 驗證：`curl -sI https://<網站>/ | grep -iE 'x-frame|nosniff|referrer|strict-transport|security-policy'`
+>
+> 完整的 CSP（`default-src 'self'; script-src 'self'…`）目前是 `Content-Security-Policy-Report-Only`：只回報不阻擋。
+> 部署後開瀏覽器開發者工具的主控台逛一圈（玩家站各分頁、後台、`/apidocs`），沒有 CSP 回報再把那一行改成正式的
+> `Content-Security-Policy`（主機 nginx 與 `conf/nginx-web/security-headers.conf` 兩處）。登入 token 存在 localStorage，CSP 是 XSS 的第二道防線。
 
 ### Step 4：建立站台設定
 
@@ -1081,7 +1085,7 @@ curl -s -X POST http://localhost:8090/item/sync \
 | 配裝 | GitHub raw | `scunpacked-data/master/ship-items.json`、`ships.json` | 艦船配件數值 → `ship_item_master`、每艘船的掛點樹 → `ship_loadout_master`（不存 raw） |
 | 維克洛 | Star Citizen Wiki API | `missions?filter[mission_giver]=Wikelo`（清單）、`missions/<uuid>`（每筆明細） | 維克洛的交易 → `wikelo_trades`（`src/models/wikelo.py`）：需求 `hauling_orders`、獎勵 `reward_items`、前置任務。某筆明細抓不到、或筆數少於原有 80%，整輪失敗不下架；API `GET /mission/wikelo`、`/mission/wikelo/<uuid>`（公開） |
 | AI 模型清單 | Gemini／Groq／OpenAI／Cerebras／OpenRouter／NVIDIA NIM／Mistral／Cloudflare／Cohere | 各家 OpenAI 相容 API 的 `/models` | 只抓後台「AI 問答」有設 API key 的那家 → `ai_models`（`src/ai/models.py`）：第一次看到記新增日期、清單裡不見了記停用日期（又出現會清掉）、有變動更新最後編輯日期；抓失敗的那家不動。後台 AI 問答的模型下拉選單用這份清單，設定的模型被停用時改用該家預設模型 |
-| 艦船圖片 | RSI | Ship Matrix `https://robertsspaceindustries.com/ship-matrix/index`＋`media.robertsspaceindustries.com` 的商店圖 | 每週三一次。每筆載具找一張圖（`src/ship_images.py` 的 `match_rows`：名稱相同 → 去掉雜字後的字子集 → 遊戲內變體沿用原型船，同名重複的載具每筆都有圖）→ `ship_image_files`（每張圖一筆）＋`ship_images`（每筆載具對到哪張）；圖檔存 `data/ship_images/rsi/<Ship Matrix id>/{thumb,medium}.jpg`（變體共用同一份）（docker compose 掛 `./data/ship_images`，不進版控、可重新產生）。只有新船、官方網址變了、檔案不見／大小 0／checksum 不符才下載，下載失敗不刪舊圖；對不到的船名記在同步紀錄。圖由 `GET /item/ship-images/<Ship Matrix id>/<thumb|medium>` 提供（網址帶 `?v=` 時快取一年） |
+| 艦船圖片 | RSI | Ship Matrix `https://robertsspaceindustries.com/ship-matrix/index`＋`media.robertsspaceindustries.com` 的商店圖 | 每週三一次。每筆載具找一張圖（`src/ship_images.py` 的 `match_rows`：名稱相同 → 去掉雜字後的字子集 → 遊戲內變體沿用原型船，同名重複的載具每筆都有圖）→ `ship_image_files`（每張圖一筆）＋`ship_images`（每筆載具對到哪張）；圖檔存 `data/ship_images/rsi/<Ship Matrix id>/{thumb,medium}.jpg`（變體共用同一份）；玩家站的 `/item/ship-images/<id>/<size>` 由 web 容器的 nginx 直接從唯讀掛載的 `/srv/ship_images` 送（`conf/nginx-web/default.conf`，不經過 api；`docker-compose.web.yml` 要掛 `./data/ship_images`）（docker compose 掛 `./data/ship_images`，不進版控、可重新產生）。只有新船、官方網址變了、檔案不見／大小 0／checksum 不符才下載，下載失敗不刪舊圖；對不到的船名記在同步紀錄。圖由 `GET /item/ship-images/<Ship Matrix id>/<thumb|medium>` 提供（網址帶 `?v=` 時快取一年） |
 | 雲端備份 | Google | `oauth2.googleapis.com/token`（refresh token 換存取權杖）、`upload/drive/v3/files?uploadType=resumable`（上傳）、`drive/v3/files`（列出舊備份、丟垃圾桶） | 唯一會寫入的上游；沒連結 Google 帳號就略過 |
 | UEX 價格 | UEX | `/categories/` → `/items/?id_category=<id>` | 每個物品分類一次 |
 | | UEX | `/terminals/`、`/items_prices_all/`、`/commodities/`、`/commodities_prices_all/`、`/commodities_raw_prices_all/`、`/vehicles/`、`/vehicles_purchases_prices_all/`、`/vehicles_rentals_prices_all/` | 價格表會刪掉這次沒出現的舊列（新筆數 ≥ 舊的 50% 才刪）；商品賣價也給玩家頁礦物卡片的「售價」（原礦／精煉品各自能賣的終端，`/mining/sell-prices`） |
@@ -1123,6 +1127,7 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 |---|---|---|---|
 | `item_master` | 遊戲 uuid | ~12,300 | 物品主檔（武器、裝備、船零件、塗裝）；不含 `raw` |
 | `item_master_raw` | 遊戲 uuid | ~12,300 | 物品的上游原始資料（Wiki API 整筆 `raw`，`src/models/item_raw.py`） |
+| `mission_master_raw` | 遊戲 uuid | 同任務數 | 任務的上游原始資料（`src/models/master_raw.py`，任務主檔不含 `raw`） |
 | `item_master_versions` | `uuid@version` | 最近 5 個版本 | 每個 patch 的唯讀快照 |
 | `vehicle_master` | 遊戲 uuid | ~290 | 載具，含 SCU 容量與置物容器 |
 | `commodity_master` | 遊戲 uuid | ~205 | 貨物，含可用箱體規格 |
@@ -1167,10 +1172,10 @@ docker compose exec api python -c "from src.models import visibility; print(visi
 
 ### 主檔文件長相
 
-常查欄位拉平到頂層方便建索引，原始 API 回應整包留在 `raw`。物品例外：`raw` 佔每筆約 80%，
-另外存在 `item_master_raw`（同一個 `_id`），主檔的列表、篩選、彙整不用讀它；要讀一律走
-`src/models/item_raw.py`（`get`／`many`／`iter_docs`，舊資料 raw 還在主檔時會退回去讀）。
-舊資料的搬移在物品同步時自動做，也可以手動跑 `docker compose exec api python -m src.models.item_raw`。
+常查欄位拉平到頂層方便建索引，原始 API 回應整包留在 `raw`。物品、任務例外：`raw` 佔每筆大半，
+另外存在 `item_master_raw`／`mission_master_raw`（同一個 `_id`），主檔的列表、篩選、彙整不用讀它；要讀一律走
+`src/models/master_raw.py` 的 `RawStore`（`get`／`many`／`iter_docs`，舊資料 raw 還在主檔時會退回去讀）。
+舊資料的搬移在物品、任務同步時自動做，也可以手動跑 `docker compose exec api python -m src.models.master_raw`。
 
 ```javascript
 {
@@ -1373,6 +1378,9 @@ curl -s "http://localhost/inventory/capacity?location=Area18&ship=Freelancer%20M
 - **軟體下載的檔案**：排程備份時一起傳到子資料夾「軟體下載檔案」，只傳還沒傳過的（記在版本的 `file.cloud_id`），
   分段上傳；後台「立即備份」不傳（網頁請求有逾時）。worker 要掛 `./data/software`（`docker-compose.worker.yml`，唯讀）。
   雲端上不會自動刪舊檔；要還原時下載回 `data/software`（檔名對照在後台「軟體下載」的版本資料）。
+- **加密（可選）**：卡片填「備份加密密碼」（8 字以上）後，上傳的檔案用 AES-256-GCM 加密（`src/backup_crypto.py`，
+  檔名 `sc-tool-members-*.json.gz.enc`）；在後台「資料備份」匯入時會要求輸入密碼。密碼存在設定裡（排程要用），
+  **密碼遺失＝備份無法還原**，請另外記下來。
 - **失敗通知**：卡片填「失敗通知 Discord Webhook」（頻道設定 › 整合 › Webhooks）與天數（預設 3），
   超過天數沒有成功備份（包含一直沒連結 Google）就發一則到那個頻道，一天最多一則；可以先按「發送測試通知」。
 
@@ -1652,6 +1660,9 @@ Log.create(username=get_jwt_identity(), action='create_product',
 - 每 IP 限速：每分鐘 10 次、每小時 60 次（Flask-Limiter，Redis）。
 - 失敗鎖定（`src/models/login_guard.py`）：同一帳號 15 分鐘內失敗 5 次、或同一 IP 失敗 20 次，暫停登入 15 分鐘（回 429，鎖定期間密碼對也不放行）；登入成功清掉該帳號的失敗次數。失敗紀錄存在 `login_failures`，1 天後自動清掉。
 - 登入失敗與鎖定都會寫進「操作紀錄」，每筆紀錄附 **IP 來源**（經 nginx 的 X-Forwarded-For，ProxyFix 還原成真正的用戶端 IP）。
+- 玩家自助註冊：每 IP 每分鐘 10 次、每天 20 次。
+
+**token 撤銷**（`src/token_version.py`）：帳號（`users`／`players`）記 `token_version`，發 token 時放進 claims（`tv`），每次請求核對（同一帳號每個 process 快取 5 秒）。改密碼（玩家本人、後台重設玩家密碼、後台使用者改密碼）時版本 +1，之前所有裝置的 access／refresh token 立刻失效；本人改自己的密碼會拿到新 token 繼續用。這個機制上線前發的 token 沒有 `tv`，視為版本 0，部署不會把大家登出。後台使用者被刪除後，他的 token 也一律失效。
 
 | 項目 | 說明 |
 |---|---|

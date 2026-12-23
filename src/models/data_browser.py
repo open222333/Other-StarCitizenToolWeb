@@ -59,7 +59,8 @@ CATALOG = [
         ('uex_refinery_capacities', '精煉站容量'),
     ]),
     ('任務／勢力', [
-        ('mission_master', '任務主檔（含 raw）'),
+        ('mission_master', '任務主檔'),
+        ('mission_master_raw', '任務原始資料（Wiki API 整筆 raw）'),
         ('faction_master', '勢力主檔（含 raw）'),
         ('wikelo_trades', '維克洛交易（含 raw）'),
     ]),
