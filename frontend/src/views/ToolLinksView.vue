@@ -196,6 +196,8 @@
       </div>
     </div>
     <ConfirmModal ref="confirmModalRef" />
+    <!-- 軟體下載（玩家頁「工具網站」分頁上方；components/SoftwareAdminPanel.vue） -->
+    <SoftwareAdminPanel />
   </div>
 </template>
 
@@ -209,6 +211,7 @@ import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import SortTh from '@/components/SortTh.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import SoftwareAdminPanel from '@/components/SoftwareAdminPanel.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { useAuthStore } from '@/stores/auth'
 import { escapeHtml } from '@/utils/html'

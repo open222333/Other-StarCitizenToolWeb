@@ -1,9 +1,12 @@
 <!--
-  玩家頁「工具網站」：後台維護的外部連結（GET /player/tool-links），從 MyPlayerView 拆出來（待辦 3-6）。
+  玩家頁「工具網站」：上方是軟體下載（SoftwareDownloads.vue），下面是後台維護的外部連結（GET /player/tool-links），從 MyPlayerView 拆出來（待辦 3-6）。
   搜尋（名稱、網址、說明、標籤）＋標籤快速篩選（可多選）；依標籤分組（後台設定的順序，沒有標籤的排最後），
   一個網址有好幾個標籤就出現在每一組，分組標題按了可以收起來。每次切到這個分頁都重抓（清單很小）。
 -->
 <template>
+  <div>
+  <!-- 軟體下載（後台上傳的工具軟體，各平台版本；components/SoftwareDownloads.vue） -->
+  <SoftwareDownloads :fetcher="fetcher" :active="active" />
   <SfState :loading="loadingToolLinks && !toolLinks.length" :error="toolLinksError" :empty="!toolLinks.length"
     empty-text="目前沒有工具網站。" @retry="loadToolLinks">
   <div class="sf-split">
@@ -71,9 +74,11 @@
     </div>
   </div>
   </SfState>
+  </div>
 </template>
 
 <script setup>
+import SoftwareDownloads from '@/components/SoftwareDownloads.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import SfState from '@/components/SfState.vue'
 import { getJson } from '@/utils/getJson'

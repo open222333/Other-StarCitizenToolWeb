@@ -871,6 +871,18 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
             logger.exception('scdata_sync: 遊戲版本失敗')
             errors.append(f'game_version: {err}')
 
+    elif key == 'cloud_backup':
+        from src import cloud_backup
+        if not cloud_backup.configured():
+            return stats, [f'{key}: 未連結雲端帳號，略過'], None
+        try:
+            res = cloud_backup.run()
+            stats.append({'resource': 'cloud_backup', 'collection': 'players+player_data',
+                          'seen': 1, 'written': 1, 'retired': res.get('removed', 0)})
+        except Exception as err:
+            logger.exception('scdata_sync: 雲端備份失敗')
+            errors.append(f'cloud_backup: {err}')
+
     elif key == 'loaners':
         try:
             stats.append(_sync_loaners(client('rsi_support'), run_id, stamp))

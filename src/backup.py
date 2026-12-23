@@ -33,7 +33,8 @@ BACKUP_SETS = [
      'default': True},
     {'key': 'settings', 'label': '系統設定（分頁設定、物品類型分組、同步排程、玩家頁面顯示、礦物手動關聯、UEX token、AI 問答設定、Discord 機器人與新聞通知設定）',
      'collections': ['app_settings', 'sync_schedule', 'player_visibility', 'mineral_uex_links'], 'default': True},
-    {'key': 'tool_links', 'label': '工具網站', 'collections': ['tool_links', 'tool_link_tags'], 'default': True},
+    # 軟體下載只備份清單（名稱、版本、網址）；上傳的檔案在 data/software 資料夾，要另外備份
+    {'key': 'tool_links', 'label': '工具網站與軟體下載清單（檔案本身不含）', 'collections': ['tool_links', 'tool_link_tags', 'software'], 'default': True},
     {'key': 'news', 'label': '新聞與 API 金鑰', 'collections': ['news', 'api_keys'], 'default': True},
     # 分享出去的航線網址（?r=代碼）靠這份快照，沒備份還原後舊連結會失效
     {'key': 'route_shares', 'label': '航線分享連結', 'collections': ['route_shares'], 'default': True},

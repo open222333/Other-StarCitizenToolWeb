@@ -1609,6 +1609,15 @@ UPSTREAM_PROVIDERS: dict = {
         'limit': '/models 不算對話額度；每輪每家 1 次，排程每天一次',
         'url': 'https://platform.openai.com/docs/api-reference/models/list',
     },
+    'google': {
+        'short': 'Google',
+        'name': 'Google 雲端硬碟（Drive API v3，會員資料備份）',
+        'base': 'https://www.googleapis.com/drive/v3',
+        'auth': 'OAuth（後台「設定 › 備份」連結 Google 帳號，權限只有 drive.file）',
+        'limit_level': 'none',
+        'limit': 'Drive API 免費、配額遠高於用量；每輪約 4～5 次（換權杖、上傳、清舊檔），排程每天一次',
+        'url': 'https://developers.google.com/workspace/drive/api/guides/about-sdk',
+    },
     'github': {
         'short': 'GitHub',
         'name': 'GitHub raw（scunpacked-data、翻譯包）',
@@ -1682,6 +1691,10 @@ def job_upstreams() -> dict:
     out['ship_images'] = [{'provider': 'rsi', 'url': ship_images.MATRIX_URL, 'note': 'Ship Matrix（船名、商店圖網址）'},
                           {'provider': 'rsi', 'url': 'https://media.robertsspaceindustries.com/<id>/store_small.jpg',
                            'note': '只下載新船、網址變了、檔案不見的圖（每艘縮圖＋大圖各一張）'}]
+    from src import cloud_backup
+    out['cloud_backup'] = [{'provider': 'google', 'url': cloud_backup.TOKEN_URL, 'note': '用 refresh token 換存取權杖'},
+                           {'provider': 'google', 'url': cloud_backup.UPLOAD, 'note': '上傳會員備份檔（可續傳上傳）'},
+                           {'provider': 'google', 'url': f'{cloud_backup.DRIVE}/files', 'note': '列出舊備份，超過保留份數的丟垃圾桶'}]
     from src.ai import config as ai_config
     out['ai_models'] = [{'provider': 'ai', 'url': f"{meta['base_url']}/models", 'note': f"{meta['label']}的模型清單"}
                         for meta in ai_config.PROVIDERS.values()]

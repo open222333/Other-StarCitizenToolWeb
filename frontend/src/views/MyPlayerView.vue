@@ -572,7 +572,7 @@
     </div>
 
     <MyFleetPane />
-    <MyWishlistPane />
+    <MyWishlistPane v-if="!isGuest && paneOnce('wishlist')" />
 
     <!-- ══════════ 礦物參考查詢 ══════════ -->
 
@@ -743,6 +743,8 @@ const MiningLookup = defineAsyncComponent(() => import('@/components/MiningLooku
 const CargoLoader = defineAsyncComponent(() => import('@/components/CargoLoader.vue'))
 const PayoutCalculator = defineAsyncComponent(() => import('@/components/PayoutCalculator.vue'))
 const ReputationTracker = defineAsyncComponent(() => import('@/components/ReputationTracker.vue'))
+// 艦長室 › 願望清單：第一次切進來才載（加入按鈕的狀態在 utils/myWishlist.js，不靠這個元件）
+const MyWishlistPane = defineAsyncComponent(() => import('@/components/MyWishlistPane.vue'))
 const GameLogReader = defineAsyncComponent(() => import('@/components/GameLogReader.vue'))
 const ChatCodeTranslator = defineAsyncComponent(() => import('@/components/ChatCodeTranslator.vue'))
 // 資料庫各分頁、查詢持有資訊、登記視窗、勢力聲望視窗、JSON 匯入、藍圖配方試算：同上，第一次用到才下載、建立
@@ -772,7 +774,6 @@ import { useMyBlueprintList } from '@/composables/useMyBlueprintList'
 import MyWarehousePane from '@/components/MyWarehousePane.vue'
 import MyBlueprintsPane from '@/components/MyBlueprintsPane.vue'
 import MyFleetPane from '@/components/MyFleetPane.vue'
-import MyWishlistPane from '@/components/MyWishlistPane.vue'
 
 // 倉庫（共用篩選、物品庫存、庫存紀錄；composables/useMyInventory.js）
 const myInventoryState = useMyInventory({ get playerAuth() { return playerAuth }, get locLabel() { return locLabel }, get historyOpen() { return historyOpen }, get loadHistory() { return loadHistory } })

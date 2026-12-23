@@ -220,6 +220,8 @@ SYNC_JOBS = [
     ('ship_images', '艦船圖片', '29 6 * * 3'),
     # 遊戲目前的 LIVE／PTU 版本號（SC CargoDeck 官方 MCP Server），見 src/game_version.py；每小時一次
     ('game_version', '遊戲版本', '11 * * * *'),
+    # 會員資料備份到 Google 雲端硬碟（後台「設定 › 備份」連結帳號，沒連結就略過），見 src/cloud_backup.py；每天凌晨一次
+    ('cloud_backup', '雲端備份', '7 3 * * *'),
 ]
 JOB_KEYS = [k for k, _, _ in SYNC_JOBS]
 JOB_LABELS = {k: label for k, label, _ in SYNC_JOBS}

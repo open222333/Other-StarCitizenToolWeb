@@ -1,5 +1,5 @@
 /*!
- * Bootstrap Icons v1.13.1 子集（178 個，frontend/scripts/subset-icons.py 產生，不要手改）
+ * Bootstrap Icons v1.13.2 子集（186 個，frontend/scripts/subset-icons.py 產生，不要手改）
  * Copyright 2019-2024 The Bootstrap Authors
  * Licensed under MIT (https://github.com/twbs/icons/blob/main/LICENSE)
  */
@@ -25,6 +25,8 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+.bi-android2::before { content: "\f7d1"; }
+.bi-apple::before { content: "\f65b"; }
 .bi-arrow-clockwise::before { content: "\f116"; }
 .bi-arrow-counterclockwise::before { content: "\f117"; }
 .bi-arrow-down::before { content: "\f128"; }
@@ -81,6 +83,8 @@
 .bi-clipboard-plus::before { content: "\f28e"; }
 .bi-clock::before { content: "\f293"; }
 .bi-clock-history::before { content: "\f292"; }
+.bi-cloud-arrow-up::before { content: "\f297"; }
+.bi-cloud-upload::before { content: "\f2c0"; }
 .bi-code-square::before { content: "\f2c7"; }
 .bi-collection::before { content: "\f2cc"; }
 .bi-command::before { content: "\f2cf"; }
@@ -111,6 +115,7 @@
 .bi-filetype-json::before { content: "\f791"; }
 .bi-flag::before { content: "\f3cc"; }
 .bi-flag-fill::before { content: "\f3cb"; }
+.bi-folder2-open::before { content: "\f3d8"; }
 .bi-fuel-pump::before { content: "\f83e"; }
 .bi-fuel-pump-fill::before { content: "\f83d"; }
 .bi-fullscreen-exit::before { content: "\f3de"; }
@@ -119,6 +124,7 @@
 .bi-gem::before { content: "\f3e6"; }
 .bi-geo-alt::before { content: "\f3e8"; }
 .bi-globe2::before { content: "\f3ef"; }
+.bi-google::before { content: "\f3f0"; }
 .bi-grid-3x3::before { content: "\f3fa"; }
 .bi-grid-3x3-gap::before { content: "\f3f9"; }
 .bi-grip-horizontal::before { content: "\f3fd"; }
@@ -200,6 +206,8 @@
 .bi-upload::before { content: "\f603"; }
 .bi-window-sidebar::before { content: "\f61f"; }
 .bi-window-stack::before { content: "\f6d2"; }
+.bi-windows::before { content: "\f65e"; }
 .bi-wrench-adjustable::before { content: "\f790"; }
+.bi-x-circle::before { content: "\f623"; }
 .bi-x-lg::before { content: "\f659"; }
 .bi-x-octagon-fill::before { content: "\f626"; }

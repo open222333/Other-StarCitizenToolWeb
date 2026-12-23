@@ -157,7 +157,13 @@ async function load() {
 
 watch(visible, v => { if (v && (!loaded.value || stale)) load() }, { immediate: true })
 // 在資料庫各頁加入／移出：正在看就馬上重載，不然下次切進來再載
-const off = onWishlistChanged(() => { if (visible.value) load(); else stale = true })
+// 這裡自己移出的不用重載（下面 remove 直接從列表拿掉）
+let selfChange = false
+const off = onWishlistChanged(() => {
+  if (selfChange) return
+  if (visible.value) load()
+  else stale = true
+})
 onBeforeUnmount(off)
 watch(isGuest, g => { if (g) { rows.value = []; loaded.value = false } })
 
@@ -178,8 +184,25 @@ async function saveQuantity(row, input) {
   if (q === row.quantity) { input.value = q; return }
   const data = await update(row, { quantity: q })
   if (!data) { input.value = row.quantity; return }
+  // 小計、合計在前端重算（規則同後端 list_for_player），不用整份重載
+  row.quantity = data.quantity
+  row.subtotal_auec = row.price ? row.price.buy_min * row.quantity : null
+  row.subtotal_usd = row.usd ? row.usd * row.quantity : null
+  recomputeTotals()
   toast('已更新數量', 'success')
-  await load()
+}
+
+function recomputeTotals() {
+  const t = { auec: 0, auec_missing: 0, usd: 0, usd_missing: 0 }
+  for (const r of rows.value) {
+    if (r.subtotal_auec != null) t.auec += r.subtotal_auec
+    else t.auec_missing += 1
+    if (r.kind === 'vehicle') {
+      if (r.subtotal_usd != null) t.usd += r.subtotal_usd
+      else t.usd_missing += 1
+    }
+  }
+  totals.value = { ...t, auec: Math.round(t.auec * 100) / 100, usd: Math.round(t.usd * 100) / 100 }
 }
 
 async function saveNote(row, input) {
@@ -194,9 +217,14 @@ async function saveNote(row, input) {
 
 async function remove(row) {
   removingId.value = row._id
-  // 移出會觸發 onWishlistChanged → 這裡正在看就重載
-  await removeFromWishlist(playerAuth.playerFetch, row._id, row.name_zh || row.name)
+  selfChange = true
+  const ok = await removeFromWishlist(playerAuth.playerFetch, row._id, row.name_zh || row.name)
+  selfChange = false
   removingId.value = ''
+  if (ok) {
+    rows.value = rows.value.filter(r => r._id !== row._id)
+    recomputeTotals()
+  }
 }
 
 function openBuy(row) {

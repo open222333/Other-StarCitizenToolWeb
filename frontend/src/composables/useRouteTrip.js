@@ -17,11 +17,36 @@ const SAVE_DELAY = 400
 
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
 
+// 存檔時星圖（result.map，常常是最大的一塊）同一份只存一次：各筆的 map 換成 { $ref }，實際內容放 maps
+function pack(list) {
+  const maps = {}
+  const seen = new Map()
+  const records = list.map((r) => {
+    const map = r.state?.result?.map
+    if (!map) return r
+    const json = JSON.stringify(map)
+    let id = seen.get(json)
+    if (!id) {
+      id = `m${seen.size}`
+      seen.set(json, id)
+      maps[id] = map
+    }
+    return { ...r, state: { ...r.state, result: { ...r.state.result, map: { $ref: id } } } }
+  })
+  return { records, maps }
+}
+function unpack(records, maps) {
+  return records.map((r) => {
+    const ref = r?.state?.result?.map?.$ref
+    return ref && maps?.[ref] ? { ...r, state: { ...r.state, result: { ...r.state.result, map: maps[ref] } } } : r
+  })
+}
+
 function readStorage() {
   try {
     const v = JSON.parse(localStorage.getItem(TRIP_STORAGE_KEY) || 'null')
     if (!v || !Array.isArray(v.records)) return null
-    const records = v.records.filter(r => r && r.id && r.state?.result)
+    const records = unpack(v.records, v.maps).filter(r => r && r.id && r.state?.result)
     if (!records.length) return null
     const index = Number.isInteger(v.index) && v.index >= 0 && v.index < records.length ? v.index : records.length - 1
     return { records, index, attached: v.attached !== false }
@@ -71,7 +96,7 @@ export function useRouteTrip(live) {
     let idx = index.value
     for (;;) {
       try {
-        localStorage.setItem(TRIP_STORAGE_KEY, JSON.stringify({ records: list, index: idx, attached: attached.value }))
+        localStorage.setItem(TRIP_STORAGE_KEY, JSON.stringify({ ...pack(list), index: idx, attached: attached.value }))
         return
       } catch {
         const drop = list.findIndex((_, i) => i !== idx)

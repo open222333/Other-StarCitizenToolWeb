@@ -140,6 +140,14 @@ ADMIN_ROUTES = [
     ('POST',   '/links/',             WRITE_ROLES),
     ('PUT',    f'/links/{_OID}',      WRITE_ROLES),
     ('DELETE', f'/links/{_OID}',      WRITE_ROLES),
+    # 軟體下載（後台；玩家頁讀取走 /player/software）
+    ('GET',    '/links/software',     READ_ROLES),
+    ('POST',   '/links/software',     WRITE_ROLES),
+    ('PUT',    f'/links/software/{_OID}', WRITE_ROLES),
+    ('DELETE', f'/links/software/{_OID}', WRITE_ROLES),
+    ('POST',   f'/links/software/{_OID}/releases', WRITE_ROLES),
+    ('PUT',    f'/links/software/{_OID}/releases/abc', WRITE_ROLES),
+    ('DELETE', f'/links/software/{_OID}/releases/abc', WRITE_ROLES),
     # 戰術小隊分配表（後台：全部的表、刪除、關閉分享）
     ('GET',    '/player/squads/admin', READ_ROLES),
     ('GET',    f'/player/squads/admin/{_OID}', READ_ROLES),
@@ -267,7 +275,11 @@ UNGUARDED_ALLOWLIST = {
     'app_player.list_buyable_commodities',   # 商品購買地點（UEX 價格）
     'app_player.commodity_buy_locations',
     'app_player.list_tool_links',        # 工具網站連結（後台設為公開的）
+    'app_player.list_software',          # 軟體下載清單（後台設為顯示的）
+    'app_player.download_software',      # 軟體下載（不用登入，限流）
     'app_player.get_tab_config',         # 分頁順序與開放狀態（全站設定）
+    # Google 授權完導回來的網址：沒有 token，靠後台產生的一次性 state（10 分鐘）核對，限流
+    'app_data.cloud_backup_callback',
     # 戰術小隊分配表的分享連結：建立者開了分享才有分享碼（22 字元隨機），只回白名單欄位
     'app_squad.shared_squad_board',
 

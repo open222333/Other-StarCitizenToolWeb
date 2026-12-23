@@ -2,17 +2,18 @@
 
 import json
 from datetime import datetime
+from urllib.parse import quote
 
-from flask import stream_with_context, Blueprint, Response, jsonify, request
+from flask import stream_with_context, Blueprint, Response, jsonify, redirect, request
 from flask_jwt_extended import get_jwt_identity
 
-from src import backup
+from src import backup, cloud_backup
 from src.ai import ask as ai_ask, config as ai_config, models as ai_models, router as ai_router
 from src.models import data_browser
 from src.models import discord_news
 from src.models.app_setting import DiscordBotSetting
 from src.models.log import Log
-from src.permissions import READ_ROLES, admin_api
+from src.permissions import READ_ROLES, admin_api, public_api
 from src.limiter import limiter
 
 app_data = Blueprint('app_data', __name__)
@@ -551,3 +552,147 @@ def ai_logs():
         limit = 30
     return jsonify({'success': True, 'data': ai_ask.recent_logs(limit)})
 
+
+
+# ── 雲端備份（Google 雲端硬碟，src/cloud_backup.py）─────────────────
+
+def _cloud_redirect_uri() -> str:
+    # ProxyFix 已還原 Host／協定；這個網址要原封不動登記在 Google Cloud 的 OAuth 用戶端「已授權的重新導向 URI」
+    return request.host_url.rstrip('/') + cloud_backup.CALLBACK_PATH
+
+
+def _cloud_status() -> dict:
+    return {**cloud_backup.status(), 'redirect_uri': _cloud_redirect_uri()}
+
+
+@app_data.route('/cloud-backup', methods=['GET'])
+@admin_api('admin')
+def cloud_backup_get():
+    """雲端備份設定與最近結果（密鑰只給遮蔽過的）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {client_id, has_client_secret, masked_client_secret, connected, email, folder_url, keep, redirect_uri, history}"
+    """
+    return jsonify({'success': True, 'data': _cloud_status()})
+
+
+@app_data.route('/cloud-backup', methods=['PUT'])
+@admin_api('admin')
+def cloud_backup_put():
+    """更新雲端備份設定（client_secret 沒帶＝不動）。換了用戶端 ID／密鑰要重新連結帳號。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        schema:
+          type: object
+          properties:
+            client_id: {type: string}
+            client_secret: {type: string}
+            keep: {type: integer, description: "雲端保留最近幾份（1～365）"}
+    responses:
+      200:
+        description: 更新後的設定
+      400:
+        description: 格式錯誤
+    """
+    try:
+        cloud_backup.update(request.get_json(silent=True) or {}, get_jwt_identity())
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    Log.create(get_jwt_identity(), 'cloud_backup_update')
+    return jsonify({'success': True, 'data': _cloud_status()})
+
+
+@app_data.route('/cloud-backup/google/auth-url', methods=['POST'])
+@admin_api('admin')
+def cloud_backup_auth_url():
+    """產生 Google 授權網址（後台開新視窗過去，授權完導回 /data/cloud-backup/google/callback）。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {url}"
+      400:
+        description: 還沒填用戶端 ID／密鑰
+    """
+    try:
+        url = cloud_backup.auth_url(_cloud_redirect_uri(), get_jwt_identity())
+    except cloud_backup.CloudBackupError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    return jsonify({'success': True, 'data': {'url': url}})
+
+
+@app_data.route('/cloud-backup/google/callback', methods=['GET'])
+@public_api
+@limiter.limit('20 per minute')
+def cloud_backup_callback():
+    """Google 授權完導回來（不用登入：靠一次性的 state 核對）。處理完導回後台設定頁。
+    ---
+    tags: [Data]
+    parameters:
+      - {in: query, name: code, type: string}
+      - {in: query, name: state, type: string}
+    responses:
+      302:
+        description: 導回後台 /admin/settings?tab=backup
+    """
+    back = '/admin/settings?tab=backup&cloud='
+    if request.args.get('error'):
+        cloud_backup.handle_cancel()
+        return redirect(back + 'cancel')
+    try:
+        res = cloud_backup.handle_callback(request.args.get('code', ''), request.args.get('state', ''))
+    except cloud_backup.CloudBackupError as exc:
+        return redirect(back + 'error&msg=' + quote(str(exc)[:200]))
+    Log.create(res['by'] or 'google', 'cloud_backup_connect', res['email'])
+    return redirect(back + 'ok')
+
+
+@app_data.route('/cloud-backup/google', methods=['DELETE'])
+@admin_api('admin')
+def cloud_backup_disconnect():
+    """中斷 Google 帳號連結（撤銷授權）。雲端上已經備份的檔案不會刪。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 更新後的設定
+    """
+    cloud_backup.disconnect(get_jwt_identity())
+    Log.create(get_jwt_identity(), 'cloud_backup_disconnect')
+    return jsonify({'success': True, 'data': _cloud_status()})
+
+
+@app_data.route('/cloud-backup/run', methods=['POST'])
+@admin_api('admin')
+@limiter.limit('6 per minute')
+def cloud_backup_run():
+    """立即備份一次到雲端。
+    ---
+    tags: [Data]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {result: {name, size, removed}, status}"
+      400:
+        description: 沒連結或上傳失敗（message 是原因）
+    """
+    try:
+        result = cloud_backup.run(get_jwt_identity())
+    except cloud_backup.CloudBackupError as exc:
+        return jsonify({'success': False, 'message': str(exc), 'data': _cloud_status()}), 400
+    Log.create(get_jwt_identity(), 'cloud_backup_run')
+    return jsonify({'success': True, 'data': {'result': result, 'status': _cloud_status()}})

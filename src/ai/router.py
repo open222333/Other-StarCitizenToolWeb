@@ -232,15 +232,7 @@ def _post_retrying(p: dict, payload: dict, budget: dict) -> dict:
 
 def _next_turn() -> int:
     """輪流用的計數（Redis 共用，多個 worker／機器人一起輪）。"""
-    r = _r()
-    if r is not None:
-        try:
-            return int(r.incr('ai:rr'))
-        except Exception:
-            pass
-    n = int(_memory.get('ai:rr', (0, 0))[1]) + 1
-    _memory['ai:rr'] = (time.time() + 86400 * 365, n)
-    return n
+    return _store.incr('ai:rr', 86400 * 365)
 
 
 def plan_providers() -> list:

@@ -150,6 +150,8 @@ def _ensure_fleet_unique_index(db):
 
 #: sync_runs（同步執行紀錄）保留天數 → 秒（docs/現版本優化方案.md 0-4）
 SYNC_RUNS_TTL_SECONDS = 90 * 86400
+#: 航線分享連結多久沒人開就刪 → 秒
+ROUTE_SHARE_TTL_SECONDS = 365 * 86400
 
 
 def _ensure_ttl(col, keys, seconds: int):
@@ -287,6 +289,8 @@ def ensure_indexes():
     # 願望清單（src/models/wishlist.py）：同一位玩家的同一樣東西只能一筆
     db['wishlist'].create_index([('player_id', ASCENDING), ('kind', ASCENDING), ('ref_id', ASCENDING)], unique=True)
     db['wishlist'].create_index([('player_id', ASCENDING), ('created_at', DESCENDING)])
+    # 航線分享連結（src/models/route_share.py）：一年沒人開過就自動刪（每次開都會更新 last_used_at）
+    _ensure_ttl(db['route_shares'], [('last_used_at', ASCENDING)], ROUTE_SHARE_TTL_SECONDS)
     db['fleet'].create_index('vehicle_uuid')
     _ensure_fleet_unique_index(db)
 

@@ -19,6 +19,10 @@ services:
     # 才需要改成 0.0.0.0，一般透過主機 nginx 反代時不需要。
     ports:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-8090}:80"
+    # 軟體下載的檔案（api 寫入、這裡唯讀）：下載時 api 回 X-Accel-Redirect，由這個 nginx 直接送檔
+    #（conf/nginx-web/default.conf 的 /_software/，src/models/software.py）
+    volumes:
+      - ./data/software:/srv/software:ro
     depends_on:
       api:
         condition: service_healthy

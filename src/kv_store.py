@@ -9,55 +9,72 @@ import src.redis_client as redis_client
 
 
 class KvStore:
+    #: Redis 可不可以用的檢查結果留幾秒（每次讀寫都先 ping 一次＝多一趟來回）
+    CHECK_SECONDS = 5.0
+
     def __init__(self) -> None:
         #: Redis 不能用時的備援 {key: (到期 time.time(), value)}；測試可以直接清
         self.memory: dict = {}
+        self._checked_at = 0.0
+        self._client = None
 
-    @staticmethod
-    def redis():
+    def redis(self):
+        now = time.monotonic()
+        if now - self._checked_at < self.CHECK_SECONDS:
+            return self._client
         try:
             r = redis_client.get_redis()
             r.ping()
-            return r
+            self._client = r
         except Exception:
-            return None
+            self._client = None
+        self._checked_at = now
+        return self._client
+
+    def _do(self, on_redis, on_memory):
+        """有 Redis 用 Redis；Redis 中途斷線（檢查結果還沒過期）就改用記憶體，並馬上重新檢查。"""
+        r = self.redis()
+        if r is not None:
+            try:
+                return on_redis(r)
+            except Exception:
+                self._client, self._checked_at = None, 0.0
+        return on_memory()
 
     def set(self, name, value, ttl) -> None:
-        r = self.redis()
-        if r is not None:
-            r.set(name, value, ex=max(1, int(ttl)))
-        else:
+        def mem():
             self.memory[name] = (time.time() + ttl, value)
+        self._do(lambda r: r.set(name, value, ex=max(1, int(ttl))), mem)
 
     def get(self, name):
-        r = self.redis()
-        if r is not None:
-            return r.get(name)
-        hit = self.memory.get(name)
-        if hit and hit[0] > time.time():
-            return hit[1]
-        self.memory.pop(name, None)
-        return None
+        def mem():
+            hit = self.memory.get(name)
+            if hit and hit[0] > time.time():
+                return hit[1]
+            self.memory.pop(name, None)
+            return None
+        return self._do(lambda r: r.get(name), mem)
 
     def ttl(self, name) -> int:
-        r = self.redis()
-        if r is not None:
-            return max(0, int(r.ttl(name) or 0))
-        hit = self.memory.get(name)
-        return max(0, int(hit[0] - time.time())) if hit else 0
+        def mem():
+            hit = self.memory.get(name)
+            return max(0, int(hit[0] - time.time())) if hit else 0
+        return self._do(lambda r: max(0, int(r.ttl(name) or 0)), mem)
 
     def incr(self, name, ttl) -> int:
         """加 1 並（重新）設定存活秒數，回傳新的值。"""
-        r = self.redis()
-        if r is not None:
+        def red(r):
             n = r.incr(name)
             r.expire(name, int(ttl))
             return int(n)
-        exp, val = self.memory.get(name, (time.time() + ttl, 0))
-        if exp <= time.time():
-            exp, val = time.time() + ttl, 0
-        self.memory[name] = (exp, int(val) + 1)
-        return int(val) + 1
+
+        def mem():
+            exp, val = self.memory.get(name, (time.time() + ttl, 0))
+            if exp <= time.time():
+                exp, val = time.time() + ttl, 0
+            self.memory[name] = (exp, int(val) + 1)
+            return int(val) + 1
+        return self._do(red, mem)
 
     def count(self, name) -> int:
         v = self.get(name)

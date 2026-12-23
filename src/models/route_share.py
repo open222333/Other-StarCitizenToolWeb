@@ -4,7 +4,7 @@
 網址 ?tab=route&sub=plan&r=<代碼>，任何人（不用登入）打開就填入表單並自動規劃。
 代碼＝快照內容的雜湊（同一份表單分享幾次都是同一個代碼，不會一直新增）；之後原表單再改不影響已分享的。
 只存白名單欄位，限制大小，不存任何使用者資料。
-集合 route_shares：{_id: 代碼, data, created_at, last_used_at, hits}
+集合 route_shares：{_id: 代碼, data, created_at, last_used_at, hits}；一年沒人開（last_used_at）自動刪（TTL 索引）
 """
 import base64
 import hashlib
@@ -96,8 +96,10 @@ def _code(data: dict) -> str:
 def create(body) -> str:
     data = normalize(body)
     code = _code(data)
-    _col().update_one({'_id': code}, {'$setOnInsert': {'data': data, 'created_at': datetime.now(timezone.utc),
-                                                       'hits': 0}}, upsert=True)
+    now = datetime.now(timezone.utc)
+    # last_used_at：TTL 索引用（src/mongo.py，一年沒人開就刪）；同一份再分享一次也算用過
+    _col().update_one({'_id': code}, {'$setOnInsert': {'data': data, 'created_at': now, 'hits': 0},
+                                      '$set': {'last_used_at': now}}, upsert=True)
     return code
 
 

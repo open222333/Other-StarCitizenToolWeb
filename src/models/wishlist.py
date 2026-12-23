@@ -182,7 +182,7 @@ def list_for_player(player_id) -> dict:
           subtotal_auec, subtotal_usd, missing（主檔已經找不到）
     """
     from src.models import uex_item_price, uex_vehicle_price
-    from src.sc_zh import item_name_zh, vehicle_name_zh
+    from src.sc_zh import item_name_zh, mining_resource_name_zh, vehicle_name_zh
     pid = _oid(player_id)
     if pid is None:
         return {'rows': [], 'totals': {'auec': 0, 'auec_missing': 0, 'usd': 0, 'usd_missing': 0}}
@@ -224,7 +224,8 @@ def list_for_player(player_id) -> dict:
         else:
             master = commodities.get(ref)
             if master:
-                name_zh = item_name_zh(master.get('name') or '')
+                # 跟合約分配的貨物選單同一套（nav.commodities）：礦物名稱優先，再查物品翻譯
+                name_zh = mining_resource_name_zh(name=master.get('name') or '') or item_name_zh(master.get('name') or '')
             price = commodity_prices.get(ref)
         name = (master or {}).get('name') or d.get('name')
         subtotal_auec = price['buy_min'] * qty if price else None

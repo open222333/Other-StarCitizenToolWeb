@@ -13,8 +13,14 @@ Discord 機器人 `/ask` 指令用 AI 回答問題，答案根據網站自己的
 |---|---|---|---|
 | 1 | Google Gemini（AI Studio） | 每分鐘 5–15 次、每天數百到上千次（依模型） | 中文好、支援工具呼叫；**免費版內容會被拿去改進產品** |
 | 2 | Groq | 每分鐘約 30 次、每天約 1,000 次 | 很快，開源模型（Llama 等） |
-| 3 | Cerebras | 每分鐘約 30 次、每天約 100 萬 token | 很快 |
+| 3 | Cerebras | 2026-07 起沒有免費額度（綁卡才有一次性試用） | 很快；後台額度條看 `-day`／`-minute` 標頭 |
 | 4 | OpenRouter 免費模型 | 每天約 50 次（儲值 10 美元後 1,000 次） | 一個 API 可換多種模型 |
+| 5 | NVIDIA NIM（build.nvidia.com） | 每分鐘約 40 次（2026-12） | 條款限開發／測試用途；`https://integrate.api.nvidia.com/v1` |
+| 6 | Mistral（Free mode，原 Experiment） | 有限速、額度看帳號的 Limits 頁 | 免費方案的請求可能被拿去訓練（後台可關） |
+| 7 | Cloudflare Workers AI | 每天 10,000 neurons | 網址要帶帳號 ID：後台這家另填「帳號 ID」，沒填就不會用 |
+| 8 | Cohere（試用 key） | 每月 1,000 次 | 試用 key 條款不能商用；用 compatibility API |
+
+（5–8 於 2026-12-23 加入 `src/ai/config.py` 的 PROVIDERS；額度與條款會變，啟用前請到各家網站確認。）
 
 原則：**不同供應商各一把 key**。同一家開多個帳號／多把 key 繞過免費額度多半違反服務條款，可能被停用。
 

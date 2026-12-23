@@ -268,6 +268,39 @@ export const toolLinkApi = {
   importAll: (body)   => apiFetch('/links/import', { method: 'POST', body: JSON.stringify(body) }),
 }
 
+// ── 軟體下載（後台「工具網站」頁；app/links/view.py 的 /links/software*）──────────
+export const softwareApi = {
+  list:   ()         => apiFetch('/links/software'),
+  create: (data)     => apiFetch('/links/software', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id, data) => apiFetch(`/links/software/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  remove: (id)       => apiFetch(`/links/software/${id}`, { method: 'DELETE' }),
+  updateRelease: (id, rid, data) => apiFetch(`/links/software/${id}/releases/${rid}`, { method: 'PUT', body: JSON.stringify(data) }),
+  removeRelease: (id, rid) => apiFetch(`/links/software/${id}/releases/${rid}`, { method: 'DELETE' }),
+  /**
+   * 新增版本（multipart：platform、version、notes、file 或 url）。大檔要顯示進度，用 XMLHttpRequest（fetch 沒有上傳進度）；
+   * onProgress(0～1)。回傳 { status, body }；連線失敗 status 0。登入過期（401）先換 token 再送一次。
+   */
+  async addRelease(id, form, onProgress) {
+    const auth = useAuthStore()
+    const send = () => new Promise((resolve) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `/links/software/${id}/releases`)
+      xhr.setRequestHeader('Authorization', `Bearer ${auth.token}`)
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total) }
+      xhr.onload = () => {
+        let body = null
+        try { body = JSON.parse(xhr.responseText) } catch { body = null }
+        resolve({ status: xhr.status, body })
+      }
+      xhr.onerror = () => resolve({ status: 0, body: null })
+      xhr.send(form)
+    })
+    let res = await send()
+    if (res.status === 401 && await auth.tryRefresh()) res = await send()
+    return res
+  },
+}
+
 // ── 資料庫檢視（唯讀，見 app/data/view.py）──────────────────────────
 export const dataApi = {
   collections: () => apiFetch('/data/collections'),
@@ -280,6 +313,16 @@ export const dataApi = {
   doc: (name, id) => apiFetch(`/data/collections/${encodeURIComponent(name)}/doc?id=${encodeURIComponent(id)}`),
   // API 文件（Swagger 規格，只給 admin；views/ApiDocsView.vue）
   apiSpec: () => apiFetch('/data/api-spec'),
+}
+
+// ── 雲端備份（Google 雲端硬碟，只給 admin；app/data/view.py、src/cloud_backup.py）──────
+export const cloudBackupApi = {
+  get: () => apiFetch('/data/cloud-backup'),
+  // data：client_id、client_secret（沒帶＝不動）、keep
+  update: data => apiFetch('/data/cloud-backup', { method: 'PUT', body: JSON.stringify(data) }),
+  authUrl: () => apiFetch('/data/cloud-backup/google/auth-url', { method: 'POST' }),
+  disconnect: () => apiFetch('/data/cloud-backup/google', { method: 'DELETE' }),
+  run: () => apiFetch('/data/cloud-backup/run', { method: 'POST' }),
 }
 
 // ── 新聞 API（後台；app/news/view.py）───────────────────────────────
