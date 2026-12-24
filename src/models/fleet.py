@@ -393,6 +393,54 @@ class Fleet:
         return cls._col().update_one(query, {'$set': set_fields}).matched_count > 0
 
     @classmethod
+    def batch_tag_for_player(cls, player_id: str, fleet_ids, tag, action: str) -> dict:
+        """艦長室「勾選設定標籤」：勾選的幾筆登記，每一艘都加上（add）或拿掉（remove）同一個標籤，其他標籤不動。
+
+        只動自己名下、沒刪除的；加上時已經有 TAGS_PER_UNIT 個標籤的那艘跳過（算在 full）。
+        回 {updated: 有改到的筆數, full: 因為標籤滿了沒加上的艘數, unit_tags: {登記 id: 改完的每艘標籤}}。
+        格式不對丟 ValueError。"""
+        if action not in ('add', 'remove'):
+            raise ValueError('要加上還是移除標籤？')
+        if not isinstance(tag, str) or not ' '.join(tag.split()):
+            raise ValueError('請選擇或輸入標籤')
+        tag = ' '.join(tag.split())
+        if len(tag) > TAG_MAX_LEN:
+            raise ValueError(f'標籤最多 {TAG_MAX_LEN} 字')
+        if not isinstance(fleet_ids, list) or not fleet_ids:
+            raise ValueError('請先勾選要設定的船')
+        if len(fleet_ids) > PLAYER_MAX:
+            raise ValueError(f'一次最多 {PLAYER_MAX} 筆')
+        try:
+            pid = ObjectId(player_id)
+            oids = list({ObjectId(str(i)) for i in fleet_ids})
+        except Exception:
+            raise ValueError('勾選的資料格式錯誤')
+        updated, full, out = 0, 0, {}
+        now = datetime.utcnow()
+        for doc in cls._col().find({'_id': {'$in': oids}, 'player_id': pid, 'deleted_at': None},
+                                   {'quantity': 1, 'unit_tags': 1}):
+            qty = clamp_quantity(doc.get('quantity'))
+            tags = [list(t or []) for t in (doc.get('unit_tags') or [])[:qty]]
+            tags += [[] for _ in range(qty - len(tags))]
+            changed = False
+            for unit in tags:
+                if action == 'add' and tag not in unit:
+                    if len(unit) >= TAGS_PER_UNIT:
+                        full += 1
+                        continue
+                    unit.append(tag)
+                    changed = True
+                elif action == 'remove' and tag in unit:
+                    unit.remove(tag)
+                    changed = True
+            tags = clean_unit_tags(tags, qty)
+            out[str(doc['_id'])] = tags
+            if changed:
+                cls._col().update_one({'_id': doc['_id']}, {'$set': {'unit_tags': tags, 'updated_at': now}})
+                updated += 1
+        return {'updated': updated, 'full': full, 'unit_tags': out}
+
+    @classmethod
     def remove_unit(cls, fleet_id: str, player_id: str, unit) -> bool:
         """同款船有好幾艘時，刪掉其中一艘（第 unit 艘，1 起算）：數量減 1，
         那一艘的區別名稱、配件網址一起拿掉，後面的往前補。只剩 1 艘時請刪整筆，丟 ValueError。"""

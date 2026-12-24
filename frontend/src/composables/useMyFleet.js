@@ -31,6 +31,11 @@ export function useMyFleet($p) {
   // 每艘的標籤（只在我的艦隊）：有任一艘帶選到的任一個標籤就列出
   const myFleetTags = ref([])
   const fleetTagPresets = ref(['遊戲幣', '現金'])
+  const fleetTagsPerUnit = ref(8)
+  const fleetTagMaxLen = ref(20)
+  // 勾選設定標籤（下面 batchFleetTag）：模式開關、勾選的登記 _id
+  const fleetPicking = ref(false)
+  const fleetPicked = ref(new Set())
   // 只顯示概念船（資料庫 › 艦船才有這個開關）
   const myFleetConceptOnly = ref(false)
   const myFleetTypes = ref([])
@@ -164,6 +169,10 @@ export function useMyFleet($p) {
       fleet.value = data.data || []
       fleetMaxQuantity.value = data.max_quantity || 99
       if (data.tag_presets?.length) fleetTagPresets.value = data.tag_presets
+      if (data.tags_per_unit) fleetTagsPerUnit.value = data.tags_per_unit
+      if (data.tag_max_len) fleetTagMaxLen.value = data.tag_max_len
+      // 勾選中重新整理：刪掉的那幾筆拿掉
+      if (fleetPicked.value.size) fleetPicked.value = new Set(fleet.value.map(r => r._id).filter(id => fleetPicked.value.has(id)))
       fleetLoaded.value = true
     } else {
       showFleetError(data?.message || '讀取艦隊失敗，請稍後再試')
@@ -219,6 +228,49 @@ export function useMyFleet($p) {
     }
     showFleetError(data?.message || '儲存標籤失敗，請稍後再試')
     return false
+  }
+
+  // ── 勾選設定標籤：勾幾款，每一艘都加上／移除同一個標籤（POST /player/fleet/tags，其他標籤不動）──
+  const fleetPickedRows = computed(() => fleet.value.filter(r => fleetPicked.value.has(r._id)))
+  const fleetPickedShips = computed(() => fleetPickedRows.value.reduce((n, r) => n + (r.quantity || 1), 0))
+  const fleetTagBusy = ref(false)
+  function setFleetPicked(ids) { fleetPicked.value = new Set(ids) }
+  function toggleFleetPick(id) {
+    const next = new Set(fleetPicked.value)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    fleetPicked.value = next
+  }
+  function startFleetPicking() {
+    fleetPicked.value = new Set()
+    fleetPicking.value = true
+  }
+  function stopFleetPicking() {
+    fleetPicking.value = false
+    fleetPicked.value = new Set()
+  }
+  /** action：add／remove；成功回 true（勾選保留，方便再加別的標籤） */
+  async function batchFleetTag(tag, action) {
+    tag = (tag || '').trim().replace(/\s+/g, ' ')
+    const ids = fleetPickedRows.value.map(r => r._id)
+    if (!tag || !ids.length || fleetTagBusy.value) return false
+    fleetTagBusy.value = true
+    const res = await $p.playerAuth.playerFetch('/player/fleet/tags', {
+      method: 'POST', body: JSON.stringify({ ids, tag, action }),
+    })
+    fleetTagBusy.value = false
+    const data = res ? await res.json().catch(() => null) : null
+    if (!res?.ok || !data?.success) {
+      showFleetError(data?.message || '設定標籤失敗，請稍後再試')
+      return false
+    }
+    const { updated, full, unit_tags: unitTags } = data.data
+    for (const row of fleet.value) if (unitTags[row._id]) row.unit_tags = unitTags[row._id]
+    const verb = action === 'add' ? '加上' : '移除'
+    if (!updated) toast(action === 'add' ? `勾選的船都已經有「${tag}」` : `勾選的船都沒有「${tag}」`, 'info')
+    else toast(`已在 ${updated} 款${verb}「${tag}」`)
+    if (full) toast(`${full} 艘已經有 ${fleetTagsPerUnit.value} 個標籤，沒有加上`, 'warning')
+    return true
   }
 
   async function updateFleetQuantity(row, event) {
@@ -414,6 +466,17 @@ export function useMyFleet($p) {
     fleetTagOptions,
     fleetTagSummary,
     tagDraft,
+    fleetTagMaxLen,
+    fleetPicking,
+    fleetPicked,
+    fleetPickedRows,
+    fleetPickedShips,
+    fleetTagBusy,
+    setFleetPicked,
+    toggleFleetPick,
+    startFleetPicking,
+    stopFleetPicking,
+    batchFleetTag,
     toggleUnitTag,
     addUnitTag,
     myFleetConceptOnly,

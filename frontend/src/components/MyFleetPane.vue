@@ -18,6 +18,11 @@
         <i class="bi bi-filetype-json me-1"></i><span class="sf-btn-text">JSON 匯入</span>
       </button>
       <button class="btn btn-sm btn-primary" @click="loadFleet" aria-label="重新整理"><i class="bi bi-arrow-clockwise me-1"></i><span class="sf-btn-text">重新整理</span></button>
+      <!-- 勾選設定標籤：列表每款前面出現勾選框，上方出現操作列（components/FleetTagBatchBar.vue） -->
+      <button v-if="fleet.length" type="button" class="btn btn-sm btn-info" aria-label="勾選設定標籤"
+        :aria-pressed="fleetPicking ? 'true' : 'false'" @click="fleetPicking ? stopFleetPicking() : startFleetPicking()">
+        <i class="bi bi-tags me-1"></i><span class="sf-btn-text">{{ fleetPicking ? '結束勾選' : '勾選設定標籤' }}</span>
+      </button>
       <!-- 顯示方式：資料列／卡片（Y6；全站艦船列表共用一個設定，composables/useShipView.js） -->
       <ViewModeToggle v-model="shipView" class="ms-auto" />
     </div>
@@ -131,6 +136,11 @@
     <div v-else-if="fleet.length && !filteredFleet.length" class="text-muted small">沒有符合篩選條件的船／載具。</div>
     <!-- 列表外觀跟倉庫、藍圖一致：卡片＋hover 表格＋表頭排序；「詳細」展開船艦資訊、數量與每一艘的識別名稱／配件網址 -->
     <template v-else-if="fleet.length">
+    <FleetTagBatchBar v-if="fleetPicking" :options="fleetTagOptions" :picked-count="fleetPickedRows.length" :ship-count="fleetPickedShips"
+      :filtered-count="filteredFleet.length" :all-picked="filteredFleet.every(r => fleetPicked.has(r._id))"
+      :has-filter="myFleetHasFilter" :busy="fleetTagBusy" :max-len="fleetTagMaxLen"
+      @apply="e => batchFleetTag(e.tag, e.action)" @select-all="setFleetPicked([...fleetPicked, ...filteredFleet.map(r => r._id)])"
+      @clear="setFleetPicked([])" @done="stopFleetPicking" />
     <SortSelect v-if="isPhone || shipView === 'cards'" class="mb-2" :sort="myFleetSort" :options="MY_FLEET_SORT_OPTIONS" />
     <!-- 卡片模式：VehicleCard（船圖＋重點欄位），「詳細」開跳出視窗 -->
     <VehicleCardGrid v-if="shipView === 'cards'">
@@ -145,6 +155,11 @@
             button-class="btn-loadout" hide-label />
         </template>
         <template #actions>
+          <label v-if="fleetPicking" class="myfleet-pick myfleet-pick--card">
+            <input class="form-check-input" type="checkbox" :checked="fleetPicked.has(row._id)"
+              :aria-label="`勾選 ${row.vehicle?.name_zh || row.name}`" @change="toggleFleetPick(row._id)">
+            <span>勾選</span>
+          </label>
           <template v-if="confirmDeleteKey === `fleet:${row._id}`">
             <span class="small">確定刪除全部 {{ row.quantity }} 艘？</span>
             <button type="button" class="btn btn-sm btn-danger" :disabled="deletingKey === `fleet:${row._id}`" @click="removeFleet(row)">刪除</button>
@@ -184,9 +199,13 @@
       </thead>
       <tbody>
         <template v-for="row in myFleetSort.sorted.value" :key="row._id">
-        <tr>
+        <tr :class="{ 'myfleet-row--picked': fleetPicking && fleetPicked.has(row._id) }">
           <td class="ps-3 sf-stack__title">
             <div class="myfleet-title">
+            <label v-if="fleetPicking" class="myfleet-pick">
+              <input class="form-check-input" type="checkbox" :checked="fleetPicked.has(row._id)"
+                :aria-label="`勾選 ${row.vehicle?.name_zh || row.name}`" @change="toggleFleetPick(row._id)">
+            </label>
             <ShipImage :image="row.vehicle?.image" size="thumb" :alt="row.vehicle?.name_zh || row.name" class="myfleet-thumb" />
             <div class="myfleet-title__text">
             <span class="fw-semibold">{{ row.vehicle?.name_zh || row.name }}</span>
@@ -322,6 +341,7 @@ import VehicleCard from '@/components/VehicleCard.vue'
 import VehicleCardGrid from '@/components/VehicleCardGrid.vue'
 import ViewModeToggle from '@/components/ViewModeToggle.vue'
 import SfModal from '@/components/SfModal.vue'
+import FleetTagBatchBar from '@/components/FleetTagBatchBar.vue'
 import { useShipView } from '@/composables/useShipView'
 
 // 顯示方式（資料列／卡片，全站艦船列表共用）與卡片模式的「詳細」視窗
@@ -340,7 +360,8 @@ const {
   myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, fleet, myFleetHasFilter,
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
-  fleetInfoFields,
+  fleetInfoFields, fleetPicking, fleetPicked, fleetPickedRows, fleetPickedShips, fleetTagBusy, fleetTagMaxLen,
+  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag,
 } = inject('myFleet')
 const {
   fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
@@ -355,6 +376,12 @@ const {
   gap: .3rem 1rem; margin-bottom: .6rem;
 }
 .myfleet-title { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+/* 勾選框：整塊 44px 可點 */
+.myfleet-pick { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 44px; min-height: 44px;
+  margin: 0; cursor: pointer; flex: none; }
+.myfleet-pick .form-check-input { width: 1.25rem; height: 1.25rem; margin: 0; cursor: pointer; }
+.myfleet-pick--card { margin-right: auto; font-size: var(--sf-fs-sm); }
+.myfleet-row--picked > td { background: rgba(var(--bs-info-rgb), .12); }
 .myfleet-title__text { min-width: 0; }
 .myfleet-img { max-width: 26rem; margin-bottom: .6rem; }
 @media (max-width: 767.98px) {

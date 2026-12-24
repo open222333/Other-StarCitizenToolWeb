@@ -806,6 +806,33 @@ def test_player_unit_tags(client, auth_headers, alice, bob, seed_vehicles):
     assert client.put(url, json={'unit_tags': []}, headers=bob).status_code == 404
 
 
+def test_player_fleet_batch_tags(client, alice, bob, seed_vehicles):
+    """勾選設定標籤：勾選的每筆、每一艘都加上／移除同一個標籤，其他標籤不動；只動自己的；標籤滿了的那艘跳過。"""
+    _bulk(client, alice, ['v-avenger', 'v-nox'])
+    rows = {r['vehicle_uuid']: r for r in client.get('/player/fleet', headers=alice).get_json()['data']}
+    av, nox = rows['v-avenger']['_id'], rows['v-nox']['_id']
+    client.put(f'/player/fleet/{av}', json={'quantity': 2, 'unit_tags': [['現金'], [str(i) for i in range(8)]]}, headers=alice)
+    res = client.post('/player/fleet/tags', json={'ids': [av, nox], 'tag': ' 公會  贈品 ', 'action': 'add'}, headers=alice)
+    assert res.status_code == 200
+    data = res.get_json()['data']
+    assert data['updated'] == 2 and data['full'] == 1, '第 2 艘已經 8 個標籤，跳過'
+    assert data['unit_tags'][av][0] == ['現金', '公會 贈品'] and len(data['unit_tags'][av][1]) == 8
+    assert data['unit_tags'][nox] == [['公會 贈品']]
+    # 再加一次：沒有變動
+    again = client.post('/player/fleet/tags', json={'ids': [nox], 'tag': '公會 贈品', 'action': 'add'}, headers=alice).get_json()['data']
+    assert again['updated'] == 0
+    # 移除：其他標籤留著
+    client.post('/player/fleet/tags', json={'ids': [av, nox], 'tag': '公會 贈品', 'action': 'remove'}, headers=alice)
+    rows = {r['vehicle_uuid']: r for r in client.get('/player/fleet', headers=alice).get_json()['data']}
+    assert rows['v-avenger']['unit_tags'][0] == ['現金'] and rows['v-nox']['unit_tags'] == []
+    # 別人的：不動也不報錯
+    assert client.post('/player/fleet/tags', json={'ids': [av], 'tag': 'x', 'action': 'add'}, headers=bob).get_json()['data']['updated'] == 0
+    for bad in ({'ids': [av], 'tag': '', 'action': 'add'}, {'ids': [av], 'tag': 'x', 'action': 'set'},
+                {'ids': [], 'tag': 'x', 'action': 'add'}, {'ids': ['bad-id'], 'tag': 'x', 'action': 'add'},
+                {'ids': [av], 'tag': 'x' * 21, 'action': 'add'}):
+        assert client.post('/player/fleet/tags', json=bad, headers=alice).status_code == 400, bad
+
+
 def test_vehicle_list_feature_filters(client, alice, seed_vehicles):
     """資料庫 › 艦船：維克洛可換、官網商店販售中、有借用船、有貨物網格／配裝資料、我已擁有／未擁有。"""
     from src.models import vehicle_features

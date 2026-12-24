@@ -210,6 +210,38 @@ def update_my_fleet(fleet_id):
     return jsonify({'success': True})
 
 
+@app_player.route('/fleet/tags', methods=['POST'])
+@player_required
+@limiter.limit('60 per minute')
+def batch_tag_my_fleet():
+    """艦長室「勾選設定標籤」：勾選的幾筆艦隊登記，每一艘都加上或移除同一個標籤（其他標籤不動，只能動自己的）。
+    ---
+    tags: [Player]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        schema:
+          required: [ids, tag, action]
+          properties:
+            ids:    {type: array, items: {type: string}, description: "艦隊登記的 _id"}
+            tag:    {type: string, description: "標籤（最多 20 字）"}
+            action: {type: string, enum: [add, remove]}
+    responses:
+      200:
+        description: "成功：data {updated: 改到幾筆, full: 標籤已滿沒加上的艘數, unit_tags: {登記 id: 每艘標籤}}"
+      400:
+        description: 格式錯誤
+    """
+    player = _self_player_doc()
+    data = request.get_json(silent=True) or {}
+    try:
+        result = Fleet.batch_tag_for_player(player['_id'], data.get('ids'), data.get('tag'), data.get('action'))
+    except ValueError as exc:
+        raise StockError(str(exc))
+    return jsonify({'success': True, 'data': result})
+
+
 @app_player.route('/fleet/<fleet_id>/units/<int:unit>', methods=['DELETE'])
 @player_required
 def delete_my_fleet_unit(fleet_id, unit):
