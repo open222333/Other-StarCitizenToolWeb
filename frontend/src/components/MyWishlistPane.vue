@@ -4,6 +4,8 @@
   資料：GET /player/wishlist（src/models/wishlist.py 的 list_for_player）；數量、備註 PUT、移出 DELETE。
   加入是在資料庫各頁的「願望清單」按鈕（components/WishlistButton.vue，狀態見 utils/myWishlist.js）。
   第一次切進來才載；在別頁加入／移出後，下次切進來重新載。
+  上方搜尋卡：名稱（中英文）或備註關鍵字、種類、遊戲內價格有沒有、已下架，在前端篩（記在這台瀏覽器）；
+  篩選時下面的件數、合計只算符合的項目。
 -->
 <template>
   <div v-show="!isGuest && activePane === 'wishlist'" role="tabpanel" id="panel-my-wishlist" aria-labelledby="subtab-my-wishlist">
@@ -15,6 +17,37 @@
 
     <SfState :loading="loading && !rows.length" :skeleton="4" :error="error" :empty="loaded && !rows.length"
       empty-text="願望清單是空的，到資料庫的物品、艦船、飛船組件、礦物或商品購買地點按「願望清單」加入。" @retry="load">
+      <!-- 篩選（前端；手機把名稱以外的條件收進「篩選」面板） -->
+      <div class="card scifi-card sf-search mb-3">
+        <div class="card-body py-3">
+          <div class="row g-2 g-md-3 align-items-start">
+            <div class="col-12 col-md-6 col-lg-4">
+              <label class="form-label small mb-1" for="wl-q">名稱或備註</label>
+              <input id="wl-q" v-model="filter.q" type="search" class="form-control form-control-sm"
+                placeholder="搜尋名稱（中英文皆可）或備註" autocomplete="off">
+            </div>
+            <SfFilterSheet :count="sheetCount" @clear="clearFilters">
+              <div class="col-12 col-md-6 col-lg-auto">
+                <span class="form-label small mb-1 d-block">種類</span>
+                <SfChoice id="wl-kind" v-model="filter.kind" :options="kindOptions" label="種類" />
+              </div>
+              <div class="col-12 col-md-6 col-lg-auto">
+                <span class="form-label small mb-1 d-block">遊戲內價格</span>
+                <SfChoice id="wl-price" v-model="filter.price" :options="PRICE_OPTIONS" label="遊戲內價格" />
+              </div>
+              <div v-if="missingCount" class="col-12 col-md-6 col-lg-auto">
+                <span class="form-label small mb-1 d-block">已下架</span>
+                <SfChoice id="wl-missing" v-model="filter.missing" :options="MISSING_OPTIONS" label="已下架" />
+              </div>
+            </SfFilterSheet>
+          </div>
+          <div v-if="hasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+            <span class="small text-muted">符合 {{ shown.length }} 項 · 共 {{ rows.length }} 項</span>
+            <button v-if="!isPhone" type="button" class="btn btn-sm btn-warning ms-auto" @click="clearFilters">清除篩選</button>
+          </div>
+        </div>
+      </div>
+
       <div class="card scifi-card">
         <div class="card-body p-0">
           <div style="overflow-x: auto">
@@ -32,7 +65,10 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in rows" :key="row._id">
+                <tr v-if="!shown.length">
+                  <td colspan="8" class="text-center text-muted py-4">沒有符合篩選條件的項目</td>
+                </tr>
+                <tr v-for="row in shown" :key="row._id">
                   <td class="ps-3 sf-stack__title">
                     <span class="fw-semibold">{{ row.name_zh || row.name }}</span>
                     <span v-if="row.name_zh" class="sf-name__en">{{ row.name }}</span>
@@ -80,7 +116,7 @@
         </div>
         <!-- 加總：沒有價格資料的項目不算進去，旁邊標幾項沒算 -->
         <div class="card-footer wl-totals" aria-live="polite">
-          <span>共 {{ rows.length }} 項</span>
+          <span>{{ hasFilter ? '符合' : '共' }} {{ shown.length }} 項</span>
           <span>遊戲幣合計 <strong>{{ fmtAuec(totals.auec) }}</strong>
             <span v-if="totals.auec_missing" class="text-muted small ms-1">（{{ totals.auec_missing }} 項沒有價格，未計入）</span></span>
           <span v-if="hasVehicles">美金合計 <strong>{{ fmtUsd(totals.usd) }}</strong>
@@ -106,13 +142,17 @@
 </template>
 
 <script setup>
-import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import SfState from '@/components/SfState.vue'
 import SfModal from '@/components/SfModal.vue'
 import RowActions from '@/components/RowActions.vue'
 import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
 import VehiclePriceDetail from '@/components/VehiclePriceDetail.vue'
 import MineralBuyPanel from '@/components/MineralBuyPanel.vue'
+import SfChoice from '@/components/SfChoice.vue'
+import SfFilterSheet from '@/components/SfFilterSheet.vue'
+import { persistState, readStored } from '@/composables/useStoredState'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import { toast } from '@/utils/toast'
 import { onWishlistChanged, removeFromWishlist, setMyWishlist } from '@/utils/myWishlist'
 
@@ -123,7 +163,6 @@ const { activePane, isGuest, fmtAuec, fmtUsd, playerAuth } = inject('myPlayerPag
 const modalId = `wl-buy-${useId()}`
 
 const rows = ref([])
-const totals = ref({ auec: 0, auec_missing: 0, usd: 0, usd_missing: 0 })
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
@@ -133,7 +172,41 @@ const removingId = ref('')
 const buyOpen = ref(false)
 const buyRow = ref(null)
 
-const hasVehicles = computed(() => rows.value.some(r => r.kind === 'vehicle'))
+// ── 篩選（前端，記在這台瀏覽器）──
+const PRICE_OPTIONS = [{ value: 'yes', label: '有' }, { value: 'no', label: '沒有' }]
+const FILTER_KEY = 'sc_wishlist_filter_v1'
+const FILTER_DEFAULTS = { q: '', kind: '', price: '', missing: '' }
+const savedFilter = readStored(FILTER_KEY)
+const filter = reactive(Object.fromEntries(Object.entries(FILTER_DEFAULTS)
+  .map(([k, d]) => [k, typeof savedFilter[k] === 'string' ? savedFilter[k] : d])))
+persistState(FILTER_KEY, () => ({ ...filter }))
+const { isPhone } = useBreakpoint()
+const countOf = pred => rows.value.filter(pred).length
+// 種類只列清單裡有的（名稱用後端的 kind_label），旁邊帶件數
+const kindOptions = computed(() => {
+  const m = new Map()
+  for (const r of rows.value) {
+    const o = m.get(r.kind) || { value: r.kind, label: r.kind_label || r.kind, count: 0 }
+    o.count += 1
+    m.set(r.kind, o)
+  }
+  return [...m.values()]
+})
+const missingCount = computed(() => countOf(r => r.missing))
+const MISSING_OPTIONS = [{ value: 'yes', label: '只看已下架' }, { value: 'no', label: '排除已下架' }]
+const norm = s => String(s || '').toLowerCase()
+const shown = computed(() => {
+  const q = norm(filter.q).trim()
+  return rows.value.filter(r => (!q || [r.name, r.name_zh, r.note].some(t => norm(t).includes(q)))
+    && (!filter.kind || r.kind === filter.kind)
+    && (!filter.price || !!r.price === (filter.price === 'yes'))
+    && (!filter.missing || !missingCount.value || !!r.missing === (filter.missing === 'yes')))
+})
+const sheetCount = computed(() => [filter.kind, filter.price, missingCount.value ? filter.missing : ''].filter(Boolean).length)
+const hasFilter = computed(() => !!filter.q.trim() || sheetCount.value > 0)
+function clearFilters() { Object.assign(filter, FILTER_DEFAULTS) }
+
+const hasVehicles = computed(() => shown.value.some(r => r.kind === 'vehicle'))
 const visible = computed(() => !isGuest.value && activePane.value === 'wishlist')
 
 async function load() {
@@ -144,7 +217,6 @@ async function load() {
     const body = res ? await res.json().catch(() => null) : null
     if (!res?.ok || !body?.success) throw new Error(body?.message || '讀取失敗')
     rows.value = body.data || []
-    totals.value = body.totals || totals.value
     setMyWishlist(rows.value)
     loaded.value = true
     stale = false
@@ -184,17 +256,17 @@ async function saveQuantity(row, input) {
   if (q === row.quantity) { input.value = q; return }
   const data = await update(row, { quantity: q })
   if (!data) { input.value = row.quantity; return }
-  // 小計、合計在前端重算（規則同後端 list_for_player），不用整份重載
+  // 小計在前端重算（規則同後端 list_for_player），合計是 computed，不用整份重載
   row.quantity = data.quantity
   row.subtotal_auec = row.price ? row.price.buy_min * row.quantity : null
   row.subtotal_usd = row.usd ? row.usd * row.quantity : null
-  recomputeTotals()
   toast('已更新數量', 'success')
 }
 
-function recomputeTotals() {
+// 合計：只算目前顯示（符合篩選）的項目；數量改了、移出了也跟著變
+const totals = computed(() => {
   const t = { auec: 0, auec_missing: 0, usd: 0, usd_missing: 0 }
-  for (const r of rows.value) {
+  for (const r of shown.value) {
     if (r.subtotal_auec != null) t.auec += r.subtotal_auec
     else t.auec_missing += 1
     if (r.kind === 'vehicle') {
@@ -202,8 +274,8 @@ function recomputeTotals() {
       else t.usd_missing += 1
     }
   }
-  totals.value = { ...t, auec: Math.round(t.auec * 100) / 100, usd: Math.round(t.usd * 100) / 100 }
-}
+  return { ...t, auec: Math.round(t.auec * 100) / 100, usd: Math.round(t.usd * 100) / 100 }
+})
 
 async function saveNote(row, input) {
   const note = input.value.trim()
@@ -223,7 +295,6 @@ async function remove(row) {
   removingId.value = ''
   if (ok) {
     rows.value = rows.value.filter(r => r._id !== row._id)
-    recomputeTotals()
   }
 }
 
