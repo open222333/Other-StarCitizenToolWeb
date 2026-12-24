@@ -136,11 +136,10 @@
     <div v-else-if="fleet.length && !filteredFleet.length" class="text-muted small">沒有符合篩選條件的船／載具。</div>
     <!-- 列表外觀跟倉庫、藍圖一致：卡片＋hover 表格＋表頭排序；「詳細」展開船艦資訊、數量與每一艘的識別名稱／配件網址 -->
     <template v-else-if="fleet.length">
-    <FleetTagBatchBar v-if="fleetPicking" :options="fleetTagOptions" :picked-count="fleetPickedRows.length" :ship-count="fleetPickedShips"
+    <FleetTagBatchBar v-if="fleetPicking" v-model="batchTag" :options="fleetTagOptions" :picked-count="fleetPickedRows.length"
       :filtered-count="filteredFleet.length" :all-picked="filteredFleet.every(r => fleetPicked.has(r._id))"
-      :has-filter="myFleetHasFilter" :busy="fleetTagBusy" :max-len="fleetTagMaxLen"
-      @apply="e => batchFleetTag(e.tag, e.action)" @select-all="setFleetPicked([...fleetPicked, ...filteredFleet.map(r => r._id)])"
-      @clear="setFleetPicked([])" @done="stopFleetPicking" />
+      :has-filter="myFleetHasFilter" :max-len="fleetTagMaxLen" @enter="applyBatchTag('add')"
+      @select-all="setFleetPicked([...fleetPicked, ...filteredFleet.map(r => r._id)])" @clear="setFleetPicked([])" />
     <SortSelect v-if="isPhone || shipView === 'cards'" class="mb-2" :sort="myFleetSort" :options="MY_FLEET_SORT_OPTIONS" />
     <!-- 卡片模式：VehicleCard（船圖＋重點欄位），「詳細」開跳出視窗 -->
     <VehicleCardGrid v-if="shipView === 'cards'">
@@ -296,6 +295,22 @@
     </div>
     </div>
     </div>
+    <!-- 勾選設定標籤：已勾選幾款＋加上／移除＋完成（sf-sticky-bar：手機固定在底部；桌機黏在列表下緣） -->
+    <div v-if="fleetPicking" class="card scifi-card sf-search mt-3 myfleet-tagbar sf-sticky-bar">
+      <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="fw-semibold">已勾選 {{ fleetPickedRows.length }} 款、{{ fleetPickedShips }} 艘</span>
+          <span v-if="batchTag" class="sf-chip mb-0">{{ batchTag }}</span>
+          <span class="flex-grow-1"></span>
+          <button type="button" class="btn btn-sm btn-success" :disabled="!batchReady" @click="applyBatchTag('add')">
+            <span v-if="fleetTagBusy" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+            <i v-else class="bi bi-plus-lg me-1"></i>加上標籤</button>
+          <button type="button" class="btn btn-sm btn-danger" :disabled="!batchReady" @click="applyBatchTag('remove')">
+            <i class="bi bi-dash-lg me-1"></i>移除標籤</button>
+          <button type="button" class="btn btn-sm btn-primary" @click="stopFleetPicking"><i class="bi bi-check-lg me-1"></i>完成</button>
+        </div>
+      </div>
+    </div>
     </template>
     <!-- 卡片模式的「詳細」：跟資料列展開的內容一樣 -->
     <Teleport to="body">
@@ -322,7 +337,7 @@
 </template>
 
 <script setup>
-import { inject, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
@@ -368,6 +383,16 @@ const {
   scuLabel, isPhone, MY_FLEET_SORT_OPTIONS, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd,
   fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, confirmDeleteKey, deletingKey, isGuest, activePane,
 } = inject('myPlayerPage')
+
+// 勾選設定標籤：上方卡片選的標籤（FleetTagBatchBar v-model），下方 sf-sticky-bar 按加上／移除
+const batchTag = ref('')
+const batchReady = computed(() => !!batchTag.value && fleetPickedRows.value.length > 0 && !fleetTagBusy.value)
+async function applyBatchTag(action) {
+  if (!batchReady.value) return
+  // 自訂（輸入）的標籤套用後清掉輸入；選現有的維持選取，方便接著移除或換別批船
+  const typed = !fleetTagOptions.value.some(o => o.value === batchTag.value)
+  if (await batchFleetTag(batchTag.value, action) && typed) batchTag.value = ''
+}
 </script>
 
 <style scoped>
@@ -382,6 +407,10 @@ const {
 .myfleet-pick .form-check-input { width: 1.25rem; height: 1.25rem; margin: 0; cursor: pointer; }
 .myfleet-pick--card { margin-right: auto; font-size: var(--sf-fs-sm); }
 .myfleet-row--picked > td { background: rgba(var(--bs-info-rgb), .12); }
+/* 手機上 .sf-sticky-bar 由 scifi-theme.css 固定在底部，這裡只管桌機／平板 */
+@media (min-width: 768px) {
+  .myfleet-tagbar { position: sticky; bottom: .5rem; z-index: 10; }
+}
 .myfleet-title__text { min-width: 0; }
 .myfleet-img { max-width: 26rem; margin-bottom: .6rem; }
 @media (max-width: 767.98px) {

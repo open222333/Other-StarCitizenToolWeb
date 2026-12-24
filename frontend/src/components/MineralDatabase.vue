@@ -269,6 +269,7 @@
 </template>
 
 <script setup>
+import { placeLabel } from '@/utils/navFormat'
 import RowActions from '@/components/RowActions.vue'
 import WishlistButton from '@/components/WishlistButton.vue'
 import { filterByName } from '@/utils/nameSearch'
@@ -335,7 +336,6 @@ const TYPE_LABEL = { planet: '行星', moon: '衛星', lagrange: '拉格朗日�
 const typeLabel = t => (t ? TYPE_LABEL[t] || t : '—')
 const SYSTEM_LABEL = { Stanton: '斯坦頓', Pyro: '派羅', Nyx: '尼克斯' }
 const systemLabel = s => (s ? (SYSTEM_LABEL[s] ? `${SYSTEM_LABEL[s]}（${s}）` : s) : '—')
-const placeLabel = o => (o.name_zh && o.name_zh !== o.name ? `${o.name_zh}（${o.name}）` : o.name)
 // 遊戲資料裡還沒補名稱的會是 <= PLACEHOLDER =>，改用 key
 const realName = s => (s && !s.includes('<=') ? s : '')
 const pct = (v, digits = 0) => (v == null || !Number.isFinite(v) ? '—'

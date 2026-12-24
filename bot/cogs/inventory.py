@@ -11,6 +11,7 @@ from discord.ext import commands
 
 from bot import db
 from bot.completers import item_autocomplete, location_autocomplete, vehicle_autocomplete
+from bot.names import display_name
 from bot.ui import (COLOR_INFO, COLOR_OK, COLOR_WARN, PAGE_SIZE, Paginator, base_embed,
                     loc_label, owner_label, rel_time, scu)
 
@@ -116,7 +117,7 @@ class Inventory(commands.Cog):
                 f"製造商 {row.get('manufacturer_code') or '—'}",
             ]
             embed.add_field(
-                name=row['name'][:256],
+                name=display_name(row, 256),
                 value='　'.join(d for d in details if d) + f"\n`{row['_id']}`",
                 inline=False)
 
@@ -136,7 +137,7 @@ class Inventory(commands.Cog):
         item_doc = await db.resolve_item(item)
         rows = await db.find_item_locations(item_doc['_id'])
 
-        embed = base_embed(f"📍 {item_doc['name']}", color=COLOR_INFO)
+        embed = base_embed(f"📍 {display_name(item_doc, 240)}", color=COLOR_INFO)
         if not rows:
             embed.description = '公會範圍內沒有這個物品的庫存。'
             await interaction.followup.send(embed=embed)
@@ -217,7 +218,7 @@ class Inventory(commands.Cog):
                     color = COLOR_WARN
 
                 embed.color = color
-                embed.add_field(name=f"🚀 {vehicle['name']}", value=verdict, inline=False)
+                embed.add_field(name=f"🚀 {display_name(vehicle, 240)}", value=verdict, inline=False)
 
         await interaction.followup.send(embed=embed)
 

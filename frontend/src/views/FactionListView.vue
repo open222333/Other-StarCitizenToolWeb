@@ -160,7 +160,7 @@ import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
-import { VISIBLE_CHOICES } from '@/utils/adminChoices'
+import { matchVisible, VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
 import { fmtInt, zhPair } from '@/utils/mission'
@@ -197,7 +197,7 @@ const filtered = computed(() => {
     && (!hasReputation.value || !!f.has_reputation === (hasReputation.value === '1'))
     && (!hasMissions.value || (f.mission_count > 0) === (hasMissions.value === '1'))
     && (!missingZh.value || !f.name_zh)
-    && (!playerVisible.value || (f.player_visible !== false) === (playerVisible.value === '1')))
+    && matchVisible(f, playerVisible.value))
 })
 const fSort = useTableSort(filtered)
 

@@ -4,6 +4,8 @@
 // 地點、船可以只寫名稱（resolveNames 補 id），「複製範例」（planExample）就是這種寫法。
 // data 的欄位不在這裡檢查：交給各自的載入函式（RoutePlanner 的 applyRoute、ContractPlanner 的 applyPlan）照預設值補齊。
 
+import { zhEnLabel } from './navFormat.js'
+
 export const PLAN_FORMAT = 'sc-tool-plan'
 export const PLAN_KINDS = { route: '航線規劃', contracts: '合約分配' }
 export const PLAN_FILE_MAX = 1024 * 1024 // 1 MB，正常的表單只有幾 KB
@@ -57,8 +59,9 @@ export function parsePlanFile(text, kind) {
 // ── 用名稱對應地點、船（手寫的設定檔、「複製範例」只填名稱，不用查 id）──
 // 地點：{ text: 'Lorville' }（id 空的）→ 用英文名、中文名或「中文（英文）」找，大小寫、全半形括號不計；
 // 船：shipText 有填、shipId 空的 → 同樣用名稱找。找到的補上 id、文字換成標準名稱；找不到的回報在 missing。
+// 貨物（合約的 cargo、站點裝卸的 item）：對到商品就換成「中文（英文）」，對不到照原文（貨物本來就能自由填）。
 const norm = s => planStr(s).trim().toLowerCase().replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, ' ')
-const label = r => (r.name_zh && r.name_zh !== r.name ? `${r.name_zh}（${r.name}）` : r.name || '')
+const label = zhEnLabel
 function nameIndex(rows) {
   const idx = new Map()
   for (const r of rows || []) {
@@ -70,9 +73,16 @@ function nameIndex(rows) {
   return idx
 }
 
-export function resolveNames(data, { places = [], ships = [] } = {}) {
+export function resolveNames(data, { places = [], ships = [], commodities = [] } = {}) {
   const pIdx = nameIndex(places)
   const sIdx = nameIndex(ships)
+  const cIdx = nameIndex(commodities)
+  // 貨物（合約的 cargo、站點裝卸的 item）可以自由填：對到商品就換成「中文（英文）」，對不到保留原文、不算 missing
+  const goods = (v, key) => {
+    if (typeof v[key] !== 'string' || !v[key].trim()) return
+    const hit = cIdx.get(norm(v[key]))
+    if (hit) v[key] = label(hit)
+  }
   const missing = []
   const walk = (v) => {
     if (Array.isArray(v)) return v.forEach(walk)
@@ -88,6 +98,8 @@ export function resolveNames(data, { places = [], ships = [] } = {}) {
       if (hit) Object.assign(v, { shipId: hit.id, shipText: label(hit) })
       else missing.push(v.shipText.trim())
     }
+    if ('cargo' in v && 'pickups' in v) goods(v, 'cargo')
+    if ('action' in v && 'item' in v) goods(v, 'item')
     Object.values(v).forEach(walk)
   }
   walk(data)
@@ -109,9 +121,11 @@ function pickNames(rows, picks, n, fallback) {
   return out.slice(0, n)
 }
 
-export function planExample(kind, { places = [], ships = [] } = {}) {
+const CARGO_PICKS = ['Gold', 'Agricium', 'Laranite', 'Titanium']
+export function planExample(kind, { places = [], ships = [], commodities = [] } = {}) {
   const [a, b, c] = pickNames(places, PLACE_PICKS, 3, PLACE_PICKS)
   const [s1, s2] = pickNames(ships, SHIP_PICKS, 2, SHIP_PICKS)
+  const [goods] = pickNames(commodities, CARGO_PICKS, 1, CARGO_PICKS)
   if (kind === 'route') {
     return {
       start: { text: a },
@@ -129,7 +143,7 @@ export function planExample(kind, { places = [], ships = [] } = {}) {
     contracts: [{
       name: '合約 1',
       items: [{
-        cargo: 'Gold',
+        cargo: goods,
         maxBox: 32,
         pickups: [{ place: { text: c }, scu: 24 }],
         dropoffs: [{ place: { text: a }, scu: 16 }, { place: { text: b }, scu: 8 }],

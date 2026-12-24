@@ -3,6 +3,7 @@
 // 三個來源：Vite 的 vite:preloadError（有預載依賴的動態 import，絕大部分）、router.onError（路由頁面）、
 // 沒被接住的 Promise 錯誤（沒有依賴、沒包 preload 的動態 import）。
 // 同一個分頁 1 分鐘內只重整一次（sessionStorage），避免檔案真的壞掉時一直重整；存不了就不重整。
+// 不能重整時（1 分鐘內重整過、sessionStorage 不能用）改用 notify 提示玩家自己重新整理（同樣 1 分鐘最多一次）。
 
 const KEY = 'sf-chunk-reload-at'
 export const RELOAD_GAP_MS = 60_000
@@ -31,14 +32,28 @@ function reloadOnce() {
   return true
 }
 
-export function installChunkReload(router) {
+// 提示的間隔（同一頁 1 分鐘最多跳一次，不然一次載好幾個檔案會連跳好幾個）
+let notifiedAt = -Infinity
+export function shouldNotify(now = Date.now()) {
+  if (now - notifiedAt < RELOAD_GAP_MS) return false
+  notifiedAt = now
+  return true
+}
+
+/** notify(text)：不能自動重整時的提示（main.js 傳 toast 進來；這裡不直接 import，node 測試才不用載 vue） */
+export function installChunkReload(router, notify = () => {}) {
+  const handle = () => {
+    if (reloadOnce()) return true
+    if (shouldNotify()) notify('載入新版程式失敗，請重新整理頁面')
+    return false
+  }
   window.addEventListener('vite:preloadError', (e) => {
-    if (reloadOnce()) e.preventDefault()
+    if (handle()) e.preventDefault()
   })
   window.addEventListener('unhandledrejection', (e) => {
-    if (isChunkError(e.reason) && reloadOnce()) e.preventDefault()
+    if (isChunkError(e.reason) && handle()) e.preventDefault()
   })
   router?.onError((err) => {
-    if (isChunkError(err)) reloadOnce()
+    if (isChunkError(err)) handle()
   })
 }

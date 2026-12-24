@@ -335,10 +335,24 @@ def set_override(dataset: str, doc_id: str, value, username: str = '') -> Option
     return state
 
 
+def _new_hidden_cache():
+    from src.sync_version import VersionedTtlCache
+    return VersionedTtlCache(60)
+
+
+_hidden_cache = _new_hidden_cache()
+
+
 def hidden_ids(dataset: str) -> set:
-    """這個資料庫裡玩家頁面不顯示的 _id（量小的資料庫用：勢力、商品）。"""
+    """這個資料庫裡玩家頁面不顯示的 _id（量小的資料庫用：勢力、商品；回傳的是唯讀的 frozenset）。
+
+    玩家端點每次請求都會用：依「同步 run_id」快取最多 60 秒（VersionedTtlCache）；後台改顯示時
+    set_override 會 clear_ttl_caches()，本 worker 馬上生效、其他 worker 最慢 60 秒。"""
+    from src.sync_version import run_ids
     collection = DATASETS[dataset][1]
-    return {d['_id'] for d in get_db()[collection].find({'player_visible': False}, {'_id': 1})}
+    jobs = tuple(job for job, sets in SYNC_JOB_DATASETS.items() if dataset in sets)
+    return _hidden_cache.get(dataset, run_ids(*jobs) if jobs else '', lambda: frozenset(
+        d['_id'] for d in get_db()[collection].find({'player_visible': False}, {'_id': 1})))
 
 
 def ensure_applied(*datasets) -> dict:

@@ -4,7 +4,7 @@
     主城＝LandingZone；地面站＝在地表的其他地點（前哨站等）；
     不在地表的太空站再分：星門（名稱有 Gateway，或本身連著跳躍點）、行星軌道站（繞著某顆行星／衛星）、
     拉格朗日站（名稱像 ARC-L1，不屬於任何星體）、其他太空站（其餘不屬於任何星體的，例如派羅的深空站）。
-  另外兩個條件：只要有貨物裝卸區（可放外掛貨櫃）、只要有 XL 機庫。
+  另外兩個條件：只要有外部貨運（可放外掛貨櫃）、只要有特大機庫（叫法跟 utils/routeRows.js 的 TRAITS 一樣）。
   地面站一個星系動輒上百個，一定要先選行星（或衛星）才能填；選了行星時三類都只填那顆星體底下的。
 -->
 <template>
@@ -30,8 +30,8 @@
         @update:model-value="on => { kinds = on ? [...kinds, k.key] : kinds.filter(x => x !== k.key) }">{{ k.label }}<span v-if="system" class="ssf-count">{{ kindCounts[k.key] || 0 }}</span></SfToggle>
     </div>
     <div class="sf-pills mt-2" role="group" aria-label="其他條件">
-      <SfToggle v-model="needDock">只要有貨物裝卸區</SfToggle>
-      <SfToggle v-model="needXl">只要有 XL 機庫</SfToggle>
+      <SfToggle v-model="needDock">只要有{{ TRAIT_LABEL.dock }}</SfToggle>
+      <SfToggle v-model="needXl">只要有{{ TRAIT_LABEL.xl }}</SfToggle>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
       <span v-if="needGroup" class="sf-chip sf-chip--warn">地面站需選擇行星</span>
@@ -46,6 +46,9 @@
 import SfChoice from '@/components/SfChoice.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import { computed, ref, watch } from 'vue'
+import { TRAITS } from '@/utils/routeRows'
+
+const TRAIT_LABEL = Object.fromEntries(TRAITS.map(t => [t.key, t.label]))
 
 const props = defineProps({
   id: { type: String, required: true },
@@ -108,7 +111,7 @@ const groups = computed(() => {
 })
 
 const needGroup = computed(() => !!system.value && kinds.value.includes('ground') && !group.value)
-/** 星系、行星、裝卸區、XL 機庫都符合的站點（還沒看類別） */
+/** 星系、行星、外部貨運、特大機庫都符合的站點（還沒看類別） */
 const candidates = computed(() => (!system.value ? [] : props.places.filter(p => p.system === system.value && kindOf(p)
   && (!group.value || p.group === group.value) && (!needDock.value || p.loading_dock) && (!needXl.value || p.xl_hangar))))
 const kindCounts = computed(() => {

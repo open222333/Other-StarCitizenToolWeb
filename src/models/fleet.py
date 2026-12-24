@@ -13,6 +13,7 @@ import re
 from datetime import datetime
 
 from bson import ObjectId
+from pymongo import UpdateOne
 from pymongo.errors import BulkWriteError
 
 from src.models.blueprint import _redact_contact
@@ -415,7 +416,7 @@ class Fleet:
             oids = list({ObjectId(str(i)) for i in fleet_ids})
         except Exception:
             raise ValueError('勾選的資料格式錯誤')
-        updated, full, out = 0, 0, {}
+        full, out, ops = 0, {}, []
         now = datetime.utcnow()
         for doc in cls._col().find({'_id': {'$in': oids}, 'player_id': pid, 'deleted_at': None},
                                    {'quantity': 1, 'unit_tags': 1}):
@@ -436,9 +437,10 @@ class Fleet:
             tags = clean_unit_tags(tags, qty)
             out[str(doc['_id'])] = tags
             if changed:
-                cls._col().update_one({'_id': doc['_id']}, {'$set': {'unit_tags': tags, 'updated_at': now}})
-                updated += 1
-        return {'updated': updated, 'full': full, 'unit_tags': out}
+                ops.append(UpdateOne({'_id': doc['_id']}, {'$set': {'unit_tags': tags, 'updated_at': now}}))
+        if ops:   # 一次寫回（最多 PLAYER_MAX 筆）
+            cls._col().bulk_write(ops, ordered=False)
+        return {'updated': len(ops), 'full': full, 'unit_tags': out}
 
     @classmethod
     def remove_unit(cls, fleet_id: str, player_id: str, unit) -> bool:

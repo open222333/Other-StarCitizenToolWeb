@@ -77,6 +77,7 @@
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import SfChoice from '@/components/SfChoice.vue'
 import { computed, reactive, watch } from 'vue'
 import AutocompleteField from '@/components/AutocompleteField.vue'
@@ -135,7 +136,7 @@ const shortOf = e => (Number(e.scu) || 0) > onboardBefore(e) + 1e-9
 
 const suggestions = computed(() => [...new Set([...arrivingList.value.map(a => a.item), ...props.items])].filter(Boolean))
 // 貨物名稱自動完成：常用的（這條航線用過、艙內有的）在前，商品資料庫在後；選了就填「中文（英文）」
-const commodityLabel = c => (c.name_zh && c.name_zh !== c.name ? `${c.name_zh}（${c.name}）` : c.name)
+const commodityLabel = zhEnLabel
 const itemLabel = c => (c.recent ? c.name : commodityLabel(c))
 const itemMeta = c => (c.recent ? '用過' : c.code || '')
 async function searchItems(q) {

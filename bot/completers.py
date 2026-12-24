@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 
 from bot import db
+from bot.names import display_name
 
 MAX_CHOICES = 25
 MAX_LABEL = 100
@@ -25,7 +26,7 @@ async def item_autocomplete(interaction: discord.Interaction,
     rows = await db.search_items(current, limit=MAX_CHOICES)
     return [
         app_commands.Choice(
-            name=_label(row['name'], row.get('type'),
+            name=_label(display_name(row, 60), row.get('type'),
                         f"S{row['size']}" if row.get('size') else None),
             value=row['_id'],
         )
@@ -39,7 +40,7 @@ async def vehicle_autocomplete(interaction: discord.Interaction,
     return [
         app_commands.Choice(
             # 同名變體帶上系統說明（例如 [Plat]），不然選單上看起來一模一樣
-            name=_label(f"{row['name']} [{row['system_note']}]" if row.get('system_note') else row['name'],
+            name=_label(f"{display_name(row, 60)} [{row['system_note']}]" if row.get('system_note') else display_name(row, 70),
                         f"{row['cargo_capacity_scu']} SCU"
                         if row.get('cargo_capacity_scu') else None),
             value=row['_id'],

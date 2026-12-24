@@ -266,7 +266,19 @@ def test_quantum_drive_class_and_grade_fallback(world_data):
     ])
     rows = {r['id']: r for r in nav.quantum_drives()}
     assert rows['q1']['item_class'] == 'Military' and rows['q1']['grade'] == 'C'
+    assert rows['q1']['manufacturer_zh'] is None, '沒有廠商代碼'
     assert rows['q2']['item_class'] == 'Civilian' and rows['q2']['grade'] == 'B'
+
+
+def test_quantum_drive_name_zh_filled_on_read(world_data, monkeypatch):
+    """主檔 name_zh 是空的（同步時翻譯還沒有）：讀取時用英文名稱再查一次；廠商代碼對到中文。"""
+    import src.sc_zh as sc_zh
+    monkeypatch.setattr(sc_zh, 'item_name_zh', lambda name, cls='', lang='': '測試引擎' if name == 'Atlas' else None)
+    monkeypatch.setattr(nav, 'manufacturer_names', lambda: {'RSI': '羅伯茨太空工業'})
+    get_db().item_master.insert_one({'_id': 'q9', 'name': 'Atlas', 'name_zh': '', 'manufacturer_code': 'rsi', 'is_current': True,
+                                     'type': 'QuantumDrive', 'size': 1, 'qd_speed': 1e8, 'qd_fuel_per_gm': 10, 'item_class': 'Civilian'})
+    row = next(r for r in nav.quantum_drives() if r['id'] == 'q9')
+    assert row['name_zh'] == '測試引擎' and row['manufacturer_zh'] == '羅伯茨太空工業'
 
 
 def test_place_traits(world_data):

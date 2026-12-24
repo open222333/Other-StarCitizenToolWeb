@@ -69,7 +69,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { fmtDist } from '@/utils/navFormat'
+import { fmtDist, zhEnLabel } from '@/utils/navFormat'
 
 const props = defineProps({
   plan: { type: Object, required: true },       // 一個方案（start, legs[].steps[], refuel_stops）
@@ -94,7 +94,7 @@ const showDirect = ref(false)
 const fullscreen = ref(false)
 const scaleLabel = ref('')
 
-const nameOf = n => (n?.name_zh && n.name_zh !== n.name ? `${n.name_zh}（${n.name}）` : (n?.name || ''))
+const nameOf = zhEnLabel
 const shortName = n => n?.name_zh || n?.name || ''
 
 // ── 這個方案經過的星系（依序）──────────────────────────────

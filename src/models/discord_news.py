@@ -20,23 +20,20 @@ import time
 from datetime import datetime, timedelta
 from typing import Optional
 
-import httpx
-
-from src import http_retry
+from src import discord_webhook
 
 from src.mongo import get_db
 
 log = logging.getLogger(__name__)
 
 SETTING_ID = 'discord_news_webhook'
-URL_RE = re.compile(r'^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+$')
+URL_RE = discord_webhook.URL_RE
 SITE_RE = re.compile(r'^https?://[^\s/]+(?::\d+)?/?$')
 TAGS_MAX = 20
 EMBEDS_PER_MESSAGE = 10
 #: 一則訊息所有卡片文字（標題、描述、頁尾、欄位）的 UTF-8 位元組上限（Discord 上限 6000，留緩衝）
 EMBED_BYTES_MAX = 5000
 PENDING_MAX = 30
-TIMEOUT = 15
 #: embed 欄位上限（Discord：標題 256、描述 4096；描述只放摘要）
 TITLE_MAX = 250
 DESC_MAX = 300
@@ -47,20 +44,14 @@ SYNC = False
 
 
 
-class WebhookGone(RuntimeError):
-    """Webhook 回 404（被刪掉了）：整批中止、不用一張張重送。用型別判斷，不靠錯誤訊息文字（AA8）。"""
+WebhookGone = discord_webhook.WebhookGone
 
 
 def _col():
     return get_db()['app_settings']
 
 
-def _mask(url: str) -> str:
-    """https://discord.com/api/webhooks/123/abcdef… → https://discord.com/api/webhooks/123/••••wxyz"""
-    if not url:
-        return ''
-    head, _, token = url.rpartition('/')
-    return f'{head}/••••{token[-4:]}' if token else '••••'
+_mask = discord_webhook.mask   # 舊名稱（後台顯示用）
 
 
 def load() -> dict:
@@ -194,22 +185,8 @@ def _wanted(doc: dict, cfg: dict, hidden: set = None) -> bool:
 # ── 發送 ──────────────────────────────────────────────────────────
 
 def _post(url: str, payload: dict) -> None:
-    """送一則訊息；429 照 retry_after 等一次再送。失敗丟 RuntimeError（訊息給後台看）。測試會替換這支。"""
-    for attempt in range(2):
-        try:
-            res = httpx.post(f'{url}?wait=true', json=payload, timeout=TIMEOUT)
-        except httpx.HTTPError as exc:
-            raise RuntimeError(f'連線失敗：{exc.__class__.__name__}')
-        if res.status_code == 429 and attempt == 0:
-            wait = http_retry.retry_after(res) or 1   # Discord 在 JSON 內文給 retry_after（src/http_retry.py）
-            time.sleep(min(max(wait, 0.5), 10))
-            continue
-        if res.status_code == 404:
-            raise WebhookGone('Webhook 不存在（可能被刪掉了，請重建後貼上新網址）')
-        if res.status_code >= 400:
-            raise RuntimeError(f'Discord 拒絕（{res.status_code}）：{res.text[:200]}')
-        return
-    raise RuntimeError('Discord 限流，重試後仍失敗')
+    """送一則訊息（src/discord_webhook.py）。測試會替換這支。"""
+    discord_webhook.post(url, payload)
 
 
 def embed_bytes(embed: dict) -> int:

@@ -202,7 +202,8 @@
               <RouteSaveShare :fetcher="fetcher" :snapshot="routeSnapshot" :can-save="!!start.id"
                 :place-name="id => (id && placeById.get(id) ? placeLabel(placeById.get(id)) : '')" @load="loadRoute" />
               <!-- 匯出／匯入 JSON 設定檔（components/PlanJsonIO.vue） -->
-              <PlanJsonIO kind="route" :snapshot="routeSnapshot" :places="base.places.value" :ships="base.ships.value" @load="loadRoute" />
+              <PlanJsonIO kind="route" :snapshot="routeSnapshot" :places="base.places.value" :ships="base.ships.value"
+                :commodities="base.commodities.value" @load="loadRoute" />
               <button v-if="popupResult && (result || tripRecords.length) && !resultOpen" type="button" class="btn btn-sm btn-info"
                 @click="openResult"><i class="bi bi-window-stack me-1"></i>查看航線</button>
               <button type="button" class="btn btn-sm btn-warning" @click="clearForm">
@@ -328,7 +329,7 @@ import RouteMap3D from '@/components/RouteMap3D.vue'
 import RouteFlowView from '@/components/RouteFlowView.vue'
 import RouteViewBar from '@/components/RouteViewBar.vue'
 import { persistState, readStored } from '@/composables/useStoredState'
-import { flowDirOr, viewOr } from '@/utils/routeRows'
+import { flowDirOr, fuelOr, viewOr } from '@/utils/routeRows'
 import SfState from '@/components/SfState.vue'
 import SfModal from '@/components/SfModal.vue'
 import PlaceSlot from '@/components/PlaceSlot.vue'
@@ -383,8 +384,7 @@ const shipText = ref(saved.shipText || '')
 const qdId = ref(saved.qdId || '')
 const externalCargo = ref(!!saved.externalCargo)
 // 起始油量 { mode: pct／amount, value }，value 空的＝滿油（components/FuelStartInput.vue）
-const startFuel = ref({ mode: saved.startFuel?.mode === 'amount' ? 'amount' : 'pct',
-  value: Number(saved.startFuel?.value) >= 0 && saved.startFuel?.value !== null ? Number(saved.startFuel.value) : null })
+const startFuel = ref(fuelOr(saved.startFuel))
 const fuelParam = () => (startFuel.value.value == null ? null : startFuel.value)
 // 定期回指定站：每跑 hubEvery 站回 hubPlace 一次（後端 nav.plan_route 的 hub／hub_every）
 const hubOn = ref(saved.hubOn === true)
@@ -474,8 +474,7 @@ function applyRoute(d) {
   shipText.value = planStr(d.shipText)
   qdId.value = planStr(d.qdId)
   externalCargo.value = !!d.externalCargo
-  startFuel.value = { mode: d.startFuel?.mode === 'amount' ? 'amount' : 'pct',
-    value: Number(d.startFuel?.value) >= 0 && d.startFuel?.value !== null && d.startFuel?.value !== undefined ? Number(d.startFuel.value) : null }
+  startFuel.value = fuelOr(d.startFuel)
   hubOn.value = d.hubOn === true
   Object.assign(hubPlace, newPlace(d.hub))
   hubEvery.value = Number(d.hubEvery) >= 1 ? Math.round(Number(d.hubEvery)) : 3
@@ -549,31 +548,21 @@ const allOnState = computed(() => {
 // 「只開外部貨運」：有外部貨運（loading_dock）的站點數、目前是不是正好只開這些（到上限為止）
 const hasDock = s => !!placeOf(s)?.loading_dock
 const dockCount = computed(() => stops.filter(hasDock).length)
-const dockOnly = computed(() => {
-  if (!dockCount.value) return false
+// 依條件打開站點、到 MAX_ON 為止（其餘關掉）：onWhere 算預期狀態，setOnWhere 套用
+function onWhere(pred) {
   let n = 0
-  return stops.every(s => {
-    const want = hasDock(s) && n < MAX_ON
+  return stops.map((s) => {
+    const want = pred(s) && n < MAX_ON
     if (want) n++
-    return s.on === want
+    return want
   })
-})
-function setDockOnly(on) {
-  if (!on) return setAllOn(true)
-  let n = 0
-  for (const s of stops) {
-    s.on = hasDock(s) && n < MAX_ON
-    if (s.on) n++
-  }
 }
-
-function setAllOn(on) {
-  let n = 0
-  for (const s of stops) {
-    s.on = on && n < MAX_ON
-    if (s.on) n++
-  }
+function setOnWhere(pred) {
+  onWhere(pred).forEach((on, i) => { stops[i].on = on })
 }
+const dockOnly = computed(() => !!dockCount.value && onWhere(hasDock).every((want, i) => stops[i].on === want))
+function setDockOnly(on) { setOnWhere(on ? hasDock : () => true) }
+function setAllOn(on) { setOnWhere(() => on) }
 
 // 依星系填入：已經在清單上的跳過；開關打開到上限為止，其餘先關著
 const fillNote = ref('')

@@ -95,7 +95,7 @@ import ShipSearchFilter from '@/components/ShipSearchFilter.vue'
 import { shipSearchPasses, useShipSearch } from '@/utils/shipSearch'
 import SfState from '@/components/SfState.vue'
 import { SIZES, autoFill, gridCapacity, packCounts } from '@/utils/cargoPack'
-import { fmtNum } from '@/utils/navFormat'
+import { fmtNum, shipLabel } from '@/utils/navFormat'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -133,7 +133,6 @@ const fleetSet = computed(() => new Set(props.fleetUuids))
 const inFleet = s => (s.vehicle_uuids || []).some(u => fleetSet.value.has(u))
 const fleetShips = computed(() => ships.value.filter(inFleet))
 
-const shipLabel = s => (!s ? '' : s.name_zh && s.name_zh !== s.name ? `${s.name_zh}（${s.name}）` : s.name)
 const shipMeta = s => [inFleet(s) ? '我的機庫' : '', `${fmtNum(s.capacity)} SCU`].filter(Boolean).join(' · ')
 const addText = ref('')
 // 選船篩選（components/ShipSearchFilter.vue，記在這台瀏覽器）

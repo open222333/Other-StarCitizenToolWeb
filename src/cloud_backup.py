@@ -74,8 +74,8 @@ def _doc() -> dict:
 
 
 def _mask_webhook(url: str) -> str:
-    from src.models.discord_news import _mask as mask_url
-    return mask_url(url) if url else ''
+    from src import discord_webhook
+    return discord_webhook.mask(url) if url else ''
 
 
 def _mask(v: str) -> str:
@@ -146,7 +146,7 @@ def update(data: dict, updated_by: str = '') -> dict:
             raise ValueError(f'加密密碼要 {backup_crypto.PASSWORD_MIN}～{backup_crypto.PASSWORD_MAX} 個字（空字串＝不加密）')
         sets['encrypt_password'] = pw
     if 'alert_webhook' in data:
-        from src.models.discord_news import URL_RE
+        from src.discord_webhook import URL_RE
         url = data['alert_webhook'].strip() if isinstance(data['alert_webhook'], str) else None
         if url is None or (url and not URL_RE.match(url)):
             raise ValueError('Webhook 網址格式不對（Discord 頻道設定 › 整合 › Webhooks › 複製 Webhook 網址）')
@@ -428,9 +428,9 @@ def run(by: str = '', with_software: bool = True) -> dict:
 # ── 失敗通知（Discord Webhook）─────────────────────────────────
 
 def _send_alert(url: str, text: str) -> None:
-    from src.models import discord_news
+    from src import discord_webhook
     try:
-        discord_news._post(url, {'content': text[:1900], 'allowed_mentions': {'parse': []}})
+        discord_webhook.post_text(url, text)
     except RuntimeError as exc:
         raise CloudBackupError(f'Discord 通知送不出去：{exc}')
 

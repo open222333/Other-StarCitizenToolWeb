@@ -16,6 +16,7 @@ from src.models.inventory import (OWNER_GUILD, OWNER_PLAYER, DiscordBinding, Inv
 from src.models.item import CommodityMaster, ItemMaster, SyncRun, VehicleMaster
 from src.models.starmap import Starmap
 from src.mongo import ensure_indexes, get_db
+from bot.names import vehicle_zh
 
 __all__ = [
     'SCOPE_ID', 'OWNER_GUILD', 'OWNER_PLAYER', 'StockError', 'uscu_to_scu',
@@ -64,12 +65,13 @@ async def resolve_item(value: str) -> dict:
 
 
 async def search_vehicles(query: str, limit: int = 25) -> list:
-    # bot 的使用者是玩家：不列玩家頁面不顯示的艦船
-    return await _run(VehicleMaster.search, query, limit, visible_only=True)
+    # bot 的使用者是玩家：不列玩家頁面不顯示的艦船；補上中文名稱（bot/names.py）
+    rows = await _run(VehicleMaster.search, query, limit, visible_only=True)
+    return [vehicle_zh(r) for r in rows]
 
 
 async def resolve_vehicle(value: str) -> Optional[dict]:
-    return await _run(VehicleMaster.resolve, value)
+    return vehicle_zh(await _run(VehicleMaster.resolve, value))
 
 
 async def item_prices(item: dict, limit: int = 10) -> list:

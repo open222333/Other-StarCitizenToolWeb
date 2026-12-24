@@ -29,7 +29,8 @@ import time
 
 from src.mongo import get_db
 from src.scdata import grade_letter, item_class_of
-from src.sc_zh import item_class_zh, item_name_zh, mining_resource_name_zh, vehicle_name_zh
+from src.sc_zh import (fill_name_zh, item_class_zh, item_name_zh, manufacturer_names, mining_resource_name_zh,
+                       vehicle_name_zh)
 
 BODY_TYPES = ('Planet', 'Moon')
 #: 不列入地點選單的類型（一般小行星群：數量多、不能量子定位）
@@ -369,7 +370,8 @@ SHIP_FIELDS = {'name': 1, 'class_name': 1, 'size': 1, 'qt_speed': 1, 'qt_spool':
                'qt_range': 1, 'qt_fuel_per_m': 1, 'cargo_scu': 1, 'external_cargo': 1, 'mass_total': 1,
                'qd_uuid': 1, 'qd_size': 1}
 #: 量子引擎來自物品主檔（Wiki API /vehicle-items，見 src/scdata.py 的 _quantum_drive_fields）
-QD_FIELDS = {'name': 1, 'name_zh': 1, 'class_name': 1, 'size': 1, 'grade': 1, 'manufacturer_name': 1, 'item_class': 1,
+QD_FIELDS = {'name': 1, 'name_zh': 1, 'class_name': 1, 'size': 1, 'grade': 1, 'manufacturer_name': 1, 'manufacturer_code': 1,
+             'item_class': 1,
              'qd_speed': 1, 'qd_spool': 1, 'qd_cooldown': 1, 'qd_fuel_per_gm': 1}
 #: 舊資料（還沒重新同步）缺 item_class／grade 時從上游原始資料補（src/models/item_raw.py），只查缺的那幾筆
 QD_RAW_FIELDS = ['class', 'description_data', 'grade']
@@ -387,12 +389,13 @@ def _with_qd_raw(rows: list) -> list:
 QD_FILTER = {'is_current': True, 'type': 'QuantumDrive', 'qd_speed': {'$gt': 0}, 'qd_fuel_per_gm': {'$gt': 0}}
 
 
-def _qd_row(r: dict) -> dict:
+def _qd_row(r: dict, mfr_zh: dict | None = None) -> dict:
     # 舊資料（還沒重新同步）沒有 item_class，從 raw 補
     cls = r.get('item_class') or item_class_of(r.get('raw'))
+    code = (r.get('manufacturer_code') or '').upper()
     return {'id': r['_id'], 'name': r.get('name') or r.get('class_name'), 'name_zh': r.get('name_zh'),
             'size': r.get('size'), 'grade': grade_letter(r.get('grade')) or grade_letter((r.get('raw') or {}).get('grade')),
-            'manufacturer': r.get('manufacturer_name'),
+            'manufacturer': r.get('manufacturer_name'), 'manufacturer_zh': (mfr_zh or {}).get(code) if code else None,
             'item_class': cls, 'item_class_zh': item_class_zh(cls or ''),
             'speed': r.get('qd_speed'), 'spool': r.get('qd_spool'), 'cooldown': r.get('qd_cooldown'),
             'fuel_per_gm': r.get('qd_fuel_per_gm')}
@@ -402,7 +405,10 @@ def quantum_drives() -> list:
     """全部量子引擎（尺寸、速度、啟動時間、每 Gm 油耗），前端依船的引擎槽尺寸篩。"""
     rows = _with_qd_raw([r for r in get_db()['item_master'].find(QD_FILTER, QD_FIELDS)
                          if r.get('name') and '<=' not in r['name']])          # 遊戲資料裡的 <= PLACEHOLDER => 不列
-    return sorted((_qd_row(r) for r in rows), key=lambda r: (r.get('size') or 0, (r.get('name') or '').lower()))
+    # 主檔的 name_zh 是同步當下的快照：空的讀取時再查翻譯（同資料庫 › 物品的 ItemMaster._fill_zh）；廠商中文查對照表（有快取）
+    fill_name_zh(rows, class_key='class_name')
+    mfr_zh = manufacturer_names()
+    return sorted((_qd_row(r, mfr_zh) for r in rows), key=lambda r: (r.get('size') or 0, (r.get('name') or '').lower()))
 
 
 def _ship_row(r: dict, name_zh) -> dict:

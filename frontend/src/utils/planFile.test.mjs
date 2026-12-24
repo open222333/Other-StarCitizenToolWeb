@@ -32,5 +32,14 @@ assert.deepEqual([planStr('a'), planStr(3), planStr({}), planStr(null), planStr(
   }
   assert.equal(planExample('contracts', { places, ships }).squads[0].shipText, 'Drake Caterpillar')
   assert.equal(planExample('route').start.text, 'Lorville', '清單是空的也有範例')
+  // 貨物：對到商品換成「中文（英文）」，對不到照原文、不算 missing
+  const commodities = [{ name: 'Gold', name_zh: '金' }, { name: 'Agricium', name_zh: '農業礦' }]
+  const c = { contracts: [{ items: [{ cargo: 'gold', pickups: [], dropoffs: [] }, { cargo: '自訂貨', pickups: [], dropoffs: [] }] }],
+    stops: [{ text: 'Area18', cargo: [{ action: 'load', item: 'AGRICIUM', scu: 4 }] }] }
+  assert.deepEqual(resolveNames(c, { places, commodities }).missing, [])
+  assert.equal(c.contracts[0].items[0].cargo, '金（Gold）')
+  assert.equal(c.contracts[0].items[1].cargo, '自訂貨')
+  assert.equal(c.stops[0].cargo[0].item, '農業礦（Agricium）')
+  assert.equal(planExample('contracts', { commodities: [{ name: 'Agricium' }] }).contracts[0].items[0].cargo, 'Agricium')
 }
 console.log('planFile ok')

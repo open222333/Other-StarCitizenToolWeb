@@ -27,7 +27,7 @@
           <!-- 匯出／匯入 JSON 設定檔（components/PlanJsonIO.vue）：小隊、合約、航線規劃整份 -->
           <div class="ms-auto d-flex flex-wrap gap-2">
             <PlanJsonIO kind="contracts" :snapshot="planSnapshot" :places="base.places.value" :ships="base.ships.value"
-              @load="applyPlan" />
+              :commodities="base.commodities.value" @load="applyPlan" />
           </div>
           </div>
 
@@ -436,7 +436,7 @@ import RouteViewBar from '@/components/RouteViewBar.vue'
 import { persistState, readStored } from '@/composables/useStoredState'
 import PlanJsonIO from '@/components/PlanJsonIO.vue'
 import { planStr } from '@/utils/planFile'
-import { flowDirOr, viewOr } from '@/utils/routeRows'
+import { flowDirOr, fuelOr, viewOr } from '@/utils/routeRows'
 import SfState from '@/components/SfState.vue'
 import SystemStopsFill from '@/components/SystemStopsFill.vue'
 import FuelStartInput from '@/components/FuelStartInput.vue'
@@ -445,7 +445,7 @@ import ShipPicker from '@/components/ShipPicker.vue'
 import { useNavBase } from '@/utils/navBase'
 import SfModal from '@/components/SfModal.vue'
 import { toast } from '@/utils/toast'
-import { fmtDist, fmtNum, fmtTime, placeLabel, placePath, shipLabel } from '@/utils/navFormat'
+import { fmtDist, fmtNum, fmtTime, placeLabel, placePath, shipLabel, zhEnLabel } from '@/utils/navFormat'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -531,32 +531,44 @@ const view = ref(viewOr(saved.view))
 const flowDir = ref(flowDirOr(saved.flowDir))
 // 結果的「貨物規劃」開關（記在這台瀏覽器）
 const cargoPlanOn = ref(saved.cargoPlanOn === true)
-const start = reactive(newPlace(saved.start))
-const endMode = ref(saved.endMode === 'start' ? 'start' : 'none')
-// 各隊的起始油量 { mode: pct／amount, value }，value 空的＝滿油（百分比照各自油箱算）
-const startFuel = ref({ mode: saved.startFuel?.mode === 'amount' ? 'amount' : 'pct',
-  value: Number(saved.startFuel?.value) >= 0 && saved.startFuel?.value !== null ? Number(saved.startFuel.value) : null })
-const fuelParam = () => (startFuel.value.value == null ? null : { ...startFuel.value })
-// 共同起點預設關閉：每個小隊各自選起點；打開後沒勾「另設起點」的小隊用共同起點
-const commonStart = ref(saved.commonStart === true)
-const usesOwnStart = sq => !commonStart.value || sq.ownStart
-const squads = reactive((Array.isArray(saved.squads) && saved.squads.length ? saved.squads : [{}])
-  .slice(0, MAX_SQUADS).map(newSquad))
-const contracts = reactive((Array.isArray(saved.contracts) && saved.contracts.length ? saved.contracts : [{}])
-  .slice(0, MAX_CONTRACTS).map(newContract))
-
-const plain = p => ({ id: p.id, text: p.text })
-
 // 共同送貨點：打開後所有合約的每項貨物都送到這組地點（地點共用同一個物件），各項貨物只各填各點的 SCU；
 // 各項貨物的送貨點用 ck 對到共同送貨點，關掉時各自留一份地點副本
 const newCommonDrop = (d = {}) => ({ key: ++keySeq, place: reactive(newPlace(d.place)), on: d.on !== false })
+const listOr = (v, max, make) => (Array.isArray(v) && v.length ? v : [{}]).slice(0, max).map(make)
+// 表單資料（localStorage 開場、匯入 JSON 共用）→ 整理好的各欄位；缺的照預設值
+function formFrom(d) {
+  d = d && typeof d === 'object' ? d : {}
+  return {
+    start: newPlace(d.start),
+    endMode: d.endMode === 'start' ? 'start' : 'none',
+    startFuel: fuelOr(d.startFuel),
+    commonStart: d.commonStart === true,
+    squads: listOr(d.squads, MAX_SQUADS, newSquad),
+    contracts: listOr(d.contracts, MAX_CONTRACTS, newContract),
+    commonDrop: d.commonDrop === true,
+    commonDrops: listOr(d.commonDrops, MAX_POINTS, newCommonDrop),
+  }
+}
+const init = formFrom(saved)
+const start = reactive(init.start)
+const endMode = ref(init.endMode)
+// 各隊的起始油量 { mode: pct／amount, value }，value 空的＝滿油（百分比照各自油箱算）
+const startFuel = ref(init.startFuel)
+const fuelParam = () => (startFuel.value.value == null ? null : { ...startFuel.value })
+// 共同起點預設關閉：每個小隊各自選起點；打開後沒勾「另設起點」的小隊用共同起點
+const commonStart = ref(init.commonStart)
+const usesOwnStart = sq => !commonStart.value || sq.ownStart
+const squads = reactive(init.squads)
+const contracts = reactive(init.contracts)
+
+const plain = p => ({ id: p.id, text: p.text })
+
 // 點有沒有加入規劃：共同送貨點帶出來的點（common）跟著共同送貨點的開關
 const isOn = pt => (pt.common ? pt.common.on : pt.on) !== false
 const onPickups = it => it.pickups.filter(isOn)
 const onDropoffs = it => it.dropoffs.filter(isOn)
-const commonDrop = ref(saved.commonDrop === true)
-const commonDrops = reactive((Array.isArray(saved.commonDrops) && saved.commonDrops.length ? saved.commonDrops : [{}])
-  .slice(0, MAX_POINTS).map(newCommonDrop))
+const commonDrop = ref(init.commonDrop)
+const commonDrops = reactive(init.commonDrops)
 const locked = side => commonDrop.value && side.key === 'dropoffs'
 function syncDrops() {
   for (const c of contracts) {
@@ -612,19 +624,15 @@ persistState(STORAGE_KEY, () => ({
 // 匯入 JSON 設定檔（components/PlanJsonIO.vue）：整份表單換掉、結果清掉，缺的欄位照預設值（跟讀 localStorage 同一套）。
 // 共同送貨點的對應由上面的 dropSig watch 重建（合約、送貨點都是新的 key）
 function applyPlan(d) {
-  d = d && typeof d === 'object' ? d : {}
-  Object.assign(start, newPlace(d.start))
-  endMode.value = d.endMode === 'start' ? 'start' : 'none'
-  startFuel.value = { mode: d.startFuel?.mode === 'amount' ? 'amount' : 'pct',
-    value: Number(d.startFuel?.value) >= 0 && d.startFuel?.value != null ? Number(d.startFuel.value) : null }
-  commonStart.value = d.commonStart === true
-  squads.splice(0, squads.length, ...(Array.isArray(d.squads) && d.squads.length ? d.squads : [{}])
-    .slice(0, MAX_SQUADS).map(newSquad))
-  contracts.splice(0, contracts.length, ...(Array.isArray(d.contracts) && d.contracts.length ? d.contracts : [{}])
-    .slice(0, MAX_CONTRACTS).map(newContract))
-  commonDrop.value = d.commonDrop === true
-  commonDrops.splice(0, commonDrops.length, ...(Array.isArray(d.commonDrops) && d.commonDrops.length ? d.commonDrops : [{}])
-    .slice(0, MAX_POINTS).map(newCommonDrop))
+  const f = formFrom(d)   // 跟開場同一份整理（formFrom）
+  Object.assign(start, f.start)
+  endMode.value = f.endMode
+  startFuel.value = f.startFuel
+  commonStart.value = f.commonStart
+  squads.splice(0, squads.length, ...f.squads)
+  contracts.splice(0, contracts.length, ...f.contracts)
+  commonDrop.value = f.commonDrop
+  commonDrops.splice(0, commonDrops.length, ...f.commonDrops)
   result.value = null
   planError.value = ''
   showProblems.value = false
@@ -641,7 +649,7 @@ watch(() => props.active, (on) => {
 }, { immediate: true })
 
 // 貨物：從商品資料庫選（中文、英文、縮寫都能搜），也可以直接打字
-const commodityLabel = c => (c.name_zh && c.name_zh !== c.name ? `${c.name_zh}（${c.name}）` : c.name)
+const commodityLabel = zhEnLabel
 async function searchCommodities(q) {
   const t = (q || '').trim().toLowerCase()
   const rows = base.commodities.value.filter(c => !t || c.name.toLowerCase().includes(t)

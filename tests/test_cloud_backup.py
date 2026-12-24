@@ -158,10 +158,10 @@ def test_software_files_and_alert(client, auth_headers, google, monkeypatch, tmp
     """排程備份順便傳軟體下載的檔案（分段、只傳一次）；超過設定天數沒成功就用 Discord Webhook 通知（一天一次）。"""
     import io
     from datetime import datetime, timedelta
-    from src.models import discord_news
+    from src import discord_webhook
     monkeypatch.setenv('SOFTWARE_DIR', str(tmp_path / 'software'))
     monkeypatch.setattr(cloud_backup, 'UPLOAD_CHUNK', 256 * 1024)
-    monkeypatch.setattr(discord_news, '_post', lambda url, payload: google('POST', url + '?wait=true', json=payload) and None)
+    monkeypatch.setattr(discord_webhook, 'post', lambda url, payload: google('POST', url + '?wait=true', json=payload) and None)
     hook = 'https://discord.com/api/webhooks/123/abcDEF_xyz'
     # 沒連結、設了通知：馬上不通知（從設定那天開始算），3 天後通知，一天內不重複
     assert client.put('/data/cloud-backup', headers=auth_headers, json={'alert_webhook': 'http://evil'}).status_code == 400

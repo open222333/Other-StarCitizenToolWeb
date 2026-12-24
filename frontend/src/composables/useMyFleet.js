@@ -232,7 +232,7 @@ export function useMyFleet($p) {
 
   // ── 勾選設定標籤：勾幾款，每一艘都加上／移除同一個標籤（POST /player/fleet/tags，其他標籤不動）──
   const fleetPickedRows = computed(() => fleet.value.filter(r => fleetPicked.value.has(r._id)))
-  const fleetPickedShips = computed(() => fleetPickedRows.value.reduce((n, r) => n + (r.quantity || 1), 0))
+  const fleetPickedShips = computed(() => fleetPickedRows.value.reduce((n, r) => n + (Number(r.quantity) || 0), 0))
   const fleetTagBusy = ref(false)
   function setFleetPicked(ids) { fleetPicked.value = new Set(ids) }
   function toggleFleetPick(id) {

@@ -15,39 +15,39 @@
       </button>
     </div>
 
-    <SfState :loading="loading && !rows.length" :skeleton="4" :error="error" :empty="loaded && !rows.length"
-      empty-text="願望清單是空的，到資料庫的物品、艦船、飛船組件、礦物或商品購買地點按「願望清單」加入。" @retry="load">
-      <!-- 篩選（前端；手機把名稱以外的條件收進「篩選」面板） -->
-      <div class="card scifi-card sf-search mb-3">
-        <div class="card-body py-3">
-          <div class="row g-2 g-md-3 align-items-start">
-            <div class="col-12 col-md-6 col-lg-4">
-              <label class="form-label small mb-1" for="wl-q">名稱或備註</label>
-              <input id="wl-q" v-model="filter.q" type="search" class="form-control form-control-sm"
-                placeholder="搜尋名稱（中英文皆可）或備註" autocomplete="off">
+    <!-- 篩選（前端；手機把名稱以外的條件收進「篩選」面板） -->
+    <div v-if="rows.length" class="card scifi-card sf-search mb-3">
+      <div class="card-body py-3">
+        <div class="row g-2 g-md-3 align-items-start">
+          <div class="col-12 col-md-6 col-lg-4">
+            <label class="form-label small mb-1" for="wl-q">名稱或備註</label>
+            <input id="wl-q" v-model="filter.q" type="search" class="form-control form-control-sm"
+              placeholder="搜尋名稱（中英文皆可）或備註" autocomplete="off">
+          </div>
+          <SfFilterSheet :count="sheetCount" @clear="clearFilters">
+            <div class="col-12 col-md-6 col-lg-auto">
+              <span class="form-label small mb-1 d-block">種類</span>
+              <SfChoice id="wl-kind" v-model="filter.kind" :options="kindOptions" label="種類" />
             </div>
-            <SfFilterSheet :count="sheetCount" @clear="clearFilters">
-              <div class="col-12 col-md-6 col-lg-auto">
-                <span class="form-label small mb-1 d-block">種類</span>
-                <SfChoice id="wl-kind" v-model="filter.kind" :options="kindOptions" label="種類" />
-              </div>
-              <div class="col-12 col-md-6 col-lg-auto">
-                <span class="form-label small mb-1 d-block">遊戲內價格</span>
-                <SfChoice id="wl-price" v-model="filter.price" :options="PRICE_OPTIONS" label="遊戲內價格" />
-              </div>
-              <div v-if="missingCount" class="col-12 col-md-6 col-lg-auto">
-                <span class="form-label small mb-1 d-block">已下架</span>
-                <SfChoice id="wl-missing" v-model="filter.missing" :options="MISSING_OPTIONS" label="已下架" />
-              </div>
-            </SfFilterSheet>
-          </div>
-          <div v-if="hasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
-            <span class="small text-muted">符合 {{ shown.length }} 項 · 共 {{ rows.length }} 項</span>
-            <button v-if="!isPhone" type="button" class="btn btn-sm btn-warning ms-auto" @click="clearFilters">清除篩選</button>
-          </div>
+            <div class="col-12 col-md-6 col-lg-auto">
+              <span class="form-label small mb-1 d-block">遊戲內價格</span>
+              <SfChoice id="wl-price" v-model="filter.price" :options="PRICE_OPTIONS" label="遊戲內價格" />
+            </div>
+            <div v-if="missingCount" class="col-12 col-md-6 col-lg-auto">
+              <span class="form-label small mb-1 d-block">已下架</span>
+              <SfChoice id="wl-missing" v-model="filter.missing" :options="MISSING_OPTIONS" label="已下架" />
+            </div>
+          </SfFilterSheet>
+        </div>
+        <div v-if="hasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+          <span class="small text-muted">符合 {{ shown.length }} 項 · 共 {{ rows.length }} 項</span>
+          <button v-if="!isPhone" type="button" class="btn btn-sm btn-warning ms-auto" @click="clearFilters">清除篩選</button>
         </div>
       </div>
+    </div>
 
+    <SfState :loading="loading && !rows.length" :skeleton="4" :error="error" :empty="loaded && !shown.length"
+      :empty-text="rows.length ? '沒有符合篩選條件的項目。' : '願望清單是空的，到資料庫的物品、艦船、飛船組件、礦物或商品購買地點按「願望清單」加入。'" @retry="load">
       <div class="card scifi-card">
         <div class="card-body p-0">
           <div style="overflow-x: auto">
@@ -65,9 +65,6 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="!shown.length">
-                  <td colspan="8" class="text-center text-muted py-4">沒有符合篩選條件的項目</td>
-                </tr>
                 <tr v-for="row in shown" :key="row._id">
                   <td class="ps-3 sf-stack__title">
                     <span class="fw-semibold">{{ row.name_zh || row.name }}</span>

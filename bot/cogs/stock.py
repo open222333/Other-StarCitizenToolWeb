@@ -17,6 +17,7 @@ from discord.ext import commands
 from bot import db
 from bot.completers import item_autocomplete, location_autocomplete
 from bot.ui import COLOR_OK, base_embed, is_operator, loc_label, owner_label, rel_time, scu
+from bot.names import display_name
 from src import WMS_OPERATOR_ROLE
 from src.models.inventory import StockError
 
@@ -70,7 +71,7 @@ class Stock(commands.Cog):
 
         unit_scu = db.uscu_to_scu(item_doc.get('volume_uscu'))
         embed = base_embed('✅ 入庫完成', color=COLOR_OK)
-        embed.add_field(name='物品', value=item_doc['name'], inline=False)
+        embed.add_field(name='物品', value=display_name(item_doc, 1000), inline=False)
         embed.add_field(name='數量',
                         value=f"+{quantity:,} → 現有 **{doc['quantity']:,}**", inline=True)
         embed.add_field(name='位置', value=loc_label(location, container), inline=True)
@@ -108,7 +109,7 @@ class Stock(commands.Cog):
             actor_id=f'discord:{interaction.user.id}', note=note or '')
 
         embed = base_embed('✅ 出庫完成', color=COLOR_OK)
-        embed.add_field(name='物品', value=item_doc['name'], inline=False)
+        embed.add_field(name='物品', value=display_name(item_doc, 1000), inline=False)
         embed.add_field(name='數量',
                         value=f"−{quantity:,} → 剩下 **{doc['quantity']:,}**", inline=True)
         embed.add_field(name='位置', value=loc_label(location, container), inline=True)
@@ -150,7 +151,7 @@ class Stock(commands.Cog):
             actor=actor, actor_id=f'discord:{interaction.user.id}')
 
         embed = base_embed('✅ 移庫完成', color=COLOR_OK)
-        embed.add_field(name='物品', value=f"{item_doc['name']} × {quantity:,}", inline=False)
+        embed.add_field(name='物品', value=f"{display_name(item_doc, 1000)} × {quantity:,}", inline=False)
         embed.add_field(
             name='來源',
             value=f"{loc_label(source, source_container)}\n"

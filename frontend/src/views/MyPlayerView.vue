@@ -707,6 +707,7 @@
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import { toast } from '@/utils/toast'
 import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
 import { clearMyBlueprints } from '@/utils/myBlueprints'
@@ -1494,7 +1495,8 @@ const homeGroups = computed(() => {
 })
 function homeOptionLabel(h) {
   const where = h.planet || h.parent
-  const name = h.name_zh && h.name_zh !== h.name ? `${h.name}（${h.name_zh}）` : locLabel(h.name)
+  // 全站一致「中文（英文）」（utils/navFormat.js zhEnLabel）；沒有中文時用地點對照表再查一次
+  const name = h.name_zh && h.name_zh !== h.name ? zhEnLabel(h) : locLabel(h.name)
   return `${name}${where && where !== h.system ? ` — ${h.planet_zh || h.parent_zh || where}` : ''}`
 }
 async function saveHome(name) {

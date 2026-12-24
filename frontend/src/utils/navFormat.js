@@ -20,6 +20,8 @@ export function fmtTime(s) {
 
 export const fmtSpeed = v => (v ? `${fmtNum(v / 1000)} km/s` : '—')
 
-export const placeLabel = p => (p?.name_zh && p.name_zh !== p.name ? `${p.name_zh}（${p.name}）` : (p?.name || ''))
+/** 全站「中文（英文）」名稱：name_zh 有且跟 name 不同才加中文，否則只顯示英文（CLAUDE.md「有對應中文就優先顯示中文」） */
+export const zhEnLabel = r => (r?.name_zh && r.name_zh !== r.name ? `${r.name_zh}（${r.name}）` : (r?.name || ''))
+export const placeLabel = zhEnLabel
 export const placePath = p => [p?.system_zh || p?.system, ...(p?.path_zh || []).slice(1)].filter(Boolean).join(' › ')
-export const shipLabel = s => (s?.name_zh && s.name_zh !== s.name ? `${s.name_zh}（${s.name}）` : (s?.name || ''))
+export const shipLabel = zhEnLabel

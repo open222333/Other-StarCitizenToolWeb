@@ -162,7 +162,7 @@ class _MasterBase:
 
         doc = cls.find_by_name(value)
         if doc:
-            return doc
+            return cls._fill_zh(doc)
 
         candidates = cls.search(value, limit=2)
         if len(candidates) == 1:

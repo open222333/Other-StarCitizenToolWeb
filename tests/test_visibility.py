@@ -272,5 +272,10 @@ def test_factions_and_commodities_visibility(client, auth_headers, player_header
     assert client.put('/item/visibility/commodities/2', json={'player_visible': False}, headers=auth_headers).status_code == 200
     assert {r['name'] for r in client.get('/starmap/nav/commodities', headers=player_headers).get_json()['data']} == {'Agricium'}
     assert {r['id'] for r in client.get('/player/commodities/buyable', headers=player_headers).get_json()['data']} == {'1'}
+    # 舊的分享連結帶著隱藏商品的 id：不回它的購買地點
+    locs = client.get('/player/commodities/buy-locations?id=2', headers=player_headers).get_json()['data']
+    assert locs['locations'] == [] and locs['commodities'] == []
+    locs = client.get('/player/commodities/buy-locations?id=1&id=2', headers=player_headers).get_json()['data']
+    assert [c['id'] for c in locs['commodities']] == ['1']
     detail = client.get('/mining/uex-commodities/detail', headers=auth_headers).get_json()['data']
     assert {r['_id']: r['player_visible'] for r in detail} == {'1': True, '2': False}

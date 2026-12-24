@@ -13,6 +13,7 @@ from discord.ext import commands
 from bot import db
 from bot.completers import item_autocomplete
 from bot.ui import COLOR_INFO, base_embed, scu, uec
+from bot.names import display_name
 
 
 class Prices(commands.Cog):
@@ -29,7 +30,7 @@ class Prices(commands.Cog):
         item_doc = await db.resolve_item(item)
         rows = await db.item_prices(item_doc, limit=10)
 
-        embed = base_embed(f"💰 {item_doc['name']}", color=COLOR_INFO)
+        embed = base_embed(f"💰 {display_name(item_doc, 240)}", color=COLOR_INFO)
         embed.add_field(name='類型', value=f"`{item_doc.get('type') or '—'}`", inline=True)
         if item_doc.get('size'):
             embed.add_field(name='尺寸', value=f"S{item_doc['size']}", inline=True)

@@ -189,6 +189,11 @@ class UexCommodityPrice:
         商品超過 MAX_SELECTED 種丟 ValueError。
         """
         ids = _clean_ids(commodity_ids)
+        # 後台設成「玩家頁面不顯示」的商品：舊的分享連結／書籤帶著它的 id 也不列（同 buyable_commodities；只有玩家端點用這支）
+        from src.models.visibility import hidden_ids
+        hidden = {str(i) for i in hidden_ids('commodities')}
+        if hidden:
+            ids = [i for i in ids if str(i) not in hidden]
         if not ids:
             return {'locations': [], 'commodities': []}
         if len(ids) > MAX_SELECTED:

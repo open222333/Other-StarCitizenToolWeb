@@ -288,7 +288,7 @@
 </template>
 
 <script setup>
-import { VISIBLE_CHOICES } from '@/utils/adminChoices'
+import { matchVisible, VISIBLE_CHOICES } from '@/utils/adminChoices'
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { computed, h, onMounted, ref, watch } from 'vue'
@@ -518,10 +518,7 @@ const locationById = computed(() => new Map(rawLocations.value.map(l => [l._id, 
 // 載入時就把每個礦物都放進 mineralStates（切換時要寫回同一個 reactive 物件）
 const mineralState = key => mineralStates.value[key] || { player_visible: true }
 
-function matchesVisible(row) {
-  if (!playerVisible.value) return true
-  return (row?.player_visible !== false) === (playerVisible.value === '1')
-}
+const matchesVisible = row => matchVisible(row, playerVisible.value)
 
 // 礦床 uuid → 出現的地點（同名地點只列一次）
 const locationsByDeposit = computed(() => {

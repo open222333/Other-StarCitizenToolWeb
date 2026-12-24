@@ -277,7 +277,7 @@ import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
 import { LOCKED_QUALITY, applyQuality, avgQuality, decodeQualities, encodeQualities, isDefault as isDefaultQuality, qualitiesOf } from '@/utils/loadoutCraft'
 import { clampQuality } from '@/utils/craftQuality'
 import { fmtAuec } from '@/utils/uexCommodity'
-import { fmtNum } from '@/utils/navFormat'
+import { fmtNum, shipLabel } from '@/utils/navFormat'
 import { DMG_LABEL, TRACK_LABEL, classLabel, loadLoadoutZh, typeLabel } from '@/utils/loadoutLabels'
 import {
   SECTIONS, WEAPON_GROUPS, capSeconds, decodeChanges, diff, encodeChanges, equip, findNode, fits, groupNodes, itemMap,
@@ -347,7 +347,6 @@ function onLoadoutUrl() {
 }
 
 const fleetSet = computed(() => new Set(props.fleetUuids))
-const shipLabel = s => (!s ? '' : s.name_zh && s.name_zh !== s.name ? `${s.name_zh}（${s.name}）` : s.name)
 const shipMeta = s => [fleetSet.value.has(s.id) ? '我的機庫' : '', s.manufacturer, s.size ? `S${s.size}` : ''].filter(Boolean).join(' · ')
 const shipText = ref('')
 // 選船的篩選條件（跟資料庫 › 艦船一樣，utils/shipSearch.js；記在這台瀏覽器）

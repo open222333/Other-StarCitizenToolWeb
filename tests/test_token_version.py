@@ -65,3 +65,20 @@ def test_admin_changes_own_password_gets_new_token(client, auth_headers):
     assert res['success'] and res['token'] and res['refresh_token']
     assert client.get('/auth/me', headers=auth_headers).status_code == 401
     assert client.get('/auth/me', headers=_h(res['token'])).status_code == 200
+
+
+def test_player_reregister_after_removal_can_login(client, auth_headers):
+    """移除玩家後用同一個遊戲 ID 重新註冊：新帳號的 token 不會被舊文件的版本判成撤銷。"""
+    from src import token_version
+    _player(client, 'ReuseId')
+    db = get_db()
+    old = db['players'].find_one({'star_citizen_id': 'ReuseId'})
+    db['players'].update_one({'_id': old['_id']}, {'$set': {'token_version': 7}})
+    from src.models.player import Player
+    Player.soft_delete(str(old['_id']))
+    token_version.clear_cache()
+    fresh = _player(client, 'ReuseId')
+    assert fresh.get('token'), fresh
+    assert client.get('/player/me', headers=_h(fresh['token'])).status_code == 200
+    token_version.clear_cache()
+    assert token_version.current('player:ReuseId') == 0, '讀的是新帳號，不是已移除那份'

@@ -119,7 +119,7 @@
 import SfChoice from '@/components/SfChoice.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
-import { VISIBLE_CHOICES } from '@/utils/adminChoices'
+import { matchVisible, VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { miningApi } from '@/api'
@@ -163,8 +163,8 @@ const loadFailed = ref(false)
 const query = ref('')
 const kinds = ref([])
 const flag = ref('')
-const linked = ref('')
-const playerVisible = ref('')   // '' 全部／'1' 顯示／'0' 不顯示   // '' 全部／'1' 有關聯礦物／'0' 沒有
+const linked = ref('')          // '' 全部／'1' 有關聯礦物／'0' 沒有
+const playerVisible = ref('')   // '' 全部／'1' 顯示／'0' 不顯示
 const sortKey = ref('code')
 const sortAsc = ref(true)
 
@@ -221,7 +221,7 @@ const filtered = computed(() => {
     && (!kinds.value.length || kinds.value.includes(r.kind))
     && (!flag.value || r[flag.value])
     && (!linked.value || (r.minerals.length > 0) === (linked.value === '1'))
-    && (!playerVisible.value || (r.player_visible !== false) === (playerVisible.value === '1')))
+    && matchVisible(r, playerVisible.value))
   const key = sortKey.value
   const dir = sortAsc.value ? 1 : -1
   return out.sort((a, b) => {

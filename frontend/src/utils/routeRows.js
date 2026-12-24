@@ -1,7 +1,7 @@
 // 航段表的列（RouteLegsTable.vue 的表格、RouteFlowView.vue 的總覽共用）：plan（後端 nav._build_plan）→
 // { start: 起點那一列（在起點就地做的事，沒有就是 null）, rows: [...] }；同一站連續的動作併成一列，
 // 每列有 key（已去過、貨物規劃用的代號）、to、legs、via（經過的 OM／跳躍點）、距離／時間／油量、補燃料提示…
-import { fmtNum } from '@/utils/navFormat'
+import { fmtNum } from './navFormat.js'
 
 export const ACTIONS = { start: '出發', stop: '途經', pickup: '取貨', dropoff: '送貨', end: '終點', hub: '回指定站' }
 export const actionClass = a => ({ pickup: 'sf-chip--accent', dropoff: 'sf-chip--ok', end: 'sf-chip--todo', hub: 'sf-chip--todo' }[a] || '')
@@ -134,3 +134,11 @@ export const FLOW_DIRS = [
 /** 存起來的顯示方式／方向不認得就用預設（總覽、橫向） */
 export const viewOr = v => (ROUTE_VIEWS.some(x => x.key === v) ? v : 'flow')
 export const flowDirOr = d => (d === 'vertical' ? 'vertical' : 'horizontal')
+
+// 起始油量 { mode: pct／amount, value }（航線規劃、合約分配的開場與匯入共用）：value 只收 0 以上的數字或數字字串，
+// 空字串、null、其他都當「滿油」（null）
+export function fuelOr(v) {
+  const raw = v?.value
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN
+  return { mode: v?.mode === 'amount' ? 'amount' : 'pct', value: Number.isFinite(n) && n >= 0 ? n : null }
+}

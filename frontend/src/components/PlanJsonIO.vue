@@ -32,6 +32,8 @@ const props = defineProps({
   /** 地點、船清單（名稱對應、範例用） */
   places: { type: Array, default: () => [] },
   ships: { type: Array, default: () => [] },
+  /** 商品清單（貨物名稱對應成「中文（英文）」、範例的貨物用） */
+  commodities: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['load'])
 const title = computed(() => PLAN_KINDS[props.kind] || '')
@@ -50,7 +52,7 @@ async function readFile(file) {
   try {
     const res = parsePlanFile(await file.text(), props.kind)
     if (!res.ok) return toast(`匯入失敗：${res.error}`, 'warning')
-    const { data, missing } = resolveNames(res.data, { places: props.places, ships: props.ships })
+    const { data, missing } = resolveNames(res.data, { places: props.places, ships: props.ships, commodities: props.commodities })
     emit('load', data)
     if (missing.length) toast(`已匯入，但找不到：${missing.slice(0, 5).join('、')}${missing.length > 5 ? ` 等 ${missing.length} 個` : ''}`, 'warning')
     else toast(`已匯入：${file.name}`)
@@ -61,7 +63,7 @@ async function readFile(file) {
   }
 }
 function copyExample() {
-  const ex = wrapPlan(props.kind, planExample(props.kind, { places: props.places, ships: props.ships }))
+  const ex = wrapPlan(props.kind, planExample(props.kind, { places: props.places, ships: props.ships, commodities: props.commodities }))
   delete ex.exported_at
   copyText(JSON.stringify(ex, null, 2), { okText: '已複製範例（存成 .json 檔再匯入）' })
 }

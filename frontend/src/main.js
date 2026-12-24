@@ -4,6 +4,7 @@ import App from './App.vue'
 import router from './router'
 import { useScifiThemeStore } from './stores/scifiTheme'
 import { installChunkReload } from './utils/chunkReload'
+import { toast } from './utils/toast'
 
 // Bootstrap 的 CSS 只編譯用到的元件（src/assets/bootstrap-subset.scss）
 import './assets/bootstrap-subset.scss'
@@ -17,7 +18,7 @@ import './assets/scifi-theme.css'
 document.title = import.meta.env.VITE_APP_TITLE || '管理後台'
 
 // 部署後舊分頁載不到新版的程式檔 → 自動重新整理一次（見 utils/chunkReload.js）
-installChunkReload(router)
+installChunkReload(router, text => toast(text, 'warning'))
 
 const pinia = createPinia()
 
