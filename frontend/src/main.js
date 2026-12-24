@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import { useScifiThemeStore } from './stores/scifiTheme'
+import { installChunkReload } from './utils/chunkReload'
 
 // Bootstrap 的 CSS 只編譯用到的元件（src/assets/bootstrap-subset.scss）
 import './assets/bootstrap-subset.scss'
@@ -14,6 +15,9 @@ import './assets/scifi-theme.css'
 
 // 兩套 build 站名不同：管理後台 / 星際公民工具，見 vite.config.js / vite.config.web.js
 document.title = import.meta.env.VITE_APP_TITLE || '管理後台'
+
+// 部署後舊分頁載不到新版的程式檔 → 自動重新整理一次（見 utils/chunkReload.js）
+installChunkReload(router)
 
 const pinia = createPinia()
 
