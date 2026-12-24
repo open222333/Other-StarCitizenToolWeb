@@ -6,7 +6,7 @@
   結果四種方案（最快完成／總時間最少／總油量最少／站點平均：每個站點只給一隊、各隊航程平均）：
   分配表＋每隊的航段表／3D 星圖。
   表單分三個分頁（小隊、合約、航線規劃）：小隊與合約是卡片，新增／編輯用跳出視窗；全部合約都沒填 SCU 時只出「站點平均」。
-  表單記在這台瀏覽器（localStorage）。
+  表單記在這台瀏覽器（localStorage）；分頁列右邊「匯出設定」「匯入設定」可以存成／讀入 JSON 檔（components/PlanJsonIO.vue）。
 -->
 <template>
   <div>
@@ -15,13 +15,20 @@
         <SfState :loading="base.loading.value" :error="base.error.value"
           :empty="base.loaded.value && !base.places.value.length" empty-text="尚無地點座標資料。" @retry="base.load">
 <!-- 三個分頁（R1）：小隊、合約各自是卡片清單（新增／編輯用跳出視窗），航線規劃放共同設定與「分析分配」 -->
-          <div class="btn-group btn-group-sm flex-wrap mb-3" role="tablist" aria-label="合約分配">
+          <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+          <div class="btn-group btn-group-sm flex-wrap" role="tablist" aria-label="合約分配">
             <button v-for="t in SECTIONS" :key="t.key" type="button" role="tab" class="btn btn-subtab"
               :class="{ active: section === t.key }" :aria-selected="section === t.key ? 'true' : 'false'" @click="section = t.key">
               <i :class="t.icon" class="me-1" aria-hidden="true"></i>{{ t.label }}
               <span class="cp-tab-count">{{ t.key === 'squads' ? squads.length : t.key === 'contracts' ? contracts.length : '' }}</span>
               <i v-if="showProblems && tabHasProblem(t.key)" class="bi bi-exclamation-triangle-fill text-warning ms-1" title="有沒填完的欄位"></i>
             </button>
+          </div>
+          <!-- 匯出／匯入 JSON 設定檔（components/PlanJsonIO.vue）：小隊、合約、航線規劃整份 -->
+          <div class="ms-auto d-flex flex-wrap gap-2">
+            <PlanJsonIO kind="contracts" :snapshot="planSnapshot" :places="base.places.value" :ships="base.ships.value"
+              @load="applyPlan" />
+          </div>
           </div>
 
           <!-- 小隊：卡片（名稱、船、起點），編輯／刪除 -->
@@ -427,6 +434,8 @@ import RouteMap3D from '@/components/RouteMap3D.vue'
 import RouteFlowView from '@/components/RouteFlowView.vue'
 import RouteViewBar from '@/components/RouteViewBar.vue'
 import { persistState, readStored } from '@/composables/useStoredState'
+import PlanJsonIO from '@/components/PlanJsonIO.vue'
+import { planStr } from '@/utils/planFile'
 import { flowDirOr, viewOr } from '@/utils/routeRows'
 import SfState from '@/components/SfState.vue'
 import SystemStopsFill from '@/components/SystemStopsFill.vue'
@@ -491,10 +500,10 @@ function fillList(k, list, rows, make) {
 
 const CRATE_SIZES = [...CRATE_SIZES_ASC].sort((a, b) => b - a)
 let keySeq = 0
-const newPlace = (p = {}) => ({ id: p?.id || '', text: p?.text || '' })
+const newPlace = (p = {}) => ({ id: planStr(p?.id), text: planStr(p?.text) })
 // mine：「我的小隊」（用我機庫的船；選船篩選的「只看我的機庫」只套用在這種小隊）；舊存檔沒有這欄時第一隊算我的
-const newSquad = (s = {}, i = -1) => ({ key: ++keySeq, name: s.name || '', shipId: s.shipId || '', shipText: s.shipText || '',
-  qdId: s.qdId || '', ownStart: !!s.ownStart, start: reactive(newPlace(s.start)),
+const newSquad = (s = {}, i = -1) => ({ key: ++keySeq, name: planStr(s.name), shipId: planStr(s.shipId), shipText: planStr(s.shipText),
+  qdId: planStr(s.qdId), ownStart: !!s.ownStart, start: reactive(newPlace(s.start)),
   mine: typeof s.mine === 'boolean' ? s.mine : i === 0 })
 const numOrNull = v => (Number(v) > 0 ? Number(v) : null)
 // on：加入規劃（開關；關掉的點保留內容、不送去分析）
@@ -504,12 +513,12 @@ const newPoint = (pt = {}) => ({ key: ++keySeq, place: reactive(newPlace(pt.plac
 function newItem(it = {}) {
   const pickups = Array.isArray(it.pickups) ? it.pickups : [{ place: it.pickup, scu: it.scu }]
   const dropoffs = Array.isArray(it.dropoffs) ? it.dropoffs : [{ place: it.dropoff, scu: it.scu }]
-  return { key: ++keySeq, cargo: it.cargo || '', maxBox: CRATE_SIZES.includes(Number(it.maxBox)) ? Number(it.maxBox) : 32,
+  return { key: ++keySeq, cargo: planStr(it.cargo), maxBox: CRATE_SIZES.includes(Number(it.maxBox)) ? Number(it.maxBox) : 32,
     pickups: (pickups.length ? pickups : [{}]).slice(0, MAX_POINTS).map(newPoint),
     dropoffs: (dropoffs.length ? dropoffs : [{}]).slice(0, MAX_POINTS).map(newPoint) }
 }
 // on：加入規劃（開關；關掉的合約保留內容、不送去分析、不檢查）
-const newContract = (c = {}) => ({ key: ++keySeq, name: c.name || '', on: c.on !== false,
+const newContract = (c = {}) => ({ key: ++keySeq, name: planStr(c.name), on: c.on !== false,
   items: (Array.isArray(c.items) && c.items.length ? c.items : [{}]).slice(0, MAX_ITEMS).map(newItem) })
 
 const saved = readStored(STORAGE_KEY)
@@ -586,16 +595,40 @@ watch(dropSig, (sig, old) => {
 }, { immediate: true })
 
 const savePoint = pt => ({ place: plain(pt.place), scu: pt.scu, on: isOn(pt) })
-// 記在這台瀏覽器（composables/useStoredState.js：getter 讀到的都會自動追蹤）
-persistState(STORAGE_KEY, () => ({
+// 表單本身（匯出 JSON 設定檔用；不含顯示方式、分頁這類個人偏好）
+const planSnapshot = () => ({
   start: plain(start), endMode: endMode.value, commonStart: commonStart.value, startFuel: startFuel.value,
   commonDrop: commonDrop.value, commonDrops: commonDrops.map(cd => ({ place: plain(cd.place), on: cd.on })),
   squads: squads.map(s => ({ name: s.name, shipId: s.shipId, shipText: s.shipText, qdId: s.qdId,
     ownStart: s.ownStart, start: plain(s.start), mine: s.mine })),
-  cargoPlanOn: cargoPlanOn.value, view: view.value, flowDir: flowDir.value, section: section.value,
   contracts: contracts.map(c => ({ name: c.name, on: c.on, items: c.items.map(it => ({ cargo: it.cargo, maxBox: it.maxBox,
     pickups: it.pickups.map(savePoint), dropoffs: it.dropoffs.map(savePoint) })) })),
+})
+// 記在這台瀏覽器（composables/useStoredState.js：getter 讀到的都會自動追蹤）
+persistState(STORAGE_KEY, () => ({
+  ...planSnapshot(),
+  cargoPlanOn: cargoPlanOn.value, view: view.value, flowDir: flowDir.value, section: section.value,
 }))
+// 匯入 JSON 設定檔（components/PlanJsonIO.vue）：整份表單換掉、結果清掉，缺的欄位照預設值（跟讀 localStorage 同一套）。
+// 共同送貨點的對應由上面的 dropSig watch 重建（合約、送貨點都是新的 key）
+function applyPlan(d) {
+  d = d && typeof d === 'object' ? d : {}
+  Object.assign(start, newPlace(d.start))
+  endMode.value = d.endMode === 'start' ? 'start' : 'none'
+  startFuel.value = { mode: d.startFuel?.mode === 'amount' ? 'amount' : 'pct',
+    value: Number(d.startFuel?.value) >= 0 && d.startFuel?.value != null ? Number(d.startFuel.value) : null }
+  commonStart.value = d.commonStart === true
+  squads.splice(0, squads.length, ...(Array.isArray(d.squads) && d.squads.length ? d.squads : [{}])
+    .slice(0, MAX_SQUADS).map(newSquad))
+  contracts.splice(0, contracts.length, ...(Array.isArray(d.contracts) && d.contracts.length ? d.contracts : [{}])
+    .slice(0, MAX_CONTRACTS).map(newContract))
+  commonDrop.value = d.commonDrop === true
+  commonDrops.splice(0, commonDrops.length, ...(Array.isArray(d.commonDrops) && d.commonDrops.length ? d.commonDrops : [{}])
+    .slice(0, MAX_POINTS).map(newCommonDrop))
+  result.value = null
+  planError.value = ''
+  showProblems.value = false
+}
 
 const base = useNavBase(props.fetcher)
 const placeByIdMap = computed(() => new Map(base.places.value.map(p => [p.id, p])))

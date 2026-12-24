@@ -10,6 +10,7 @@
   結果上方「規劃紀錄」：這趟每次規劃／重新規劃／調整順序各一筆，可切回（composables/useRouteTrip.js，存在這台瀏覽器）；按結束或終點設為起點才清空。
   表單（地點、船、貨運）記在這台瀏覽器（localStorage）。
   表單底下「儲存路線」「我的路線」「分享」見 components/RouteSaveShare.vue；開分享網址（?r=代碼）會填入表單並自動規劃。
+  「匯出設定」「匯入設定」（JSON 檔）見 components/PlanJsonIO.vue。
 -->
 <template>
   <div>
@@ -200,6 +201,8 @@
               <!-- 儲存（這台瀏覽器）／我的路線／分享短網址（components/RouteSaveShare.vue） -->
               <RouteSaveShare :fetcher="fetcher" :snapshot="routeSnapshot" :can-save="!!start.id"
                 :place-name="id => (id && placeById.get(id) ? placeLabel(placeById.get(id)) : '')" @load="loadRoute" />
+              <!-- 匯出／匯入 JSON 設定檔（components/PlanJsonIO.vue） -->
+              <PlanJsonIO kind="route" :snapshot="routeSnapshot" :places="base.places.value" :ships="base.ships.value" @load="loadRoute" />
               <button v-if="popupResult && (result || tripRecords.length) && !resultOpen" type="button" class="btn btn-sm btn-info"
                 @click="openResult"><i class="bi bi-window-stack me-1"></i>查看航線</button>
               <button type="button" class="btn btn-sm btn-warning" @click="clearForm">
@@ -314,6 +317,8 @@ import SfToggle from '@/components/SfToggle.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import RouteSaveShare from '@/components/RouteSaveShare.vue'
+import PlanJsonIO from '@/components/PlanJsonIO.vue'
+import { planStr } from '@/utils/planFile'
 import { useRouteTrip } from '@/composables/useRouteTrip'
 import { toast } from '@/utils/toast'
 import PlacePicker from '@/components/PlacePicker.vue'
@@ -353,7 +358,7 @@ const SHOW_CARGO = false
 const MAX_CARGO = 8
 const STORAGE_KEY = 'sc_route_v1'
 let keySeq = 0
-const newPlace = (p = {}) => ({ key: ++keySeq, id: p.id || '', text: p.text || '' })
+const newPlace = (p = {}) => ({ key: ++keySeq, id: planStr(p.id), text: planStr(p.text) })
 const newCargo = (c = {}) => ({ key: ++keySeq, pickup: newPlace(c.pickup), dropoff: newPlace(c.dropoff),
   scu: Number(c.scu) > 0 ? Number(c.scu) : null })
 
@@ -465,9 +470,9 @@ function applyRoute(d) {
   stops.forEach((s, i) => { if (i >= MAX_ON) s.on = false })
   cargo.splice(0, cargo.length, ...(Array.isArray(d.cargo) ? d.cargo : []).slice(0, MAX_CARGO).map(newCargo))
   autoOrder.value = d.autoOrder !== false
-  shipId.value = d.shipId || ''
-  shipText.value = d.shipText || ''
-  qdId.value = d.qdId || ''
+  shipId.value = planStr(d.shipId)
+  shipText.value = planStr(d.shipText)
+  qdId.value = planStr(d.qdId)
   externalCargo.value = !!d.externalCargo
   startFuel.value = { mode: d.startFuel?.mode === 'amount' ? 'amount' : 'pct',
     value: Number(d.startFuel?.value) >= 0 && d.startFuel?.value !== null && d.startFuel?.value !== undefined ? Number(d.startFuel.value) : null }
@@ -478,6 +483,7 @@ function applyRoute(d) {
   endCargo.value = asList(d.endCargo)
   resetResult()
 }
+// 我的路線、匯入 JSON 設定檔（components/PlanJsonIO.vue）共用：換掉整份表單；顯示偏好（顯示方式、跳出視窗）不跟著走
 function loadRoute(d) { applyRoute(d) }
 
 // ── 分享網址（?r=代碼）：讀快照 → 表單有東西先問 → 填入並自動規劃；處理完把 r 從網址拿掉 ──
