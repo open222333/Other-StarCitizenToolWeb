@@ -37,15 +37,10 @@ def ships() -> list:
     return _ships_cache.get(_sync_version())
 
 
-def _ships() -> list:
-    """可以配裝的船。同名的只留一筆（玩家載具主檔有的優先，再來是沒有 NPC／任務變體尾巴、class_name 最短的）。"""
-    db = get_db()
-    rows = list(db[SHIP_COLLECTION].find({'is_current': {'$ne': False}}, LIST_FIELDS))
-    known_ids, known_cls = set(), set()
-    for v in db['vehicle_master'].find({'is_current': {'$ne': False}}, {'class_name': 1}):
-        known_ids.add(v['_id'])
-        if v.get('class_name'):
-            known_cls.add(v['class_name'].lower())
+def one_per_name(rows, known_ids=(), known_cls=()) -> list:
+    """解包的船（ship_loadout_master）同名的只留一筆：玩家載具主檔有的優先，再來是沒有 NPC／任務變體尾巴
+    （_VARIANT_RE：boarded、ai、tier_N…）、class_name 最短的。配裝模擬的船清單、多來源合併補船（src/source_merge.py）共用。"""
+    known_cls = {c.lower() for c in known_cls}
 
     def rank(r):
         cls = r.get('class_name') or ''
@@ -57,7 +52,20 @@ def _ships() -> list:
         key = (r.get('name') or '').strip().lower()
         if key and key not in best:
             best[key] = r
-    out = [{'id': r['_id'], **{k: r.get(k) for k in LIST_FIELDS}} for r in best.values()]
+    return list(best.values())
+
+
+def _ships() -> list:
+    """可以配裝的船。同名的只留一筆（玩家載具主檔有的優先，再來是沒有 NPC／任務變體尾巴、class_name 最短的）。"""
+    db = get_db()
+    rows = list(db[SHIP_COLLECTION].find({'is_current': {'$ne': False}}, LIST_FIELDS))
+    known_ids, known_cls = set(), set()
+    for v in db['vehicle_master'].find({'is_current': {'$ne': False}}, {'class_name': 1}):
+        known_ids.add(v['_id'])
+        if v.get('class_name'):
+            known_cls.add(v['class_name'].lower())
+
+    out = [{'id': r['_id'], **{k: r.get(k) for k in LIST_FIELDS}} for r in one_per_name(rows, known_ids, known_cls)]
     out.sort(key=lambda r: (r['name'] or '').lower())
     return out
 

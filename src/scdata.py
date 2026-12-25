@@ -228,6 +228,8 @@ WIKI_SCOPES: dict = {
     # 多來源合併補上的物品（_source 'scunpacked'／'uex'，src/source_merge.py）不歸 Wiki 管，Wiki 同步不會把它們下架
     'items': {'_source': {'$nin': ['vehicle-items', 'scunpacked', 'uex']}},
     'vehicle-items': {'_source': 'vehicle-items'},
+    # 多來源合併補上的艦船（_source 'scunpacked'，Wiki 還沒收錄的新船）不歸 Wiki 管；Wiki 的船同步時寫 _source='vehicles'
+    'vehicles': {'_source': {'$ne': 'scunpacked'}},
 }
 #: 跟著某個 Wiki 同步項目一起跑的其他 Wiki 資源
 WIKI_EXTRA: dict = {

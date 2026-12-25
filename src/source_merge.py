@@ -251,8 +251,106 @@ def _merge_docs(col, docs: list, groups: dict, wiki_of: Callable, extra: Callabl
     return len(ops)
 
 
-def merge_vehicles() -> dict:
+def strip_manufacturer(name: str, code: str = '', manufacturer_name: str = '') -> str:
+    """解包的船名開頭帶廠商（'Anvil HM6 Auxilia'、'MISC Raptor'、'RSI Galaxy'），Wiki 的不帶：去掉跟廠商代碼或
+    廠商名稱第一個字相同的開頭字。只有一個字的不動。"""
+    name = (name or '').strip()
+    first, _, rest = name.partition(' ')
+    if not rest.strip():
+        return name
+    word = first.rstrip('.').lower()
+    keys = {(code or '').lower(), ((manufacturer_name or '').split(' ', 1)[0]).rstrip('.').lower()}
+    return rest.strip() if word and word in keys - {''} else name
+
+
+def _supplement_vehicles(db, stamp: datetime) -> dict:
+    """Wiki 還沒收錄的船（遊戲改版後的新船）先用解包資料（ship_loadout_master）補進 vehicle_master。
+
+    - 只補 uuid、class_name 都不在 Wiki 艦船裡的；同名只留一筆、排除 NPC／任務／登船版（_VARIANT_RE）；
+      名稱（去掉開頭廠商）跟 Wiki 艦船相同的不補，以 Wiki 為主。
+    - _id＝遊戲 uuid、_source='scunpacked'、game_version 留空（不影響「Wiki 主檔版本」的判斷）；數值欄位由後面的
+      欄位合併從解包帶入。Wiki 之後用同一個 uuid 收錄時，Wiki 同步整筆覆蓋成 Wiki 的（_source 變 vehicles）。
+    - 解包資料裡不見了、或 Wiki 用不同 uuid 收錄了同一艘（class_name 相同）→ 下架；後者把玩家的艦隊登記、
+      願望清單一起轉到 Wiki 那筆（_move_vehicle_refs）。再出現時恢復。
+    """
+    from src.models.loadout import one_per_name
+    from src.models.nav import _VARIANT_RE
+    col = db['vehicle_master']
+    wiki = list(col.find({'_source': {'$ne': 'scunpacked'}}, {'class_name': 1, 'name': 1, 'game_name': 1, 'is_current': 1}))
+    wiki_ids = {d['_id'] for d in wiki}
+    wiki_cls = {(d.get('class_name') or '').lower(): d['_id'] for d in wiki if d.get('class_name')}
+    wiki_names = {(n or '').strip().lower() for d in wiki if d.get('is_current') is not False
+                  for n in (d.get('name'), d.get('game_name')) if n}
+    rows = [r for r in db['ship_loadout_master'].find(
+        {'is_current': {'$ne': False}},
+        {'name': 1, 'class_name': 1, 'manufacturer': 1, 'manufacturer_name': 1, 'career': 1, 'role': 1,
+         'is_spaceship': 1, 'size': 1})
+        if r['_id'] not in wiki_ids and (r.get('class_name') or '').lower() not in wiki_cls
+        and not _VARIANT_RE.search(r.get('class_name') or '')]
+    existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'}, {'is_current': 1, 'class_name': 1})}
+    inserted = revived = 0
+    present = set()
+    for r in one_per_name(rows):
+        short = strip_manufacturer(r.get('name'), r.get('manufacturer'), r.get('manufacturer_name'))
+        if not short or short.lower() in wiki_names or (r.get('name') or '').strip().lower() in wiki_names:
+            continue
+        present.add(r['_id'])
+        doc = {'class_name': r.get('class_name'), 'name': short, 'name_lower': short.lower(), 'game_name': r.get('name'),
+               'manufacturer_code': r.get('manufacturer'), 'manufacturer_name': r.get('manufacturer_name'),
+               'career': r.get('career'), 'role': r.get('role'), 'is_spaceship': r.get('is_spaceship'),
+               'is_current': True, 'retired_at': None}
+        old = existing.get(r['_id'])
+        if old is None:
+            col.insert_one({'_id': r['_id'], '_source': 'scunpacked', 'game_version': None, 'first_seen_at': stamp,
+                            '_supplement_at': stamp, **doc})
+            inserted += 1
+        else:
+            if old.get('is_current') is False:
+                revived += 1
+            col.update_one({'_id': r['_id']}, {'$set': doc})
+    moved = 0
+    retired = 0
+    for sid, old in existing.items():
+        if sid in present or old.get('is_current') is False:
+            continue
+        col.update_one({'_id': sid}, {'$set': {'is_current': False, 'retired_at': stamp}})
+        retired += 1
+        target = wiki_cls.get((old.get('class_name') or '').lower())
+        if target:
+            moved += _move_vehicle_refs(db, sid, target)
+    return {'supplement_added': inserted, 'supplement_revived': revived, 'supplement_retired': retired,
+            'supplement_current': len(present), 'refs_moved': moved}
+
+
+def _move_vehicle_refs(db, old_id: str, new_id: str) -> int:
+    """補充船被 Wiki 用不同 uuid 收錄：玩家的艦隊登記、願望清單轉到 Wiki 那筆。
+    同一位玩家已經有 Wiki 那筆的就不動（留著舊的，後台看得到；不自動合併數量與每艘設定）。回傳轉了幾筆。"""
+    moved = 0
+    fleet = db['fleet']
+    for d in fleet.find({'vehicle_uuid': old_id, 'deleted_at': None}, {'player_id': 1}):
+        if fleet.find_one({'player_id': d.get('player_id'), 'vehicle_uuid': new_id, 'deleted_at': None}, {'_id': 1}):
+            continue
+        new = db['vehicle_master'].find_one({'_id': new_id}, {'name': 1}) or {}
+        sets = {'vehicle_uuid': new_id}
+        if new.get('name'):
+            sets.update(name=new['name'], name_lower=new['name'].lower())
+        fleet.update_one({'_id': d['_id']}, {'$set': sets})
+        moved += 1
+    wl = db['wishlist']
+    for d in wl.find({'kind': 'vehicle', 'ref_id': old_id}, {'player_id': 1}):
+        if wl.find_one({'player_id': d.get('player_id'), 'kind': 'vehicle', 'ref_id': new_id}, {'_id': 1}):
+            continue
+        wl.update_one({'_id': d['_id']}, {'$set': {'ref_id': new_id}})
+        moved += 1
+    if moved:
+        logger.info('source_merge: 補充船 %s 已由 Wiki 收錄為 %s，轉移 %d 筆艦隊／願望清單', old_id, new_id, moved)
+    return moved
+
+
+def merge_vehicles(stamp: Optional[datetime] = None) -> dict:
     db = get_db()
+    # 1. 補上 Wiki 還沒收錄的船（解包資料）
+    supplement = _supplement_vehicles(db, stamp or datetime.utcnow())
     order = SourcePriority.get()
     sources = _vehicle_sources(db)
     groups = {k: (list(FIELD_GROUPS[k]['fields']), order[k], {s: sources[s] for s in order[k] if s != 'wiki'})
@@ -261,7 +359,7 @@ def merge_vehicles() -> dict:
             '_merge': 1, **{f: 1 for k in groups for f in FIELD_GROUPS[k]['fields']}}
     docs = list(db['vehicle_master'].find({}, proj))
     updated = _merge_docs(db['vehicle_master'], docs, groups, _vehicle_wiki)
-    return {'vehicles': len(docs), 'updated': updated}
+    return {'vehicles': len(docs), 'updated': updated, **supplement}
 
 
 def merge_items(stamp: Optional[datetime] = None) -> dict:
@@ -333,6 +431,10 @@ def run(targets) -> dict:
     out = {}
     if 'vehicles' in targets:
         out['vehicles'] = merge_vehicles()
+        v = out['vehicles']
+        if v.get('supplement_added') or v.get('supplement_revived') or v.get('supplement_retired'):
+            from src.models import visibility
+            v['visibility_updated'] = visibility.apply('vehicles')
     if 'items' in targets:
         out['items'] = merge_items()
         if out['items'].get('supplement_added') or out['items'].get('supplement_revived'):

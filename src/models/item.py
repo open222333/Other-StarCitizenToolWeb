@@ -801,7 +801,7 @@ class VehicleMaster(_MasterBase):
         沒有同步紀錄（測試、剛裝好）時不快取。
         """
         from src.models import translation as T
-        version = run_ids('vehicles')
+        version = run_ids('vehicles', 'loadout')   # loadout：多來源合併會補上 Wiki 還沒收錄的船
         if not version.strip('|'):
             return cls._facets()
         return _vehicle_facets_cache.get((version, T.cache_version()))

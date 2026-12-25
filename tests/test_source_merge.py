@@ -110,3 +110,81 @@ def test_conflicts_have_name_zh(client, auth_headers, seed_translations):
     sm.merge_vehicles()
     row = client.get('/item/source-priority/vehicle_msrp/conflicts', headers=auth_headers).get_json()['data']['rows'][0]
     assert row['name'] == 'Avenger' and row['name_zh']
+
+
+def _loadout_ship(_id, name, cls, mfr='ANVL', mfr_name='Anvil Aerospace', **kw):
+    return {'_id': _id, 'name': name, 'class_name': cls, 'manufacturer': mfr, 'manufacturer_name': mfr_name,
+            'is_current': True, 'is_spaceship': True, 'cargo': 12, 'crew': 2, 'mass': 9000, 'size': 3,
+            'career': 'Combat', 'role': 'Medical', **kw}
+
+
+def test_strip_manufacturer():
+    assert sm.strip_manufacturer('Anvil HM6 Auxilia', 'ANVL', 'Anvil Aerospace') == 'HM6 Auxilia'
+    assert sm.strip_manufacturer('MISC Raptor', 'MISC', 'Musashi Industrial & Starflight Concern') == 'Raptor'
+    assert sm.strip_manufacturer('Greycat MFC', 'GRIN', 'Greycat Industrial') == 'MFC'
+    assert sm.strip_manufacturer('Pelican', 'MISC', 'Musashi') == 'Pelican', '只有一個字不動'
+    assert sm.strip_manufacturer('Valkyrie Liberator', 'ANVL', 'Anvil Aerospace') == 'Valkyrie Liberator', '開頭不是廠商不動'
+
+
+def test_supplement_vehicles_from_scunpacked():
+    """Wiki 還沒收錄的新船先用解包資料補上：去掉廠商的名稱、數值從解包帶入、不重複、Boarded／同名 Wiki 的不補。"""
+    db = get_db()
+    db['vehicle_master'].insert_many([
+        {'_id': 'w1', 'name': 'Cutlass Black', 'class_name': 'DRAK_Cutlass', 'is_current': True, 'game_version': '4.10.3-LIVE.1',
+         'raw': {'crew': {}}},
+    ])
+    db['ship_loadout_master'].insert_many([
+        _loadout_ship('n1', 'Anvil HM6 Auxilia', 'ANVL_HM6_Auxilia'),
+        _loadout_ship('n1b', 'Anvil HM6 Auxilia', 'ANVL_HM6_Auxilia_Boarded'),          # 登船版：不補
+        _loadout_ship('n2', 'MISC Raptor', 'MISC_Raptor_PU_AI', mfr='MISC'),              # NPC 版：不補
+        _loadout_ship('n3', 'Drake Cutlass Black', 'DRAK_Cutlass_Test', mfr='DRAK', mfr_name='Drake Interplanetary'),  # 與 Wiki 同名
+        _loadout_ship('w1', 'Drake Cutlass Black', 'DRAK_Cutlass', mfr='DRAK'),           # Wiki 已有同 uuid
+    ])
+    res = sm.merge_vehicles()
+    assert res['supplement_added'] == 1
+    col = db['vehicle_master']
+    v = col.find_one({'_id': 'n1'})
+    assert v['name'] == 'HM6 Auxilia' and v['game_name'] == 'Anvil HM6 Auxilia' and v['_source'] == 'scunpacked'
+    assert v['cargo_capacity_scu'] == 12 and v['crew_max'] == 2 and v['size_class'] == 3 and v['game_version'] is None
+    assert v['manufacturer_code'] == 'ANVL' and v['role'] == 'Medical' and v['is_current'] is True
+    assert sm.merge_vehicles()['supplement_added'] == 0 and col.count_documents({'_source': 'scunpacked'}) == 1, '重跑不重複'
+    # 解包資料拿掉 → 下架；再出現 → 恢復
+    db['ship_loadout_master'].update_one({'_id': 'n1'}, {'$set': {'is_current': False}})
+    assert sm.merge_vehicles()['supplement_retired'] == 1 and col.find_one({'_id': 'n1'})['is_current'] is False
+    db['ship_loadout_master'].update_one({'_id': 'n1'}, {'$set': {'is_current': True}})
+    assert sm.merge_vehicles()['supplement_revived'] == 1 and col.find_one({'_id': 'n1'})['is_current'] is True
+
+
+def test_supplement_vehicle_taken_over_by_wiki():
+    """Wiki 收錄後：同 uuid → Wiki 同步整筆覆蓋；不同 uuid（class_name 相同）→ 補充船下架、艦隊登記與願望清單轉過去。"""
+    from bson import ObjectId
+    db = get_db()
+    col = db['vehicle_master']
+    db['ship_loadout_master'].insert_many([_loadout_ship('n1', 'Anvil HM6 Auxilia', 'ANVL_HM6_Auxilia'),
+                                           _loadout_ship('n2', 'MISC Raptor', 'MISC_Raptor', mfr='MISC')])
+    sm.merge_vehicles()
+    p1, p2 = ObjectId(), ObjectId()
+    db['fleet'].insert_many([{'player_id': p1, 'vehicle_uuid': 'n2', 'name': 'Raptor', 'quantity': 1, 'deleted_at': None},
+                             {'player_id': p2, 'vehicle_uuid': 'n2', 'name': 'Raptor', 'quantity': 1, 'deleted_at': None},
+                             {'player_id': p2, 'vehicle_uuid': 'wiki-raptor', 'name': 'Raptor', 'quantity': 1, 'deleted_at': None}])
+    db['wishlist'].insert_one({'player_id': p1, 'kind': 'vehicle', 'ref_id': 'n2', 'quantity': 1})
+    # 同 uuid：模擬 Wiki 同步寫入（_source 變 vehicles）→ 不再算補充
+    col.update_one({'_id': 'n1'}, {'$set': {'_source': 'vehicles', 'name': 'HM6 Auxilia', 'game_version': '5.0.0'}})
+    # 不同 uuid、class_name 相同
+    col.insert_one({'_id': 'wiki-raptor', 'name': 'Raptor', 'class_name': 'MISC_Raptor', 'is_current': True,
+                    '_source': 'vehicles', 'raw': {'crew': {}}})
+    res = sm.merge_vehicles()
+    assert res['supplement_retired'] == 1 and col.find_one({'_id': 'n2'})['is_current'] is False
+    assert col.find_one({'_id': 'n1'})['_source'] == 'vehicles' and col.count_documents({'_source': 'scunpacked', 'is_current': True}) == 0
+    assert db['fleet'].find_one({'player_id': p1})['vehicle_uuid'] == 'wiki-raptor', '登記轉到 Wiki 那筆'
+    assert db['fleet'].count_documents({'player_id': p2, 'vehicle_uuid': 'n2'}) == 1, '已經有 Wiki 那筆的玩家不動'
+    assert db['wishlist'].find_one({'player_id': p1})['ref_id'] == 'wiki-raptor'
+    assert res['refs_moved'] == 2
+
+
+def test_wiki_vehicle_sync_keeps_supplements():
+    from src.scdata import WIKI_SCOPES
+    db = get_db()
+    db['vehicle_master'].insert_many([{'_id': 's', '_source': 'scunpacked', 'is_current': True},
+                                      {'_id': 'w', 'is_current': True}, {'_id': 'w2', '_source': 'vehicles', 'is_current': True}])
+    assert {d['_id'] for d in db['vehicle_master'].find(WIKI_SCOPES['vehicles'])} == {'w', 'w2'}, 'Wiki 下架只看自己的'

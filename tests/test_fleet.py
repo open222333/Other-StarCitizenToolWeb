@@ -873,3 +873,24 @@ def test_vehicle_list_feature_filters(client, alice, seed_vehicles):
     # 我的艦隊每筆也帶 features（前端在自己的艦隊裡篩）
     mine = {r['vehicle_uuid']: r['vehicle']['features'] for r in client.get('/player/fleet', headers=alice).get_json()['data']}
     assert mine == {'v-avenger': ['loadout'], 'v-nox': ['store']}
+
+
+def test_supplement_vehicle_usable_everywhere(client, alice):
+    """解包補上的船（沒有 raw、slug、web_url、cargo_grids、圖片、售價）：列表、篩選選項、明細數值、價格、艦隊登記都不出錯。"""
+    from src import source_merge
+    db = get_db()
+    db['ship_loadout_master'].insert_one({'_id': 'n-hm6', 'name': 'Anvil HM6 Auxilia', 'class_name': 'ANVL_HM6_Auxilia',
+                                          'manufacturer': 'ANVL', 'manufacturer_name': 'Anvil Aerospace', 'is_current': True,
+                                          'is_spaceship': True, 'cargo': 12, 'crew': 2, 'mass': 9000, 'size': 3,
+                                          'career': 'Support', 'role': 'Medical'})
+    source_merge.run(['vehicles'])
+    rows = client.get('/item/vehicles?q=HM6&with_prices=1').get_json()['data']
+    assert [r['_id'] for r in rows] == ['n-hm6'] and rows[0]['name'] == 'HM6 Auxilia'
+    assert client.get('/item/vehicles/facets').status_code == 200
+    assert client.get('/item/vehicles/n-hm6/stats').status_code in (200, 404)
+    assert client.get('/item/vehicles/n-hm6/prices').status_code == 200
+    assert client.get('/item/sources/vehicle/n-hm6').status_code == 200
+    body = _bulk(client, alice, ['n-hm6']).get_json()
+    assert body['success'] and body['added'] == 1, body
+    fleet = client.get('/player/fleet', headers=alice).get_json()['data']
+    assert fleet[0]['vehicle']['name'] == 'HM6 Auxilia'

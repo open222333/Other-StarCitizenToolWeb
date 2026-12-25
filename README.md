@@ -433,6 +433,13 @@ MongoDB 是獨立節點這件事會直接影響移庫的一致性保證，見[�
 補充物品（scunpacked／uex 補進物品主檔的）跟玩家看得到的 Wiki 物品同名（去頭尾空白、不分大小寫）時自動不顯示，原因「與 Wiki 同名（class_name）」；
 Wiki 那筆被隱藏或下架、或只有補充這筆有 UEX 售價時照常顯示（`src/models/visibility.py`；UEX 價格同步後也會重算）。
 
+**Wiki 還沒收錄的新船先用解包資料補上**：合併艦船時（「載具」「配裝」「CCU」「Open Hangar」「UEX 價格」同步後），解包的船
+（`ship_loadout_master`）uuid 與 class_name 都不在 Wiki 艦船裡的補進 `vehicle_master`（`_source: 'scunpacked'`、`game_version` 留空）：
+同名只留一筆、排除 NPC／任務／登船版，名稱去掉開頭廠商（`Anvil HM6 Auxilia` → `HM6 Auxilia`，原名放 `game_name`），與 Wiki 艦船同名的不補；
+數值由欄位合併從解包帶入。Wiki 同步只管自己的船（`WIKI_SCOPES['vehicles']`），不會把補充船下架；Wiki 用同一個 uuid 收錄時整筆變成 Wiki 的，
+用不同 uuid（class_name 相同）收錄時補充船下架，玩家的艦隊登記與願望清單轉到 Wiki 那筆（該玩家已經有 Wiki 那筆的不動）。
+（`src/source_merge.py` 的 `_supplement_vehicles`、`_move_vehicle_refs`）
+
 ---
 
 ## 快速開始（本機）

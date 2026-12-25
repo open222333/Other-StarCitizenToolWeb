@@ -68,7 +68,7 @@ def _display_version() -> tuple:
     from src.mongo import get_db
     from src.sync_version import run_ids
     doc = get_db()['app_settings'].find_one({'_id': _DISPLAY_VERSION_ID}, {'value': 1}) or {}
-    return (run_ids('vehicles', 'items', 'translations'), T.cache_version(), doc.get('value') or 0)
+    return (run_ids('vehicles', 'items', 'translations', 'loadout'), T.cache_version(), doc.get('value') or 0)
 
 
 def _strip_prefix(text: str, prefixes) -> str:
@@ -497,7 +497,7 @@ def manufacturer_names(lang: str = DEFAULT_LANG) -> dict:
     要掃物品／載具主檔，結果只在同步後變：以物品、載具同步的 run_id＋翻譯版本快取（src/sync_version.py）。"""
     from src.sync_version import LatestCache, run_ids
     cache = _mfr_names_cache.setdefault(lang, LatestCache(lambda: _manufacturer_names(lang)))
-    return cache.get((run_ids('items', 'vehicles'), T.cache_version()))
+    return cache.get((run_ids('items', 'vehicles', 'loadout'), T.cache_version()))
 
 
 def _manufacturer_names(lang: str = DEFAULT_LANG) -> dict:
