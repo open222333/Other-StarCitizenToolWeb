@@ -316,6 +316,7 @@ UNGUARDED_ALLOWLIST = {
     'app_item.get_item_prices',
     'app_item.get_vehicle_prices',   # 載具遊戲內價格，跟 get_item_prices 同一類（@jwt_required）
     'app_item.list_vehicles',
+    'app_item.item_other_sources',   # 玩家頁「其他來源資料」（物品／艦船沒採用的來源值，公開）
     # 艦船篩選下拉的 distinct 值清單，跟 list_vehicles 同一類唯讀公開資料
     'app_item.list_vehicle_careers',
     'app_item.list_vehicle_roles',

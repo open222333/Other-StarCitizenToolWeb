@@ -133,6 +133,9 @@ def list_items():
             row['dismantle_hits'] = returns.get(row['_id'], [])
     if request.args.get('with_prices') == '1':
         uex_item_price.attach_summaries(rows)
+    # has_alt：有其他來源的不同值或同名的其他來源物品（玩家頁「更多 › 其他來源資料」，src/source_merge.py）
+    from src import source_merge
+    source_merge.attach_alt_flags('item', rows)
     # match：loose＝照「字首」規則找不到，放寬成任意位置才找到的（前端會提示）
     return jsonify({'success': True, 'data': rows, 'total': total,
                     'limit': limit, 'offset': offset, 'match': meta.get('match', '')})
@@ -621,6 +624,8 @@ def list_vehicles():
         row['vehicle_inventory_scu'] = uscu_to_scu(row.get('vehicle_inventory_uscu'))
     if request.args.get('with_prices') == '1' and not any('uex_price' in r for r in rows):
         uex_vehicle_price.attach_summaries(rows)
+    from src import source_merge
+    source_merge.attach_alt_flags('vehicle', rows)   # has_alt（玩家頁「更多 › 其他來源資料」）
     # 其他排序：概念船接在列表最後
     if concepts and not merged:
         if total is None:
@@ -633,6 +638,29 @@ def list_vehicles():
             total += len(concepts)
     return jsonify({'success': True, 'data': rows, 'total': total,
                     'limit': limit, 'offset': offset, 'match': meta.get('match', '')})
+
+
+@app_item.route('/sources/<kind>/<path:doc_id>', methods=['GET'])
+@public_api
+def item_other_sources(kind, doc_id):
+    """玩家頁「其他來源資料」：多來源合併時沒採用的值（畫面照來源優先順序，預設 Wiki 優先），
+    物品另外列出同名、被藏起來的其他來源物品（砲塔版、測試版…）。
+    ---
+    tags: [Item]
+    parameters:
+      - {in: path, name: kind, type: string, enum: [item, vehicle], required: true}
+      - {in: path, name: doc_id, type: string, required: true}
+    responses:
+      200:
+        description: "{fields: [{field, label, used, differs, values: [{source, label, value}]}], same_name: [...]}"
+      404:
+        description: 找不到
+    """
+    from src import source_merge
+    data = source_merge.sources_of(kind, doc_id)
+    if data is None:
+        return jsonify({'success': False, 'message': '找不到這筆資料'}), 404
+    return jsonify({'success': True, 'data': data})
 
 
 @app_item.route('/vehicles/<vehicle_id>/stats', methods=['GET'])

@@ -1,5 +1,5 @@
 /*!
- * Bootstrap Icons v1.13.2 子集（188 個，frontend/scripts/subset-icons.py 產生，不要手改）
+ * Bootstrap Icons v1.13.2 子集（189 個，frontend/scripts/subset-icons.py 產生，不要手改）
  * Copyright 2019-2024 The Bootstrap Authors
  * Licensed under MIT (https://github.com/twbs/icons/blob/main/LICENSE)
  */
@@ -142,6 +142,7 @@
 .bi-joystick::before { content: "\f448"; }
 .bi-key::before { content: "\f44f"; }
 .bi-laptop::before { content: "\f456"; }
+.bi-layers::before { content: "\f45b"; }
 .bi-layout-three-columns::before { content: "\f465"; }
 .bi-lightning-charge::before { content: "\f46d"; }
 .bi-lightning-charge-fill::before { content: "\f46c"; }

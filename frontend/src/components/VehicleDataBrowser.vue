@@ -128,6 +128,7 @@
                   <DefaultLoadoutButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
                   <CargoGridButton :fetcher="fetcher" :vehicle-uuid="v._id" :name="v.name_zh || v.name" />
                   <WikeloButton :uuids="[v._id]" :names="wikeloNames(v)" :name="v.name_zh || v.name" />
+                  <SourceDataButton v-if="v.has_alt" kind="vehicle" :doc-id="v._id" :name="v.name_zh || v.name" :fetcher="fetcher" />
                 </template>
               </RowActions>
             </td>
@@ -255,6 +256,7 @@ import DefaultLoadoutButton from '@/components/DefaultLoadoutButton.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
 import WishlistButton from '@/components/WishlistButton.vue'
 import RowActions from '@/components/RowActions.vue'
+import SourceDataButton from '@/components/SourceDataButton.vue'
 import ShipPriceButton from '@/components/ShipPriceButton.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { fmtAuec, fmtUsd, auecPerUsd, fmtAuecPerUsd, vehicleRangeParams } from '@/utils/uexCommodity'

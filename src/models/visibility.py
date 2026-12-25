@@ -52,7 +52,8 @@ SYNC_JOB_DATASETS = {
     'locations': ['locations'],
     'items': ['items'],
     'factions': ['factions'],
-    'uex': ['commodities'],
+    # 物品：「與 Wiki 同名」的補充物品要看 UEX 售價，價格更新後重新判斷
+    'uex': ['commodities', 'items'],
 }
 
 # ── 自動判斷 ─────────────────────────────────────────────────────
@@ -149,12 +150,22 @@ def _tag_key(tag: str) -> str:
     return t[:-3] if t.endswith('_pu') else t
 
 
-def items_context(docs, vehicles=None) -> dict:
-    """物品規則要的整體資訊：艦船標籤／代碼結尾 → 船名、「有一般版」的物品名稱（小寫）。
+#: 多來源合併補進物品主檔的來源（src/source_merge.py SUPPLEMENT_SOURCES；這裡不 import 避免循環）
+SUPPLEMENT_SOURCES = ('scunpacked', 'uex')
+
+
+def _norm_name(name) -> str:
+    return (name or '').strip().lower() if isinstance(name, str) else ''
+
+
+def items_context(docs, vehicles=None, manual: Optional[dict] = None) -> dict:
+    """物品規則要的整體資訊：艦船標籤／代碼結尾 → 船名、「有一般版」的物品名稱（小寫）、
+    玩家看得到的 Wiki 物品名稱、「只有補充這筆有 UEX 售價」的補充物品。
 
     vehicles：[{class_name, name}]，沒給就從 vehicle_master＋ship_loadout_master 讀。
     「一般版」＝同名物品裡不是點防禦、也不是船專用的那筆；只有一般版存在時，船專用版才藏起來，
     避免把只有專用版的物品整個藏掉。
+    manual：後台手動設定 {doc_id: True/False}（手動設成不顯示的 Wiki 物品不算「玩家看得到」）。
     """
     if vehicles is None:
         db = get_db()
@@ -180,6 +191,31 @@ def items_context(docs, vehicles=None) -> dict:
             continue
         generic.add((d.get('name') or '').strip().lower())
     ctx['generic_names'] = generic
+
+    # 補充物品（scunpacked／uex 補進來的）跟玩家看得到的 Wiki 物品同名：以 Wiki 為主（見 auto_reason）。
+    # Wiki 那筆自己被隱藏、下架時補充的要留著，不然整個物品會消失
+    manual = manual or {}
+    wiki_by_name: dict = {}
+    for d in docs:
+        if d.get('_source') in SUPPLEMENT_SOURCES or d.get('is_current') is False:
+            continue
+        name = _norm_name(d.get('name'))
+        if not name:
+            continue
+        shown = manual.get(d['_id']) if d.get('_id') in manual else auto_reason('items', d, ctx) is None
+        if shown:
+            wiki_by_name.setdefault(name, []).append(d['_id'])
+    ctx['wiki_names'] = set(wiki_by_name)
+    # 只有補充這筆有 UEX 售價、同名 Wiki 物品都沒有：留著（藏了玩家就看不到售價），一次批次查
+    supplements = [d for d in docs if d.get('_source') in SUPPLEMENT_SOURCES and _norm_name(d.get('name')) in wiki_by_name]
+    keep = set()
+    if supplements:
+        from src.models import uex_item_price
+        ids = [d['_id'] for d in supplements] + [i for d in supplements for i in wiki_by_name[_norm_name(d.get('name'))]]
+        priced = uex_item_price.priced_ids(ids)
+        keep = {d['_id'] for d in supplements
+                if d['_id'] in priced and not any(i in priced for i in wiki_by_name[_norm_name(d.get('name'))])}
+    ctx['supplement_priced_only'] = keep
     return ctx
 
 
@@ -213,6 +249,11 @@ def auto_reason(dataset: str, doc: dict, ctx: Optional[dict] = None) -> Optional
         ship = ship_only(doc, ctx)
         if ship and (doc.get('name') or '').strip().lower() in (ctx or {}).get('generic_names', ()):
             return f'{ship} 專用（{cls or "、".join(doc.get("tags") or [])}）'
+        # 補充物品（scunpacked／uex）跟玩家看得到的 Wiki 物品同名（砲塔版、測試版…）：以 Wiki 為主；
+        # 只有它有 UEX 售價的留著。其他來源的資料在 Wiki 那筆的「其他來源資料」看得到
+        if doc.get('_source') in SUPPLEMENT_SOURCES and _norm_name(doc.get('name')) in (ctx or {}).get('wiki_names', ()) \
+                and doc.get('_id') not in (ctx or {}).get('supplement_priced_only', ()):
+            return f'與 Wiki 同名（{cls or doc.get("_source")}）'
     code = doc.get(_KEY_FIELDS.get(dataset, ''))
     if isinstance(code, str) and _KEY_UNFINISHED_RE.search(code):
         return f'代碼含測試／範本標記（{code}）'
@@ -264,7 +305,7 @@ def _state(dataset: str, doc: dict, override, ctx: Optional[dict] = None) -> dic
 #: auto_reason() 會讀到的欄位（apply()／set_override() 只取這些）。auto_reason 新規則用到新欄位時要加在這裡，
 #: 否則讀到的永遠是 None、規則不會生效（tests/test_visibility.py 的 test_apply_items_uses_all_rule_fields 會抓）
 _EXTRA_FIELDS = {'work_in_progress': 1, 'not_for_release': 1, 'key': 1, 'debug_name': 1, 'class_name': 1,
-                 'type': 1, 'size': 1, 'tags': 1, 'is_current': 1}
+                 'type': 1, 'size': 1, 'tags': 1, 'is_current': 1, '_source': 1}
 
 STATE_FIELDS = ('player_visible_auto', 'player_hidden_reason', 'player_visible_override', 'player_visible')
 
@@ -279,7 +320,7 @@ def apply(dataset: str) -> int:
     projection = {name_field: 1, **_EXTRA_FIELDS, **{f: 1 for f in STATE_FIELDS}}
     rows = list(col.find({}, projection))
     # 物品：船專用版要看同名的有沒有一般版，先整批算好
-    ctx = items_context(rows) if dataset == 'items' else None
+    ctx = items_context(rows, manual=manual) if dataset == 'items' else None
     ops = []
     for row in rows:
         new = _state(dataset, row, manual.get(row['_id']), ctx)
@@ -318,10 +359,19 @@ def set_override(dataset: str, doc_id: str, value, username: str = '') -> Option
             'updated_by': username or None, 'updated_at': datetime.utcnow()}}, upsert=True)
     ctx = None
     if dataset == 'items':
-        # 船專用版的判斷要看同名的其他物品
-        name = (doc.get(name_field) or '').strip()
-        siblings = list(get_db()[collection].find({'name': name}, {name_field: 1, **_EXTRA_FIELDS})) if name else [doc]
-        ctx = items_context(siblings)
+        # 船專用版、與 Wiki 同名的判斷要看同名（不分大小寫）的其他物品；改了這筆可能影響同名的補充物品，一起重算
+        name = _norm_name(doc.get(name_field))
+        siblings = [r for r in get_db()[collection].find(
+            {'name': {'$regex': f'^\\s*{re.escape(name)}\\s*$', '$options': 'i'}},
+            {name_field: 1, **_EXTRA_FIELDS, **{f: 1 for f in STATE_FIELDS}})] if name else [doc]
+        manual = {k: v for k, v in overrides(dataset).items() if k in {r['_id'] for r in siblings}}
+        ctx = items_context(siblings, manual=manual)
+        for r in siblings:
+            if r['_id'] == doc_id:
+                continue
+            new = _state(dataset, r, manual.get(r['_id']), ctx)
+            if any(r.get(k) != v for k, v in new.items()):
+                get_db()[collection].update_one({'_id': r['_id']}, {'$set': new})
     state = _state(dataset, doc, value, ctx)
     if collection:
         get_db()[collection].update_one({'_id': doc_id}, {'$set': state})

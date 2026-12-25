@@ -5,7 +5,7 @@
 - 鏡像清單：MIRRORS（官方網址照設定檔 SCDATA_SCUNPACKED_BASE）；設定檔 [SCDATA] SCUNPACKED_MIRRORS 可以再加
   （`名稱=網址,名稱=網址`）。
 - 後台設定（app_settings `scunpacked_source`）：mode＝'auto'（預設，挑遊戲版本最新的）或指定某個鏡像的 key；
-  prefer_newer＝True（預設）時，解包資料比 Wiki 新就讓多來源合併先用解包的值（src/source_merge.py）。
+  prefer_newer＝True 時（預設關，資料衝突以 Wiki 為主），解包資料比 Wiki 新就讓多來源合併先用解包的值（src/source_merge.py）。
 - 版本：讀鏡像根目錄的 `_version.json`（Azharran 格式 {jeu: {version, patch, branche}}，或一般的 {version}）；
   官方沒有這個檔，版本當成跟 Wiki 主檔一樣（game_version.data_version()，標 inferred）。
 - 選擇結果在同一個 process 快取 CHECK_SECONDS 秒（同步一輪內所有檔案用同一個鏡像），也記在設定裡給後台看。
@@ -56,7 +56,8 @@ def _doc() -> dict:
 def settings() -> dict:
     d = _doc()
     mode = d.get('mode') if d.get('mode') == 'auto' or d.get('mode') in MIRRORS else 'auto'
-    return {'mode': mode, 'prefer_newer': d.get('prefer_newer') is not False}
+    # 預設關：資料衝突時畫面以 Wiki 為主，其他來源的值看玩家頁「其他來源資料」（後台可打開「新版本優先」）
+    return {'mode': mode, 'prefer_newer': d.get('prefer_newer') is True}
 
 
 def save_settings(data: dict, updated_by: Optional[str] = None) -> dict:

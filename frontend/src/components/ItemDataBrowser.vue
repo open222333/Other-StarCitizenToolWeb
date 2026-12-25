@@ -73,11 +73,15 @@
                       <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }} 起</template>
                       <template v-else>—</template>
                     </td>
-                    <!-- 操作：願望清單（登入才有）、維克洛（有交易才有）；點按鈕不展開整列（按鈕自己 stop） -->
+                    <!-- 操作：願望清單（登入才有）、維克洛（有交易才有）；點按鈕不展開整列（按鈕自己 stop，SourceDataButton 也是） -->
                     <td class="text-end pe-3 sf-stack__actions">
                       <RowActions :label="it.name_zh || it.name">
                         <WishlistButton kind="item" :ref-id="it._id" :name="it.name_zh || it.name" />
                         <WikeloButton :uuids="[it._id]" :name="it.name_zh || it.name" />
+                        <!-- 其他來源的不同數值、同名的其他來源物品（has_alt 才有；components/SourceDataButton.vue） -->
+                        <template v-if="it.has_alt" #more>
+                          <SourceDataButton kind="item" :doc-id="it._id" :name="it.name_zh || it.name" :fetcher="fetcher" />
+                        </template>
                       </RowActions>
                     </td>
                   </tr>
@@ -108,6 +112,7 @@ import MfrTag from '@/components/MfrTag.vue'
 import WikeloButton from '@/components/WikeloButton.vue'
 import WishlistButton from '@/components/WishlistButton.vue'
 import RowActions from '@/components/RowActions.vue'
+import SourceDataButton from '@/components/SourceDataButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
 import SortSelect from '@/components/SortSelect.vue'

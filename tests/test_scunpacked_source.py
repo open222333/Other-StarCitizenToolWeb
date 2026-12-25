@@ -73,6 +73,8 @@ def test_source_priority_prefers_newer_scunpacked(app):
     _wiki(app)
     assert SourcePriority.get()['item_basic'][0] == 'wiki', '還沒選過鏡像：照設定'
     S.choose(_client({'official': None, 'azharran': AZ_50}), force=True)
+    assert SourcePriority.get()['item_basic'][0] == 'wiki', '預設關：衝突時以 Wiki 為主'
+    S.save_settings({'prefer_newer': True})
     assert SourcePriority.get()['item_basic'][:2] == ['scunpacked', 'wiki']
     assert SourcePriority.get()['vehicle_msrp'] == ['rsi', 'openhangar', 'wiki'], '沒有解包來源的群組不動'
     desc = {g['key']: g for g in SourcePriority.describe()}
@@ -101,3 +103,27 @@ def test_sync_jobs_provider_versions(client, auth_headers, app):
     assert providers['wiki']['data_version']['outdated'] is True and providers['wiki']['data_version']['patch'] == '4.10'
     assert providers['github']['data_version']['outdated'] is False and providers['github']['data_version']['text'] == '5.0.205.33738'
     assert providers['uex']['data_version'] is None
+
+
+def test_other_sources_api(client, app):
+    """玩家頁「其他來源資料」：沒採用的來源值、同名被藏起來的補充物品；列表帶 has_alt。"""
+    from src.models import visibility
+    db = get_db()
+    db.item_master.insert_many([
+        {'_id': 'w1', 'name': 'Deadbolt', 'is_current': True, 'size': 3,
+         '_merge': {'fields': {'size': 'wiki', 'name': 'wiki'},
+                    'values': {'size': {'wiki': 3, 'scunpacked': 4}, 'name': {'wiki': 'Deadbolt', 'uex': 'Deadbolt'}}}},
+        {'_id': 's1', 'name': 'Deadbolt', 'class_name': 'DB_Turret', '_source': 'scunpacked', 'is_current': True},
+        {'_id': 'w2', 'name': 'Plain', 'is_current': True, '_merge': {'fields': {'name': 'wiki'}, 'values': {'name': {'wiki': 'Plain'}}}},
+    ])
+    visibility.apply('items')
+    data = client.get('/item/sources/item/w1').get_json()['data']
+    size = next(f for f in data['fields'] if f['field'] == 'size')
+    assert size['used'] == 'wiki' and size['differs'] and [v['source'] for v in size['values']] == ['wiki', 'scunpacked']
+    assert not next(f for f in data['fields'] if f['field'] == 'name')['differs']
+    assert [s['_id'] for s in data['same_name']] == ['s1'] and data['same_name'][0]['class_name'] == 'DB_Turret'
+    assert client.get('/item/sources/item/nope').status_code == 404
+    assert client.get('/item/sources/bad/w1').status_code == 404
+    rows = {r['_id']: r for r in client.get('/item/?limit=50').get_json()['data']}
+    assert rows['w1']['has_alt'] is True and rows['w2']['has_alt'] is False
+    assert 's1' not in rows, '同名的補充物品玩家頁不列'

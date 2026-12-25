@@ -87,6 +87,17 @@ def attach_summaries(rows: list) -> list:
     return rows
 
 
+def priced_ids(item_ids) -> set:
+    """這些 item_master._id 裡，UEX 有買價或賣價的（一次批次查）。"""
+    mapping = _uex_ids(item_ids)
+    variants = [v for vs in mapping.values() for v in vs]
+    if not variants:
+        return set()
+    priced = {str(v) for v in get_db()[PRICES].distinct(
+        'id_item', {'id_item': {'$in': variants}, '$or': [{'price_buy': {'$gt': 0}}, {'price_sell': {'$gt': 0}}]})}
+    return {item_id for item_id, vs in mapping.items() if any(str(v) in priced for v in vs)}
+
+
 def item_ids_with(acquire) -> list:
     """有 UEX 價格（buy＝買得到、sell＝能賣，多個取聯集）的 item_master._id。"""
     fields = [ACQUIRE_FIELDS[a] for a in acquire or [] if a in ACQUIRE_FIELDS]

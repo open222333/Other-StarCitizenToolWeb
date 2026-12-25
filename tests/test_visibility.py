@@ -279,3 +279,56 @@ def test_factions_and_commodities_visibility(client, auth_headers, player_header
     assert [c['id'] for c in locs['commodities']] == ['1']
     detail = client.get('/mining/uex-commodities/detail', headers=auth_headers).get_json()['data']
     assert {r['_id']: r['player_visible'] for r in detail} == {'1': True, '2': False}
+
+
+def _uex_price(db, item_id, uex_id, buy=100):
+    db['uex_items'].insert_one({'_id': f'u{uex_id}', 'id': uex_id, 'wiki_uuid': item_id, 'name': 'x'})
+    db['uex_items_prices'].insert_one({'_id': f'p{uex_id}', 'id_item': uex_id, 'price_buy': buy})
+
+
+def test_supplement_same_name_as_wiki_hidden(app):
+    """補充物品（scunpacked／uex）跟玩家看得到的 Wiki 物品同名（不分大小寫、去頭尾空白）→ 以 Wiki 為主。"""
+    db = get_db()
+    col = db['item_master']
+    col.delete_many({})
+    col.insert_many([
+        {'_id': 'w1', 'name': 'Deadbolt Cannon', 'class_name': 'DB_S3', 'type': 'WeaponGun', 'size': 3},
+        {'_id': 's1', 'name': ' deadbolt cannon ', 'class_name': 'DB_S3_Turret', 'type': 'WeaponGun', 'size': 3,
+         '_source': 'scunpacked'},
+        # Wiki 那筆被手動隱藏 → 補充的留著
+        {'_id': 'w2', 'name': 'Harkin', 'class_name': 'HK'},
+        {'_id': 's2', 'name': 'Harkin', 'class_name': 'HK_2', '_source': 'scunpacked'},
+        # Wiki 那筆下架 → 補充的留著
+        {'_id': 'w3', 'name': 'Norfield', 'is_current': False},
+        {'_id': 's3', 'name': 'Norfield', '_source': 'uex'},
+        # 只有補充這筆有售價 → 留著
+        {'_id': 'w4', 'name': 'Deadhead Helmet'},
+        {'_id': 's4', 'name': 'Deadhead Helmet', '_source': 'uex'},
+        # 兩筆都有售價 → 補充的藏起來
+        {'_id': 'w5', 'name': 'Arclight'},
+        {'_id': 's5', 'name': 'Arclight', '_source': 'uex'},
+        # 兩筆都是 Wiki → 都照常顯示
+        {'_id': 'w6', 'name': 'Tempest II'},
+        {'_id': 'w7', 'name': 'Tempest II'},
+    ])
+    _uex_price(db, 's4', 4)
+    _uex_price(db, 's5', 5)
+    _uex_price(db, 'w5', 6)
+    V.set_override('items', 'w2', False)
+    V.apply('items')
+    state = {r['_id']: (r['player_visible'], r.get('player_hidden_reason')) for r in col.find()}
+    assert state['s1'] == (False, '與 Wiki 同名（DB_S3_Turret）')
+    assert state['w1'][0] and state['s2'][0] and state['s3'][0] and state['s4'][0]
+    assert state['w2'][0] is False, '前提：Wiki 那筆是隱藏的'
+    assert state['s5'] == (False, '與 Wiki 同名（uex）')
+    assert state['w6'][0] and state['w7'][0]
+    # 手動設成顯示蓋過規則；手動把 Wiki 那筆設成不顯示 → 補充的自動變回顯示
+    assert V.set_override('items', 's1', True)['player_visible'] is True
+    V.set_override('items', 's1', None)
+    assert col.find_one({'_id': 's1'})['player_visible'] is False
+    V.set_override('items', 'w1', False)
+    assert col.find_one({'_id': 's1'})['player_visible'] is True, '同名的補充物品一起重算'
+    V.apply('items')
+    assert col.find_one({'_id': 's1'})['player_visible'] is True, 'apply() 跟 set_override() 結果一致'
+    V.set_override('items', 'w1', None)
+    assert col.find_one({'_id': 's1'})['player_visible'] is False

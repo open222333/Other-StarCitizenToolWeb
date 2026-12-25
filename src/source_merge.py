@@ -372,3 +372,81 @@ def conflicts(group: str, limit: int = 50) -> dict:
                              'used': (merge.get('fields') or {}).get(f),
                              'values': [{'source': s, 'label': SOURCE_LABELS.get(s, s), 'value': v} for s, v in per.items()]})
     return {'total': total, 'rows': rows}
+
+
+# ── 玩家頁「其他來源資料」：衝突時畫面照優先順序（預設 Wiki 優先），其他來源的值留在 _merge.values ──
+
+#: kind → (主檔, 欄位群組)
+SOURCE_KINDS = {'item': ('item_master', ('item_basic',)), 'vehicle': ('vehicle_master', ('vehicle_msrp', 'vehicle_stats'))}
+#: 「與 Wiki 同名」被藏起來的補充物品（src/models/visibility.py auto_reason）
+SAME_NAME_REASON = '與 Wiki 同名'
+
+
+def _differs(per: dict) -> bool:
+    return len({repr(v) for v in (per or {}).values()}) > 1
+
+
+def _same_name_supplements(names, exclude=()) -> list:
+    """跟這些名稱（小寫、去空白）同名、因為「與 Wiki 同名」被藏起來的補充物品。"""
+    names = [n for n in {(x or '').strip().lower() for x in names} if n]
+    if not names:
+        return []
+    import re
+    pattern = '^\\s*(' + '|'.join(re.escape(n) for n in names) + ')\\s*$'
+    return list(get_db()['item_master'].find(
+        {'_source': {'$in': list(SUPPLEMENT_SOURCES)}, '_id': {'$nin': list(exclude)}, 'is_current': {'$ne': False},
+         'player_hidden_reason': {'$regex': f'^{SAME_NAME_REASON}'}, 'name': {'$regex': pattern, '$options': 'i'}},
+        {'name': 1, 'class_name': 1, '_source': 1, 'type': 1, 'sub_type': 1, 'size': 1, 'grade': 1,
+         'manufacturer_name': 1, 'manufacturer_code': 1, 'mass': 1}))
+
+
+def attach_alt_flags(kind: str, rows: list) -> list:
+    """列表每列加 has_alt：有其他來源的不同值（_merge.values），或（物品）有同名被藏起來的補充物品。
+    玩家頁「更多」裡的「其他來源資料」按鈕看這個決定要不要出現。"""
+    if kind not in SOURCE_KINDS or not rows:
+        return rows
+    collection, groups = SOURCE_KINDS[kind]
+    fields = [f for g in groups for f in FIELD_GROUPS[g]['fields']]
+    ids = [r['_id'] for r in rows if r.get('_id')]
+    alt = set()
+    for d in get_db()[collection].find({'_id': {'$in': ids}}, {f'_merge.values.{f}': 1 for f in fields}):
+        values = (d.get('_merge') or {}).get('values') or {}
+        if any(_differs(values.get(f)) for f in fields):
+            alt.add(d['_id'])
+    if kind == 'item':
+        by_name = {(r.get('name') or '').strip().lower(): r['_id'] for r in rows}
+        for s in _same_name_supplements(by_name, exclude=ids):
+            hit = by_name.get((s.get('name') or '').strip().lower())
+            if hit:
+                alt.add(hit)
+    for r in rows:
+        r['has_alt'] = r.get('_id') in alt
+    return rows
+
+
+def sources_of(kind: str, doc_id: str) -> Optional[dict]:
+    """玩家頁「其他來源資料」：{fields: [{field, label, used, values: [{source, label, value}]}]（只列各來源有值的欄位，
+    differs＝來源之間不一樣）, same_name: [補充物品…]}；找不到回 None。"""
+    if kind not in SOURCE_KINDS:
+        return None
+    collection, groups = SOURCE_KINDS[kind]
+    doc = get_db()[collection].find_one({'_id': doc_id}, {'name': 1, '_merge': 1})
+    if not doc:
+        return None
+    merge = doc.get('_merge') or {}
+    out = []
+    for g in groups:
+        for f, label in FIELD_GROUPS[g]['fields'].items():
+            per = (merge.get('values') or {}).get(f) or {}
+            if not per:
+                continue
+            out.append({'field': f, 'label': label, 'used': (merge.get('fields') or {}).get(f), 'differs': _differs(per),
+                        'values': [{'source': s, 'label': SOURCE_LABELS.get(s, s), 'value': v} for s, v in per.items()]})
+    same = []
+    if kind == 'item':
+        from src.models import uex_item_price
+        same = _same_name_supplements([doc.get('name')], exclude=[doc_id])
+        uex_item_price.attach_summaries(same)
+        for s in same:
+            s['source_label'] = SOURCE_LABELS.get(s.get('_source'), s.get('_source'))
+    return {'fields': out, 'same_name': same}

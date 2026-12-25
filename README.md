@@ -411,21 +411,27 @@ MongoDB 是獨立節點這件事會直接影響移庫的一致性保證，見[�
 | [Star Citizen Wiki API](https://api.star-citizen.wiki) | 物品 / 載具 / 商品 / 藍圖 / 勢力 / 任務 | 社群自費維運，無 SLA、無公開配額 | 見[排程打的上游 API](#排程打的上游-api) |
 | [UEX Corp API 2.0](https://uexcorp.space/api/documentation) | 價格、終端位置 | 眾包資料可能與伺服器有落差 | 配額 120 req/min |
 | GitHub raw（[scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)、[繁中翻譯包](https://github.com/cosmo-chang-1701/sc-translation-pack)） | 翻譯、礦物、地點、藍圖品質、配裝 | 沒公開配額，流量大會回 429 | 全部項目共 8 個檔案；JSON 檔沒變動時上游回 304，不重新下載（見 `scdata_json_files`） |
-
-**解包資料來源（遊戲改版後 Wiki 還沒跟上時）**：scunpacked-data 可以換成同格式的社群鏡像（預設多一個 [Azharran/sc-unpacked-data](https://github.com/Azharran/sc-unpacked-data)，
-設定檔 `[SCDATA] SCUNPACKED_MIRRORS = 名稱=網址,…` 可再加）。後台「資料同步排程 › 解包資料來源」選「自動」（預設）時，同步前讀各鏡像根目錄的
-`_version.json`，挑遊戲 patch 最新的（官方沒有版本檔，當成跟 Wiki 主檔一樣；一樣新時用官方）；「解包比 Wiki 新時優先用解包」開著時，
-多來源合併（來源優先順序）會把 scunpacked 排到 Wiki 前面。換來源後，下一次同步礦物、地點、配裝、藍圖、翻譯才會用新的檔案
-（`src/scunpacked_source.py`，API `GET/PUT /item/scunpacked-source`、`POST /item/scunpacked-source/check`）。
-鏡像是社群自行解包、非官方，沒有授權說明，資料正確性以遊戲為準。
-排程頁「上游 API」表多一欄「資料版本」：SC CargoDeck 的遊戲 LIVE／PTU（基準）、Wiki 主檔、目前用的解包鏡像版本，比 LIVE 舊的標「落後」；
-「解包資料來源」卡就放在這張表正下方，方便對照（`app/item/view.py` 的 `_provider_versions`）。
 | [RSI 官方商店](https://robertsspaceindustries.com/pledge/ship-upgrades)（升級工具背後的非公開端點） | CCU | 沒有公開配額 | 每輪 4 次請求（匿名 token、context、兩次 GraphQL），排程每 6 小時；不是文件化的 API，欄位可能隨官網改版變動 |
 | [Open Hangar](https://openhangar.space)（`/api/store/catalog`，資料 CC BY 4.0） | Open Hangar 歷史 | 沒有公開配額 | 每輪 1 次請求，排程每天一次；第三方整理的歷史，畫面上用到要標註來源 |
 | [SC CargoDeck](https://sccargodeck.com/mcp)（官方公開 MCP Server，`get_cargodeck_status`） | 遊戲版本 | 沒有公開配額 | 每輪 1 次請求，排程每小時一次；只取 LIVE／PTU 版本號（`src/game_version.py`），玩家頁頂端顯示 |
 | GitHub（[sc-cargo.space](https://github.com/sccargospace/sc-cargo.space)，MIT） | 飛船貨物網格 | 檔案清單走 GitHub API（未登入 60 次/小時），檔案走 raw | 清單 1 次＋每艘船 1 個檔案（約 100 個） |
 | [Google Drive API](https://developers.google.com/workspace/drive/api/guides/about-sdk) | 雲端備份 | OAuth 同意畫面停在「測試」狀態時，授權 7 天就過期 | 每輪約 4～5 次（換權杖、上傳、列出、清舊檔），排程每天一次 |
 | Discord API | bot 指令 | 全域指令傳播最久約 1 小時 | — |
+
+**解包資料來源（遊戲改版後 Wiki 還沒跟上時）**：scunpacked-data 可以換成同格式的社群鏡像（預設多一個 [Azharran/sc-unpacked-data](https://github.com/Azharran/sc-unpacked-data)，
+設定檔 `[SCDATA] SCUNPACKED_MIRRORS = 名稱=網址,…` 可再加）。後台「資料同步排程 › 解包資料來源」選「自動」（預設）時，同步前讀各鏡像根目錄的
+`_version.json`，挑遊戲 patch 最新的（官方沒有版本檔，當成跟 Wiki 主檔一樣；一樣新時用官方）；「解包比 Wiki 新時優先用解包」（預設關）開著時，
+多來源合併（來源優先順序）會把 scunpacked 排到 Wiki 前面。換來源後，下一次同步礦物、地點、配裝、藍圖、翻譯才會用新的檔案
+（`src/scunpacked_source.py`，API `GET/PUT /item/scunpacked-source`、`POST /item/scunpacked-source/check`）。
+鏡像是社群自行解包、非官方，沒有授權說明，資料正確性以遊戲為準。
+排程頁「上游 API」表多一欄「資料版本」：SC CargoDeck 的遊戲 LIVE／PTU（基準）、Wiki 主檔、目前用的解包鏡像版本，比 LIVE 舊的標「落後」；
+「解包資料來源」卡就放在這張表正下方，方便對照（`app/item/view.py` 的 `_provider_versions`）。
+
+**資料衝突時以 Wiki 為主、其他來源看得到**：多來源合併照來源優先順序（預設 Wiki 優先）取值，各來源的原始值都留在 `_merge.values`；
+玩家頁資料庫 › 物品、艦船的「更多 › 其他來源資料」（列表 `has_alt` 才有按鈕）列出各來源的值（標出不同、採用哪個），
+物品另外列出同名、被藏起來的補充物品（`GET /item/sources/<item|vehicle>/<id>`，`src/source_merge.py` 的 `sources_of`）。
+補充物品（scunpacked／uex 補進物品主檔的）跟玩家看得到的 Wiki 物品同名（去頭尾空白、不分大小寫）時自動不顯示，原因「與 Wiki 同名（class_name）」；
+Wiki 那筆被隱藏或下架、或只有補充這筆有 UEX 售價時照常顯示（`src/models/visibility.py`；UEX 價格同步後也會重算）。
 
 ---
 
