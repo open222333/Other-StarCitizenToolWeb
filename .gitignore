@@ -151,3 +151,7 @@ Claude outputs/
 # macOS Finder 產生的檔案
 .DS_Store
 /data/software/
+
+# 待辦事項存在 doc/todo 分支（main 不追蹤；本機檔案給排程與檢查寫）
+/待辦事項.md
+/待辦事項-本機檢查.md
