@@ -104,19 +104,45 @@ class SourcePriority:
         doc = get_db()['app_settings'].find_one({'_id': SETTING_ID}) or {}
         saved = doc.get('groups') or {}
         out = {}
+        newer = SourcePriority.scunpacked_first()
         for key, group in FIELD_GROUPS.items():
             order = [s for s in saved.get(key) or [] if s in group['default']]
             # 新增的來源（設定裡沒有的）接在最後
-            out[key] = order + [s for s in group['default'] if s not in order]
+            order = order + [s for s in group['default'] if s not in order]
+            # 遊戲解包比 Wiki 新（Wiki 還沒跟上改版）：解包排到 Wiki 前面（後台可關，src/scunpacked_source.py）
+            if newer and 'scunpacked' in order and 'wiki' in order and order.index('scunpacked') > order.index('wiki'):
+                order.remove('scunpacked')
+                order.insert(order.index('wiki'), 'scunpacked')
+            out[key] = order
         return out
 
     @staticmethod
+    def scunpacked_first() -> bool:
+        """「新版本優先」開著、而且最近一次選到的解包資料比 Wiki 主檔新。"""
+        try:
+            from src import scunpacked_source
+            return scunpacked_source.settings()['prefer_newer'] and scunpacked_source.scunpacked_newer_than_wiki()
+        except Exception:  # noqa: BLE001 — 判斷失敗就照設定的順序
+            logger.exception('source_merge: 判斷解包是否較新失敗')
+            return False
+
+    @staticmethod
+    def saved_order(group: str) -> list:
+        """後台設定的順序（沒套「新版本優先」）。"""
+        doc = get_db()['app_settings'].find_one({'_id': SETTING_ID}) or {}
+        g = FIELD_GROUPS[group]
+        order = [s for s in (doc.get('groups') or {}).get(group) or [] if s in g['default']]
+        return order + [s for s in g['default'] if s not in order]
+
+    @staticmethod
     def describe() -> list:
-        """後台用：[{key, label, fields: [{key, label}], order: [{key, label}], default}]"""
+        """後台用：[{key, label, fields: [{key, label}], order: [{key, label}]（設定的順序，可編輯）,
+        effective: [source…]（實際套用的，「新版本優先」時解包排在 Wiki 前面）, default}]"""
         current = SourcePriority.get()
         return [{'key': key, 'label': g['label'],
                  'fields': [{'key': f, 'label': lab} for f, lab in g['fields'].items()],
-                 'order': [{'key': s, 'label': SOURCE_LABELS[s]} for s in current[key]],
+                 'order': [{'key': s, 'label': SOURCE_LABELS[s]} for s in SourcePriority.saved_order(key)],
+                 'effective': current[key],
                  'default': g['default']}
                 for key, g in FIELD_GROUPS.items()]
 

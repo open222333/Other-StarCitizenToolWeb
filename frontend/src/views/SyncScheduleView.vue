@@ -260,6 +260,9 @@
       </div>
     </div>
 
+    <!-- 解包資料來源（官方 scunpacked-data 或同格式鏡像，components/ScunpackedSourceCard.vue；src/scunpacked_source.py） -->
+    <ScunpackedSourceCard :can-write="canSync" />
+
     <!-- 來源優先順序（多來源合併，components/SourcePriorityCard.vue；src/source_merge.py） -->
     <SourcePriorityCard :can-write="canSync" />
 
@@ -383,6 +386,7 @@ import { useAuthStore } from '@/stores/auth'
 import { itemApi } from '@/api'
 import CronEditor from '@/components/CronEditor.vue'
 import SourcePriorityCard from '@/components/SourcePriorityCard.vue'
+import ScunpackedSourceCard from '@/components/ScunpackedSourceCard.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import SortTh from '@/components/SortTh.vue'
 import SfStateRow from '@/components/SfStateRow.vue'

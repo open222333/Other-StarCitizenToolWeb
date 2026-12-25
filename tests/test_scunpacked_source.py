@@ -1,0 +1,91 @@
+"""scunpacked 來源（鏡像）選擇：官方還沒跟上改版時，自動換成版本較新的同格式鏡像（src/scunpacked_source.py），
+多來源合併「新版本優先」把解包排到 Wiki 前面（src/source_merge.py）。"""
+import httpx
+
+from src import scunpacked_source as S
+from src.mongo import get_db
+
+
+def _client(versions: dict):
+    """versions：{鏡像 key: _version.json 內容（None＝404，'boom'＝500）}"""
+    by_base = {S.MIRRORS[k]['base']: v for k, v in versions.items()}
+
+    def handler(request):
+        url = str(request.url)
+        for base, body in by_base.items():
+            if url.startswith(base):
+                if body is None:
+                    return httpx.Response(404)
+                if body == 'boom':
+                    return httpx.Response(500)
+                return httpx.Response(200, json=body)
+        return httpx.Response(404)
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+AZ_50 = {'jeu': {'branche': 'sc-alpha-5.0.0', 'version': '5.0.205.33738', 'patch': '5.0'}, 'genere_le': '2026-12-19 09:43:38'}
+
+
+def _wiki(app, version='4.10.3-LIVE.13165946'):
+    get_db().item_master.insert_one({'_id': 'i1', 'name': 'X', 'is_current': True, 'game_version': version})
+
+
+def test_patch_tuple():
+    assert S.patch_tuple('5.0.205.33738') == (5, 0)
+    assert S.patch_tuple('4.10.3-LIVE.13165946') == (4, 10)
+    assert S.patch_tuple('') == () and S.patch_tuple(None) == ()
+
+
+def test_auto_picks_newer_mirror(app):
+    _wiki(app)
+    choice = S.choose(_client({'official': None, 'azharran': AZ_50}), force=True)
+    assert choice['key'] == 'azharran' and choice['patch'] == '5.0'
+    official = next(m for m in choice['mirrors'] if m['key'] == 'official')
+    assert official['inferred'] and official['patch'] == '4.10', '官方沒有版本檔：當成跟 Wiki 一樣'
+    assert S.base(_client({})) == S.MIRRORS['azharran']['base'], '快取期間不重查'
+    assert S.last_choice()['key'] == 'azharran'
+    assert S.scunpacked_newer_than_wiki()
+
+
+def test_auto_same_patch_keeps_official_and_errors_fall_back(app):
+    _wiki(app, '5.0.0-LIVE.13459838')
+    assert S.choose(_client({'official': None, 'azharran': AZ_50}), force=True)['key'] == 'official', '一樣新用官方'
+    assert not S.scunpacked_newer_than_wiki()
+    S.clear_cache()
+    assert S.choose(_client({'official': 'boom', 'azharran': 'boom'}), force=True)['key'] == 'official'
+
+
+def test_fixed_mode_and_settings(app):
+    _wiki(app)
+    S.save_settings({'mode': 'official', 'prefer_newer': False}, 'admin')
+    assert S.choose(_client({'official': None, 'azharran': AZ_50}), force=True)['key'] == 'official'
+    assert S.settings() == {'mode': 'official', 'prefer_newer': False}
+    for bad in ({'mode': 'nope'}, {}):
+        try:
+            S.save_settings(bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+
+
+def test_source_priority_prefers_newer_scunpacked(app):
+    from src.source_merge import SourcePriority
+    _wiki(app)
+    assert SourcePriority.get()['item_basic'][0] == 'wiki', '還沒選過鏡像：照設定'
+    S.choose(_client({'official': None, 'azharran': AZ_50}), force=True)
+    assert SourcePriority.get()['item_basic'][:2] == ['scunpacked', 'wiki']
+    assert SourcePriority.get()['vehicle_msrp'] == ['rsi', 'openhangar', 'wiki'], '沒有解包來源的群組不動'
+    desc = {g['key']: g for g in SourcePriority.describe()}
+    assert [s['key'] for s in desc['item_basic']['order']][0] == 'wiki', '可編輯的順序是設定值'
+    assert desc['item_basic']['effective'][0] == 'scunpacked'
+    S.save_settings({'prefer_newer': False})
+    assert SourcePriority.get()['item_basic'][0] == 'wiki'
+
+
+def test_admin_api(client, auth_headers, app):
+    _wiki(app)
+    res = client.get('/item/scunpacked-source', headers=auth_headers).get_json()['data']
+    assert res['settings']['mode'] == 'auto' and {m['key'] for m in res['mirrors']} >= {'official', 'azharran'}
+    assert client.put('/item/scunpacked-source', json={'mode': 'azharran'}, headers=auth_headers).get_json()['data']['mode'] == 'azharran'
+    assert client.put('/item/scunpacked-source', json={'mode': 'x'}, headers=auth_headers).status_code == 400
+    assert client.get('/item/scunpacked-source').status_code in (401, 403)

@@ -417,6 +417,10 @@ export const itemApi = {
   sourcePriority:    ()             => apiFetch('/item/source-priority'),
   setSourcePriority: (group, order) => apiFetch(`/item/source-priority/${group}`, { method: 'PUT', body: JSON.stringify({ order }) }),
   sourceConflicts:   (group)        => apiFetch(`/item/source-priority/${group}/conflicts`),
+  // scunpacked 解包資料的來源（官方或同格式鏡像，src/scunpacked_source.py）：設定、立刻重新檢查各鏡像版本
+  scunpackedSource:      ()     => apiFetch('/item/scunpacked-source'),
+  setScunpackedSource:   (data) => apiFetch('/item/scunpacked-source', { method: 'PUT', body: JSON.stringify(data || {}) }),
+  checkScunpackedSource: ()     => apiFetch('/item/scunpacked-source/check', { method: 'POST' }),
   // UEX API token（只有 admin）：GET 只回有沒有設定與末 4 碼；PUT {token}，空字串 = 清掉改用環境變數
   uexToken:      ()          => apiFetch('/item/sync-uex-token'),
   setUexToken:   (token)     => apiFetch('/item/sync-uex-token', { method: 'PUT', body: JSON.stringify({ token }) }),

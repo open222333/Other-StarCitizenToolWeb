@@ -116,6 +116,8 @@ def clean_db():
     storage_check._cache.clear()
     from src import token_version
     token_version.clear_cache()
+    from src import scunpacked_source
+    scunpacked_source.clear_cache()
     from app.item import view as item_view
     item_view._job_counts_cache.clear()
     from src.models import uex_vehicle_price

@@ -483,8 +483,10 @@ def _store_response(url: str, chunks, etag: str, expect: type, label: str):
 
 
 def fetch_scunpacked_rows(client: httpx.Client, path: str, expect: type = list):
-    """抓 scunpacked-data 的靜態 JSON 檔；path 相對於 SCDATA_SCUNPACKED_BASE，例如 'resources/resources.json'。"""
-    return fetch_json_url(client, f'{SCDATA_SCUNPACKED_BASE}/{path}', expect, label=f'scunpacked {path}')
+    """抓 scunpacked-data 的靜態 JSON 檔；path 相對於來源根目錄，例如 'resources/resources.json'。
+    來源預設是官方（SCDATA_SCUNPACKED_BASE），官方還沒跟上遊戲改版時可以自動換成同格式的鏡像（src/scunpacked_source.py）。"""
+    from src import scunpacked_source
+    return fetch_json_url(client, f'{scunpacked_source.base(client)}/{path}', expect, label=f'scunpacked {path}')
 
 
 # ─────────────────────────────────────────────── 欄位映射
@@ -1633,6 +1635,11 @@ UPSTREAM_PROVIDERS: dict = {
 def job_upstreams() -> dict:
     """同步項目 → 它打的上游端點清單 [{provider, url, note}]（後台排程頁、README 用）。"""
     wiki, uex, raw = SCDATA_WIKI_API_BASE, SCDATA_UEX_API_BASE, SCDATA_SCUNPACKED_BASE
+    try:   # scunpacked 換了鏡像（src/scunpacked_source.py）就顯示實際用的那個
+        from src import scunpacked_source
+        raw = (scunpacked_source.last_choice() or {}).get('base') or raw
+    except Exception:  # noqa: BLE001
+        pass
 
     def w(resource, note=''):
         size = SCDATA_PAGE_SIZES.get(resource)

@@ -17,6 +17,10 @@
           <div class="border rounded p-2 h-100 d-flex flex-column">
             <div class="fw-semibold">{{ g.label }}</div>
             <div class="small text-muted mb-2">{{ g.fields.map(f => f.label).join('、') }}</div>
+            <!-- 「新版本優先」（ScunpackedSourceCard）讓實際順序跟設定不同時標出來 -->
+            <div v-if="g.effective && g.effective.join(',') !== keys(g.order)" class="small text-warning mb-1">
+              <i class="bi bi-info-circle me-1" aria-hidden="true"></i>目前遊戲解包比 Wiki 新，實際先用解包（scunpacked）
+            </div>
             <ol class="list-unstyled mb-2">
               <li v-for="(src, i) in drafts[g.key]" :key="src.key" class="d-flex align-items-center gap-2 py-1">
                 <span class="badge bg-secondary">{{ i + 1 }}</span>

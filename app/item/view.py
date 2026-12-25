@@ -10,7 +10,7 @@ import re
 
 import hashlib
 
-from flask import Blueprint, jsonify, make_response, request
+from flask import Blueprint, current_app, jsonify, make_response, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
@@ -1389,6 +1389,82 @@ def list_source_conflicts(group):
     except ValueError as exc:
         return jsonify({'success': False, 'message': str(exc)}), 400
     return jsonify({'success': True, 'data': data})
+
+
+@app_item.route('/scunpacked-source', methods=['GET'])
+@admin_api(*READ_ROLES)
+def get_scunpacked_source():
+    """scunpacked 解包資料的來源（官方或同格式鏡像）與最近一次選擇，見 src/scunpacked_source.py。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "{settings: {mode, prefer_newer}, mirrors, last_choice, newer_than_wiki, wiki_version}"
+    """
+    from src import scunpacked_source
+    return jsonify({'success': True, 'data': scunpacked_source.describe()})
+
+
+@app_item.route('/scunpacked-source', methods=['PUT'])
+@admin_api(*WRITE_ROLES)
+def set_scunpacked_source():
+    """改 scunpacked 來源設定：mode（auto＝挑遊戲版本最新的／鏡像 key）、prefer_newer（解包較新時合併先用解包）。
+    改完重新合併艦船、物品（「新版本優先」會影響來源順序）。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        schema:
+          type: object
+          properties:
+            mode: {type: string}
+            prefer_newer: {type: boolean}
+    responses:
+      200:
+        description: 新的設定
+      400:
+        description: 格式錯誤
+    """
+    from src import scunpacked_source, source_merge
+    body = request.get_json(silent=True) or {}
+    username = get_jwt_identity()
+    try:
+        data = scunpacked_source.save_settings(body, username)
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    if 'prefer_newer' in body:
+        try:
+            source_merge.run(list(dict.fromkeys(source_merge.GROUP_TARGET.values())))
+        except Exception:  # noqa: BLE001 — 合併失敗不影響設定
+            current_app.logger.exception('scunpacked-source: 重新合併失敗')
+    Log.create(username, 'set_scunpacked_source', f"scunpacked 來源：{data['mode']}，新版本優先：{data['prefer_newer']}",
+               success=True)
+    return jsonify({'success': True, 'data': data})
+
+
+@app_item.route('/scunpacked-source/check', methods=['POST'])
+@admin_api(*WRITE_ROLES)
+@limiter.limit('10 per minute')
+def check_scunpacked_source():
+    """立刻重新讀各鏡像的版本、重新選擇（下一次同步就用新的）。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 同 GET
+    """
+    import httpx
+    from src import scunpacked_source
+    with httpx.Client(follow_redirects=True) as client:
+        scunpacked_source.choose(client, force=True)
+    return jsonify({'success': True, 'data': scunpacked_source.describe()})
 
 
 def _jobs_setup_missing() -> dict:
