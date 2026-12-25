@@ -340,7 +340,8 @@ def _move_vehicle_refs(db, old_id: str, new_id: str) -> int:
     for d in wl.find({'kind': 'vehicle', 'ref_id': old_id}, {'player_id': 1}):
         if wl.find_one({'player_id': d.get('player_id'), 'kind': 'vehicle', 'ref_id': new_id}, {'_id': 1}):
             continue
-        wl.update_one({'_id': d['_id']}, {'$set': {'ref_id': new_id}})
+        new = db['vehicle_master'].find_one({'_id': new_id}, {'name': 1}) or {}
+        wl.update_one({'_id': d['_id']}, {'$set': {'ref_id': new_id, **({'name': new['name']} if new.get('name') else {})}})
         moved += 1
     if moved:
         logger.info('source_merge: 補充船 %s 已由 Wiki 收錄為 %s，轉移 %d 筆艦隊／願望清單', old_id, new_id, moved)
@@ -502,6 +503,26 @@ def _same_name_supplements(names, exclude=()) -> list:
          'manufacturer_name': 1, 'manufacturer_code': 1, 'mass': 1}))
 
 
+def _new_same_name_cache():
+    from src.sync_version import VersionedTtlCache
+    return VersionedTtlCache(60)
+
+
+_same_name_cache = _new_same_name_cache()
+
+
+def _same_name_index() -> frozenset:
+    """所有「與 Wiki 同名」被藏起來的補充物品名稱（小寫、去空白）。列表每次請求都要判斷 has_alt，
+    先用這份（同步版本＋最多 60 秒的快取；後台改顯示會清）篩，對得到才真的查資料庫。"""
+    from src.sync_version import run_ids
+
+    def load():
+        return frozenset((d.get('name') or '').strip().lower() for d in get_db()['item_master'].find(
+            {'_source': {'$in': list(SUPPLEMENT_SOURCES)}, 'is_current': {'$ne': False},
+             'player_hidden_reason': {'$regex': f'^{SAME_NAME_REASON}'}}, {'name': 1}))
+    return _same_name_cache.get('items', run_ids('items', 'loadout', 'uex'), load)
+
+
 def attach_alt_flags(kind: str, rows: list) -> list:
     """列表每列加 has_alt：有其他來源的不同值（_merge.values），或（物品）有同名被藏起來的補充物品。
     玩家頁「更多」裡的「其他來源資料」按鈕看這個決定要不要出現。"""
@@ -516,7 +537,8 @@ def attach_alt_flags(kind: str, rows: list) -> list:
         if any(_differs(values.get(f)) for f in fields):
             alt.add(d['_id'])
     if kind == 'item':
-        by_name = {(r.get('name') or '').strip().lower(): r['_id'] for r in rows}
+        hidden_names = _same_name_index()
+        by_name = {n: r['_id'] for r in rows if (n := (r.get('name') or '').strip().lower()) in hidden_names}
         for s in _same_name_supplements(by_name, exclude=ids):
             hit = by_name.get((s.get('name') or '').strip().lower())
             if hit:

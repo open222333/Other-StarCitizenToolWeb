@@ -7,7 +7,8 @@
 <template>
   <button type="button" class="btn btn-sm btn-info" :aria-label="`${name} 的其他來源資料`" aria-haspopup="dialog" @click.stop="show">
     <i class="bi bi-layers me-1"></i>其他來源資料</button>
-  <Teleport to="body">
+  <!-- 第一次按才掛上視窗（列表每列都有按鈕，不先建一堆隱藏的視窗） -->
+  <Teleport v-if="mounted" to="body">
     <div class="scifi-page sdb-host">
       <SfModal :id="uid" v-model:open="open" :title="`${name} · 其他來源資料`" icon="bi bi-layers" width="860px">
         <SfState :loading="loading" :error="error" :empty="!loading && !error && !fields.length && !sameName.length"
@@ -46,7 +47,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
 import { getJson } from '@/utils/getJson'
@@ -63,6 +64,7 @@ const props = defineProps({
 
 const uid = `sdb-${Math.random().toString(36).slice(2, 8)}`
 const open = ref(false)
+const mounted = ref(false)
 const loading = ref(false)
 const error = ref('')
 const fields = ref([])
@@ -93,7 +95,12 @@ async function load() {
   sameName.value = data.same_name || []
   loaded = true
 }
-function show() {
+async function show() {
+  // 先掛上視窗、下一輪再打開：SfModal 的 useSheet 要看到「關 → 開」才會把焦點移進視窗、接 Esc
+  if (!mounted.value) {
+    mounted.value = true
+    await nextTick()
+  }
   open.value = true
   if (!loaded) load()
 }
