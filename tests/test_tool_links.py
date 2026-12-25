@@ -194,3 +194,24 @@ def test_legacy_links_without_tags(client, auth_headers):
                                        'deleted_at': None, 'created_at': datetime.utcnow()})
     row = client.get('/links/', headers=auth_headers).get_json()['data'][0]
     assert row['tags'] == []
+
+
+def test_tag_order_and_visibility(client, auth_headers, player_headers):
+    """標籤管理：調整順序（玩家頁分組順序）、設定玩家頁不顯示（標籤從網址拿掉；標籤都不顯示的網址不列）。"""
+    _create(client, auth_headers, title='Erkul', url='https://www.erkul.games', tags=['配裝', '戰鬥'])
+    _create(client, auth_headers, title='UEX', url='https://uexcorp.space', tags=['交易'])
+    _create(client, auth_headers, title='無標籤', url='https://none.example')
+    rows = client.get('/links/tags', headers=auth_headers).get_json()['data']
+    assert rows == [{'name': '配裝', 'count': 1, 'hidden': False}, {'name': '戰鬥', 'count': 1, 'hidden': False},
+                    {'name': '交易', 'count': 1, 'hidden': False}]
+    res = client.put('/links/tags', headers=auth_headers, json={'tags': [
+        {'name': '交易', 'hidden': True}, {'name': '戰鬥'}, {'name': '配裝', 'hidden': True}]})
+    assert [(r['name'], r['hidden']) for r in res.get_json()['data']] == [('交易', True), ('戰鬥', False), ('配裝', True)]
+    public = client.get('/player/tool-links', headers=player_headers).get_json()
+    assert public['tags'] == ['戰鬥']
+    assert {r['title']: r['tags'] for r in public['data']} == {'Erkul': ['戰鬥'], '無標籤': []}, 'UEX 只有不顯示的標籤：不列'
+    admin = client.get('/links/', headers=auth_headers).get_json()
+    assert admin['tags'] == ['交易', '戰鬥', '配裝'] and len(admin['data']) == 3, '後台照常看得到全部'
+    for bad in ({}, {'tags': []}, {'tags': [{'name': ''}]}, {'tags': [{'name': 'a'}, {'name': 'a'}]}):
+        assert client.put('/links/tags', headers=auth_headers, json=bad).status_code == 400, bad
+    assert client.put('/links/tags', headers=player_headers, json={'tags': [{'name': '戰鬥'}]}).status_code in (401, 403)

@@ -562,7 +562,7 @@ def list_tool_links():
       200:
         description: 成功
     """
-    return jsonify({'success': True, 'data': ToolLink.list_public(), 'tags': ToolLink.tags()})
+    return jsonify({'success': True, 'data': ToolLink.list_public(), 'tags': ToolLink.tags(visible_only=True)})
 
 
 @app_player.route('/tab-config', methods=['GET'])

@@ -36,6 +36,49 @@ def list_links():
     return jsonify({'success': True, 'data': ToolLink.list_all(), 'tags': ToolLink.tags()})
 
 
+@app_links.route('/tags', methods=['GET'])
+@admin_api(*READ_ROLES)
+def list_link_tags():
+    """標籤管理：標籤的順序、用到的網址數、玩家頁顯示與否。
+    ---
+    tags: [Links]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "[{name, count, hidden}]"
+    """
+    return jsonify({'success': True, 'data': ToolLink.tag_settings()})
+
+
+@app_links.route('/tags', methods=['PUT'])
+@admin_api(*WRITE_ROLES)
+def save_link_tags():
+    """標籤管理：照陣列順序重排標籤（玩家頁分組順序），並設定玩家頁顯示與否。
+    ---
+    tags: [Links]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        schema:
+          properties:
+            tags: {type: array, items: {type: object, properties: {name: {type: string}, hidden: {type: boolean}}}}
+    responses:
+      200:
+        description: 新的標籤設定
+      400:
+        description: 格式錯誤
+    """
+    data = request.get_json(silent=True) or {}
+    rows = ToolLink.save_tag_settings(data.get('tags'))
+    hidden = [r['name'] for r in rows if r['hidden']]
+    Log.create(get_jwt_identity(), 'save_tool_link_tags',
+               f"工具網站標籤順序：{'、'.join(r['name'] for r in rows)}" + (f"；不顯示：{'、'.join(hidden)}" if hidden else ''),
+               success=True)
+    return jsonify({'success': True, 'data': rows})
+
+
 @app_links.route('/', methods=['POST'])
 @admin_api(*WRITE_ROLES)
 def create_link():

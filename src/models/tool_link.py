@@ -3,9 +3,11 @@
 每筆是一個外部網站（網址不重複）：標題、網址、說明（玩家頁收在問號裡）、排序值，
 加上**標籤** tags（一個網址可以有好幾個標籤，例如同時是「交易」和「資料」）。
 
-標籤另外存在 tool_link_tags collection（_id = 標籤名稱、order = 順序）：玩家頁依標籤
+標籤另外存在 tool_link_tags collection（_id = 標籤名稱、order = 順序、hidden = 玩家頁不顯示）：玩家頁依標籤
 分組的順序、後台標籤的下拉建議都從這裡來。新標籤（後台新增或匯入）自動加到最後；
-匯入時勾「取代現有清單」會照檔案重排順序。
+匯入時勾「取代現有清單」會照檔案重排順序。後台「標籤管理」可以調整順序、設定玩家頁顯示與否：
+不顯示的標籤不出現在玩家頁的標籤按鈕與分組，網址上也拿掉；網址的標籤全部都不顯示時，那個網址也不列
+（沒有標籤的網址照常列在最後）。
 
 刪除一律軟刪除（開發原則：重要資料不永久刪除）。
 
@@ -162,14 +164,51 @@ class ToolLink:
                 col.insert_one({'_id': tag, 'order': order, 'created_at': now})
 
     @classmethod
-    def tags(cls) -> list:
-        """目前有網址在用的標籤（照順序）。舊資料裡有、標籤表沒有的排在最後。"""
-        used = set()
+    def _used_tags(cls) -> dict:
+        """{標籤: 用到的網址數}（未刪除的網址）"""
+        used: dict = {}
         for r in cls._col().find({'deleted_at': None}, {'tags': 1}):
-            used.update(r.get('tags') or [])
-        ordered = [r['_id'] for r in cls._tag_col().find({}, {'_id': 1}).sort('order', 1)]
-        out = [t for t in ordered if t in used]
-        return out + sorted(used - set(out))
+            for t in r.get('tags') or []:
+                used[t] = used.get(t, 0) + 1
+        return used
+
+    @classmethod
+    def tags(cls, visible_only: bool = False) -> list:
+        """目前有網址在用的標籤（照順序）。舊資料裡有、標籤表沒有的排在最後。visible_only＝玩家頁用（拿掉不顯示的）。"""
+        used = cls._used_tags()
+        docs = list(cls._tag_col().find({}, {'_id': 1, 'hidden': 1}).sort('order', 1))
+        hidden = {r['_id'] for r in docs if r.get('hidden')} if visible_only else set()
+        out = [r['_id'] for r in docs if r['_id'] in used and r['_id'] not in hidden]
+        return out + sorted(set(used) - set(out) - hidden - {r['_id'] for r in docs})
+
+    @classmethod
+    def hidden_tags(cls) -> set:
+        return {r['_id'] for r in cls._tag_col().find({'hidden': True}, {'_id': 1})}
+
+    @classmethod
+    def tag_settings(cls) -> list:
+        """後台「標籤管理」：[{name, count, hidden}]，照順序（只列有網址在用的）。"""
+        used = cls._used_tags()
+        hidden = cls.hidden_tags()
+        return [{'name': t, 'count': used.get(t, 0), 'hidden': t in hidden} for t in cls.tags()]
+
+    @classmethod
+    def save_tag_settings(cls, rows) -> list:
+        """rows＝[{name, hidden}]，照陣列順序重排（沒列到的接在後面），並設定玩家頁顯示與否。"""
+        if not isinstance(rows, list) or not rows:
+            raise ToolLinkError('請提供標籤清單')
+        names = []
+        for r in rows:
+            if not isinstance(r, dict) or not isinstance(r.get('name'), str) or not r['name'].strip():
+                raise ToolLinkError('標籤清單格式錯誤')
+            names.append(r['name'].strip())
+        if len(set(names)) != len(names):
+            raise ToolLinkError('標籤重複')
+        cls._ensure_tags(names, reorder=True)
+        col = cls._tag_col()
+        for r in rows:
+            col.update_one({'_id': r['name'].strip()}, {'$set': {'hidden': bool(r.get('hidden'))}})
+        return cls.tag_settings()
 
     # ── 查詢 ─────────────────────────────────────────────────────
 
@@ -184,10 +223,20 @@ class ToolLink:
 
     @classmethod
     def list_public(cls) -> list:
-        """玩家頁用：只給顯示需要的欄位。"""
+        """玩家頁用：只給顯示需要的欄位。不顯示的標籤從網址上拿掉；標籤全部都不顯示的網址不列。"""
+        hidden = cls.hidden_tags()
+        out = []
         rows = cls._col().find({'deleted_at': None},
                                {'title': 1, 'url': 1, 'description': 1, 'sort_order': 1, 'tags': 1})
-        return [cls._serialize(r) for r in sorted(rows, key=cls._order_key)]
+        for r in sorted(rows, key=cls._order_key):
+            row = cls._serialize(r)
+            if hidden and row['tags']:
+                visible = [t for t in row['tags'] if t not in hidden]
+                if not visible:
+                    continue
+                row['tags'] = visible
+            out.append(row)
+        return out
 
     # ── 新增／修改／刪除 ─────────────────────────────────────────
 

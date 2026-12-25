@@ -265,6 +265,9 @@ export const toolLinkApi = {
   remove: (id)       => apiFetch(`/links/${id}`, { method: 'DELETE' }),
   // JSON 批量匯入／匯出：importAll 帶 { data: <匯出檔內容或陣列>, replace: bool }
   exportAll: ()       => apiFetch('/links/export'),
+  // 標籤管理：順序（玩家頁分組順序）、玩家頁顯示與否；saveTags 帶 [{name, hidden}]（陣列順序＝新順序）
+  tags:     ()        => apiFetch('/links/tags'),
+  saveTags: (tags)    => apiFetch('/links/tags', { method: 'PUT', body: JSON.stringify({ tags }) }),
   importAll: (body)   => apiFetch('/links/import', { method: 'POST', body: JSON.stringify(body) }),
 }
 

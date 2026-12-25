@@ -1,7 +1,8 @@
 <!--
   工具網站連結管理（後台）。這裡維護的連結會顯示在玩家頁的「工具網站」分頁：
   依標籤分組（一個網址可以有好幾個標籤，會出現在每個標籤底下），標題是連結、說明收在
-  標題旁的「?」裡。標籤存在 mongo 的 tool_link_tags（順序），見 src/models/tool_link.py。
+  標題旁的「?」裡。標籤存在 mongo 的 tool_link_tags（順序、玩家頁顯示與否），見 src/models/tool_link.py；
+  「標籤管理」跳出視窗調整順序與玩家頁顯示（components/ToolLinkTagsModal.vue）。
   列表上方是共用搜尋卡（components/AdminSearchCard.vue）：關鍵字（標題／網址／說明／標籤）與標籤篩選，
   篩選在前端做（量很少）。
 
@@ -15,6 +16,10 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h5 class="mb-0 fw-bold"><i class="bi bi-link-45deg me-2 text-primary"></i>工具網站</h5>
       <div class="d-flex flex-wrap gap-2">
+        <!-- 標籤管理：順序與玩家頁顯示（components/ToolLinkTagsModal.vue） -->
+        <button class="btn btn-outline-primary btn-sm" aria-haspopup="dialog" :disabled="!allTags.length" @click="tagsOpen = true">
+          <i class="bi bi-tags me-1"></i>標籤管理
+        </button>
         <button class="btn btn-outline-secondary btn-sm" :disabled="exporting || !links.length" @click="exportJson">
           <span v-if="exporting" class="spinner-border spinner-border-sm me-1"></span>
           <i v-else class="bi bi-download me-1"></i>匯出 JSON
@@ -198,6 +203,7 @@
     <ConfirmModal ref="confirmModalRef" />
     <!-- 軟體下載（玩家頁「工具網站」分頁上方；components/SoftwareAdminPanel.vue） -->
     <SoftwareAdminPanel />
+    <ToolLinkTagsModal v-model:open="tagsOpen" :can-write="canWrite" @saved="load" />
   </div>
 </template>
 
@@ -212,6 +218,7 @@ import AdminSearchField from '@/components/AdminSearchField.vue'
 import SortTh from '@/components/SortTh.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import SoftwareAdminPanel from '@/components/SoftwareAdminPanel.vue'
+import ToolLinkTagsModal from '@/components/ToolLinkTagsModal.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { useAuthStore } from '@/stores/auth'
 import { escapeHtml } from '@/utils/html'
@@ -228,6 +235,7 @@ const editingId = ref('')
 const form = reactive({ title: '', url: '', description: '', sort_order: 0, tags: '' })
 // 標籤順序（後端 /links/ 一起回傳，存在 mongo 的 tool_link_tags）
 const allTags = ref([])
+const tagsOpen = ref(false)
 
 // 表單的標籤欄位是逗號分隔的文字；下面的標籤按鈕可以直接加／移除
 const splitTags = text => [...new Set((text || '').replace(/，/g, ',').split(',').map(t => t.trim()).filter(Boolean))]
