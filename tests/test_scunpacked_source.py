@@ -89,3 +89,15 @@ def test_admin_api(client, auth_headers, app):
     assert client.put('/item/scunpacked-source', json={'mode': 'azharran'}, headers=auth_headers).get_json()['data']['mode'] == 'azharran'
     assert client.put('/item/scunpacked-source', json={'mode': 'x'}, headers=auth_headers).status_code == 400
     assert client.get('/item/scunpacked-source').status_code in (401, 403)
+
+
+def test_sync_jobs_provider_versions(client, auth_headers, app):
+    """排程頁上游 API 表的「資料版本」：遊戲 LIVE（基準）、Wiki 主檔、解包資料，比 LIVE 舊的標落後。"""
+    _wiki(app)
+    get_db().game_version_status.insert_one({'_id': 'status', 'live': '5.0.0', 'ptu': None})
+    S.choose(_client({'official': None, 'azharran': AZ_50}), force=True)
+    providers = {p['key']: p for p in client.get('/item/sync-jobs', headers=auth_headers).get_json()['data']['providers']}
+    assert providers['cargodeck']['data_version']['live'] and providers['cargodeck']['data_version']['text'] == 'LIVE 5.0.0'
+    assert providers['wiki']['data_version']['outdated'] is True and providers['wiki']['data_version']['patch'] == '4.10'
+    assert providers['github']['data_version']['outdated'] is False and providers['github']['data_version']['text'] == '5.0.205.33738'
+    assert providers['uex']['data_version'] is None

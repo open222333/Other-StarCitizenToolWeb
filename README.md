@@ -417,6 +417,8 @@ MongoDB 是獨立節點這件事會直接影響移庫的一致性保證，見[�
 多來源合併（來源優先順序）會把 scunpacked 排到 Wiki 前面。換來源後，下一次同步礦物、地點、配裝、藍圖、翻譯才會用新的檔案
 （`src/scunpacked_source.py`，API `GET/PUT /item/scunpacked-source`、`POST /item/scunpacked-source/check`）。
 鏡像是社群自行解包、非官方，沒有授權說明，資料正確性以遊戲為準。
+排程頁「上游 API」表多一欄「資料版本」：SC CargoDeck 的遊戲 LIVE／PTU（基準）、Wiki 主檔、目前用的解包鏡像版本，比 LIVE 舊的標「落後」；
+「解包資料來源」卡就放在這張表正下方，方便對照（`app/item/view.py` 的 `_provider_versions`）。
 | [RSI 官方商店](https://robertsspaceindustries.com/pledge/ship-upgrades)（升級工具背後的非公開端點） | CCU | 沒有公開配額 | 每輪 4 次請求（匿名 token、context、兩次 GraphQL），排程每 6 小時；不是文件化的 API，欄位可能隨官網改版變動 |
 | [Open Hangar](https://openhangar.space)（`/api/store/catalog`，資料 CC BY 4.0） | Open Hangar 歷史 | 沒有公開配額 | 每輪 1 次請求，排程每天一次；第三方整理的歷史，畫面上用到要標註來源 |
 | [SC CargoDeck](https://sccargodeck.com/mcp)（官方公開 MCP Server，`get_cargodeck_status`） | 遊戲版本 | 沒有公開配額 | 每輪 1 次請求，排程每小時一次；只取 LIVE／PTU 版本號（`src/game_version.py`），玩家頁頂端顯示 |

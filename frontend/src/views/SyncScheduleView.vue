@@ -84,6 +84,7 @@
                 <th class="ps-3">來源</th>
                 <th>網址</th>
                 <th>驗證</th>
+                <th>資料版本</th>
                 <th>次數限制</th>
                 <th class="text-end">上次用量</th>
                 <th class="pe-3 text-end">端點</th>
@@ -100,6 +101,17 @@
                   </td>
                   <td class="font-monospace text-nowrap">{{ p.base }}</td>
                   <td class="text-nowrap">{{ p.auth }}</td>
+                  <!-- 資料版本：遊戲目前版本（CargoDeck）、Wiki 主檔、解包資料；比遊戲 LIVE 舊的標「落後」 -->
+                  <td class="text-nowrap">
+                    <template v-if="p.data_version">
+                      <span class="font-monospace">{{ p.data_version.text }}</span>
+                      <span v-if="p.data_version.live" class="badge bg-primary ms-1">基準</span>
+                      <span v-else-if="p.data_version.outdated" class="badge bg-warning text-dark ms-1">落後</span>
+                      <span v-else-if="p.data_version.patch" class="badge bg-success ms-1">最新</span>
+                      <div class="text-muted">{{ p.data_version.note }}</div>
+                    </template>
+                    <span v-else class="text-muted">—</span>
+                  </td>
                   <td>
                     <span class="badge me-1" :class="LIMIT_LEVELS[p.limit_level]?.cls || 'bg-secondary'">
                       {{ LIMIT_LEVELS[p.limit_level]?.label || p.limit_level }}
@@ -123,7 +135,7 @@
                   </td>
                 </tr>
                 <tr v-if="openProviders[p.key]">
-                  <td colspan="6" class="ps-3 pe-3 bg-body-tertiary">
+                  <td colspan="7" class="ps-3 pe-3 bg-body-tertiary">
                     <div v-for="(e, i) in endpointsOf(p.key)" :key="i" class="d-flex flex-wrap gap-2 endpoint-row">
                       <span class="fw-semibold endpoint-job">{{ e.label }}</span>
                       <span class="font-monospace text-break">{{ shortUrl(e.url, p.base) }}</span>
@@ -137,6 +149,10 @@
         </div>
       </div>
     </div>
+
+    <!-- 解包資料來源（官方 scunpacked-data 或同格式鏡像，components/ScunpackedSourceCard.vue；src/scunpacked_source.py） -->
+    <!-- 放在上游 API 表正下方：表上的「資料版本」欄跟這裡的各鏡像版本可以直接比；重新檢查後表格跟著更新 -->
+    <ScunpackedSourceCard :can-write="canSync" @changed="fetchJobs" />
 
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body p-0">
@@ -259,9 +275,6 @@
         </div>
       </div>
     </div>
-
-    <!-- 解包資料來源（官方 scunpacked-data 或同格式鏡像，components/ScunpackedSourceCard.vue；src/scunpacked_source.py） -->
-    <ScunpackedSourceCard :can-write="canSync" />
 
     <!-- 來源優先順序（多來源合併，components/SourcePriorityCard.vue；src/source_merge.py） -->
     <SourcePriorityCard :can-write="canSync" />

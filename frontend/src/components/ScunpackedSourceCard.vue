@@ -63,6 +63,8 @@ import SfChoice from '@/components/SfChoice.vue'
 import SfToggle from '@/components/SfToggle.vue'
 
 const props = defineProps({ canWrite: { type: Boolean, default: false } })
+// 選擇或版本變了：通知排程頁重新讀上游 API 表（「資料版本」欄）
+const emit = defineEmits(['changed'])
 
 const loading = ref(true)
 const loadError = ref('')
@@ -90,6 +92,7 @@ async function save(patch) {
   saving.value = false
   if (!(res?.ok && body?.success)) return toast(body?.message || '儲存失敗', 'danger')
   info.value.settings = body.data
+  emit('changed')
   toast('mode' in patch ? '已儲存，下一次同步起套用' : '已儲存，已重新合併', 'success')
 }
 
@@ -100,6 +103,7 @@ async function check() {
   checking.value = false
   if (!(res?.ok && body?.success)) return toast(body?.message || '檢查失敗', 'danger')
   info.value = body.data
+  emit('changed')
   toast(`已檢查：使用 ${body.data.last_choice?.label || '官方'}`, 'success')
 }
 

@@ -1467,6 +1467,33 @@ def check_scunpacked_source():
     return jsonify({'success': True, 'data': scunpacked_source.describe()})
 
 
+def _provider_versions() -> dict:
+    """上游 API 表的「資料版本」欄：遊戲目前版本（CargoDeck 的 LIVE／PTU）、Wiki 主檔、解包資料（目前用的鏡像）。
+    {provider: {text, note, patch, live}}；patch 比遊戲 LIVE 舊時前端標「落後」。讀不到的不列。"""
+    from src import game_version, scunpacked_source
+    out = {}
+    try:
+        st = game_version.status()
+        live = st.get('live')
+        if live:
+            out['cargodeck'] = {'text': f"LIVE {live}" + (f"・PTU {st['ptu']}" if st.get('ptu') else ''),
+                                'note': '遊戲目前版本', 'patch': scunpacked_source.patch_tuple(live), 'live': True}
+        if st.get('data_full'):
+            out['wiki'] = {'text': st['data_full'], 'note': '物品／載具主檔',
+                           'patch': scunpacked_source.patch_tuple(st['data_full'])}
+        choice = scunpacked_source.last_choice()
+        if choice and choice.get('version'):
+            out['github'] = {'text': choice['version'], 'note': f"scunpacked：{choice.get('label')}",
+                             'patch': scunpacked_source.patch_tuple(choice.get('patch') or choice['version'])}
+        live_patch = scunpacked_source.patch_tuple(live)
+        for v in out.values():
+            v['outdated'] = bool(live_patch and v['patch'] and v['patch'] < live_patch)
+            v['patch'] = '.'.join(map(str, v['patch'])) if v['patch'] else None
+    except Exception:  # noqa: BLE001 — 版本只是參考，讀不到不影響排程頁
+        current_app.logger.exception('sync-jobs: 讀資料版本失敗')
+    return out
+
+
 def _jobs_setup_missing() -> dict:
     """要先設定才會真的跑的項目：沒設定時排程會略過（ok=None），後台要看得出來是「未設定」而不是成功。"""
     from src import cloud_backup
@@ -1511,8 +1538,9 @@ def list_sync_jobs():
     for job in jobs:
         job['upstreams'] = upstreams.get(job['key'], [])
         job['setup_missing'] = missing.get(job['key'])
+    versions = _provider_versions()
     return jsonify({'success': True, 'data': {
-        'providers': [{'key': k, **v} for k, v in UPSTREAM_PROVIDERS.items()],
+        'providers': [{'key': k, **v, 'data_version': versions.get(k)} for k, v in UPSTREAM_PROVIDERS.items()],
         'is_running': bool(running),
         'running': [j['key'] for j in jobs if j['running']],
         'queued': [j['key'] for j in jobs if j['queued']],
