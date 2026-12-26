@@ -118,6 +118,12 @@
             </div>
           </SfFilterSheet>
         </div>
+        <!-- 標籤快速篩選（我的艦隊）：有用到的標籤直接列成彩色開關（跟下面的「標籤」多選是同一個條件，任一艘有就列） -->
+        <div v-if="!itemsVehActive && !fleetDataOpen && usedTags.length" class="sf-pills mt-2" role="group" aria-label="標籤篩選">
+          <span class="form-label small mb-0 me-1">標籤</span>
+          <SfToggle v-for="t in usedTags" :key="t.tag" class="sf-tag" :style="tagStyle(t.tag)" :model-value="myFleetTags.includes(t.tag)"
+            @update:model-value="v => toggleTagFilter(t.tag, v)">{{ t.tag }}<span class="sf-pill__count">{{ t.n }}</span></SfToggle>
+        </div>
         <div v-if="fleet.length || myFleetHasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
           <span v-if="fleet.length && !itemsVehActive" class="small text-muted">
             <template v-if="myFleetHasFilter">符合 {{ filteredFleet.length }} 款、{{ filteredFleetShipCount }} 艘、{{ scuLabel(fleetScuOf(filteredFleet)) }}、{{ fleetUsdLabel(filteredFleet) }} · </template>
@@ -146,7 +152,7 @@
       <VehicleCard v-for="row in myFleetSort.sorted.value" :key="row._id" :vehicle="cardVehicle(row)">
         <template #badges>
           <span class="sf-chip sf-chip--accent ms-1">× {{ row.quantity }}</span>
-          <span v-for="t in fleetTagSummary(row)" :key="t.tag" class="sf-chip ms-1">{{ t.tag }}<template v-if="row.quantity > 1"> ×{{ t.n }}</template></span>
+          <span v-for="t in fleetTagSummary(row)" :key="t.tag" class="sf-chip sf-tag ms-1" :style="tagStyle(t.tag)">{{ t.tag }}<template v-if="row.quantity > 1"> ×{{ t.n }}</template></span>
           <span v-if="row.vehicle && row.vehicle.is_current === false" class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
         </template>
         <template #extra>
@@ -214,7 +220,7 @@
             <span v-if="row.vehicle?.name_zh" class="sf-name__en">{{ row.name }}</span>
             <!-- 每艘的標籤：好幾艘時標幾艘（只有自己看得到） -->
             <div v-if="fleetTagSummary(row).length" class="myfleet-tags">
-              <span v-for="t in fleetTagSummary(row)" :key="t.tag" class="sf-chip">{{ t.tag }}<template v-if="row.quantity > 1"> ×{{ t.n }}</template></span>
+              <span v-for="t in fleetTagSummary(row)" :key="t.tag" class="sf-chip sf-tag" :style="tagStyle(t.tag)">{{ t.tag }}<template v-if="row.quantity > 1"> ×{{ t.n }}</template></span>
             </div>
             <!-- 配件網址直接列在船名下面（好幾艘時按鈕前面標是哪一艘） -->
             <VehicleLoadoutLinks v-for="u in fleetUnitLoadouts(row)" :key="u.n" :links="u.links" :prefix="u.prefix"
@@ -357,6 +363,7 @@ import VehicleCardGrid from '@/components/VehicleCardGrid.vue'
 import ViewModeToggle from '@/components/ViewModeToggle.vue'
 import SfModal from '@/components/SfModal.vue'
 import FleetTagBatchBar from '@/components/FleetTagBatchBar.vue'
+import { tagStyle } from '@/utils/tagColor'
 import { useShipView } from '@/composables/useShipView'
 
 // 顯示方式（資料列／卡片，全站艦船列表共用）與卡片模式的「詳細」視窗
@@ -383,6 +390,16 @@ const {
   scuLabel, isPhone, MY_FLEET_SORT_OPTIONS, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd,
   fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, confirmDeleteKey, deletingKey, isGuest, activePane,
 } = inject('myPlayerPage')
+
+// 標籤快速篩選：有用到的標籤＋幾艘有（照標籤選項的順序：內建在前、用得多的在前）
+const usedTags = computed(() => {
+  const count = new Map()
+  for (const row of fleet.value) for (const tags of row.unit_tags || []) for (const t of new Set(tags || [])) count.set(t, (count.get(t) || 0) + 1)
+  return fleetTagOptions.value.filter(o => count.get(o.value)).map(o => ({ tag: o.value, n: count.get(o.value) }))
+})
+function toggleTagFilter(tag, on) {
+  myFleetTags.value = on ? [...new Set([...myFleetTags.value, tag])] : myFleetTags.value.filter(t => t !== tag)
+}
 
 // 勾選設定標籤：上方卡片選的標籤（FleetTagBatchBar v-model），下方 sf-sticky-bar 按加上／移除
 const batchTag = ref('')

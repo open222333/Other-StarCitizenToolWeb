@@ -302,7 +302,7 @@
       <div class="sf-tree-leaf fleet-unit-tags">
         <span class="sf-tree-title text-nowrap">標籤</span>
         <div class="sf-pills" role="group" :aria-label="`第 ${n} 艘的標籤`">
-          <SfToggle v-for="o in fleetTagOptions" :key="o.value" :model-value="(row.unit_tags?.[n - 1] || []).includes(o.value)"
+          <SfToggle v-for="o in fleetTagOptions" :key="o.value" class="sf-tag" :style="tagStyle(o.value)" :model-value="(row.unit_tags?.[n - 1] || []).includes(o.value)"
             :disabled="savingFleetId === row._id" @update:model-value="toggleUnitTag(row, n, o.value)">{{ o.label }}</SfToggle>
         </div>
         <input v-model="tagDraft[`${row._id}:${n}`]" type="text" class="form-control form-control-sm fleet-tag-input" maxlength="20"
@@ -783,6 +783,7 @@ import { loadKnownLocations, loadStorageLocations, loadTranslations, translate }
 import { nameLabel, searchBlueprintNames } from '@/utils/nameLookup'
 import { useMountOnce } from '@/composables/useMountOnce'
 import { dateTime as formatTs } from '@/utils/format'
+import { tagStyle } from '@/utils/tagColor'
 import { useMyFleet } from '@/composables/useMyFleet'
 import { useMyInventory } from '@/composables/useMyInventory'
 import { useMyBlueprintList } from '@/composables/useMyBlueprintList'

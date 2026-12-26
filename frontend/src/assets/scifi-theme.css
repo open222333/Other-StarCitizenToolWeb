@@ -1390,6 +1390,16 @@ body > .scifi-page { display: contents; }
 .scifi-page .sf-pill:disabled { opacity: .5; cursor: default; }
 .scifi-page .sf-pills { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 @media (pointer: coarse) { .scifi-page .sf-pill { min-height: 44px; padding: .3rem .9rem; } }
+/* 標籤顏色（utils/tagColor.js：style 給 --tag-h 色相）：膠囊、開關都能加 .sf-tag。文字跟主題的強字色混合，深淺主題都看得清楚 */
+.scifi-page .sf-chip.sf-tag, .scifi-page .sf-pill.sf-tag {
+  color: color-mix(in srgb, hsl(var(--tag-h, 200) 80% 55%) 70%, var(--sf-text-strong));
+  border-color: hsl(var(--tag-h, 200) 75% 55% / .65); background: hsl(var(--tag-h, 200) 75% 50% / .14);
+}
+.scifi-page .sf-pill.sf-tag:hover:not(.active):not(:disabled) { background: hsl(var(--tag-h, 200) 75% 50% / .26); border-color: hsl(var(--tag-h, 200) 75% 55%); }
+.scifi-page .sf-pill.sf-tag.active {
+  color: #fff; background: hsl(var(--tag-h, 200) 65% 42%); border-color: hsl(var(--tag-h, 200) 75% 60%);
+  box-shadow: 0 0 .4rem hsl(var(--tag-h, 200) 75% 50% / .45);
+}
 @media (prefers-reduced-motion: reduce) { .scifi-page .sf-pill { transition: none; } }
 /* 搜尋卡裡當成一個欄位的膠囊列：高度跟旁邊的輸入框一樣，標籤會在同一條線上 */
 .scifi-page :is(.sf-pills--field, .msf-chips) { min-height: calc(1.5em + .75rem + 2px); }

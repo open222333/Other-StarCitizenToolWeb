@@ -6,7 +6,7 @@
 -->
 <template>
   <div :id="id || undefined" class="sf-pills sf-pills--field" role="group" :aria-label="label">
-    <button v-for="o in options" :key="o.value" type="button" class="sf-pill" :class="{ active: modelValue === o.value }"
+    <button v-for="o in options" :key="o.value" type="button" class="sf-pill" :class="[{ active: modelValue === o.value }, o.class]" :style="o.style"
       :aria-pressed="modelValue === o.value ? 'true' : 'false'" @click="$emit('update:modelValue', modelValue === o.value && !required ? '' : o.value)">
       {{ o.label }}<span v-if="o.count !== undefined && o.count !== null" class="sf-pill__count">{{ o.count }}</span>
     </button>
@@ -16,7 +16,7 @@
 <script setup>
 defineProps({
   modelValue: { type: [String, Number, Boolean], default: '' },
-  /** [{ value, label, count? }] */
+  /** [{ value, label, count?, class?, style? }]（class／style：個別選項的外觀，例如標籤顏色 .sf-tag） */
   options: { type: Array, required: true },
   label: { type: String, default: '' },
   id: { type: String, default: '' },

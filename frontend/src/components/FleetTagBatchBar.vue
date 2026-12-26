@@ -15,7 +15,7 @@
       </div>
       <div class="ftb__tags">
         <span class="form-label small mb-1 d-block">標籤</span>
-        <SfChoice id="ftb-tag" v-model="picked" :options="options" label="標籤" />
+        <SfChoice id="ftb-tag" v-model="picked" :options="coloredOptions" label="標籤" />
         <input v-model="draft" type="text" class="form-control form-control-sm ftb__input" :maxlength="maxLen"
           placeholder="或輸入新標籤" aria-label="新標籤" autocomplete="off" @keydown.enter.prevent="$emit('enter')">
       </div>
@@ -26,6 +26,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import SfChoice from '@/components/SfChoice.vue'
+import { tagStyle } from '@/utils/tagColor'
 
 const props = defineProps({
   /** 目前要套用的標籤（v-model；父層設成 '' 就清掉選擇與輸入） */
@@ -40,6 +41,8 @@ const props = defineProps({
   maxLen: { type: Number, default: 20 },
 })
 const emit = defineEmits(['update:modelValue', 'select-all', 'clear', 'enter'])
+// 標籤選項加上各自的顏色（utils/tagColor.js）
+const coloredOptions = computed(() => props.options.map(o => ({ ...o, class: 'sf-tag', style: tagStyle(o.value) })))
 
 // 選一個現有標籤，或輸入新的（兩者互斥：輸入時取消選擇）
 const picked = ref('')
