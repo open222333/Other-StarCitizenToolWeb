@@ -72,6 +72,7 @@ def add_my_fleet_bulk():
           properties:
             vehicle_uuids: {type: array, items: {type: string}, description: "載具主檔 uuid，最多 200 筆"}
             quantity:      {type: integer, description: "每款登記幾艘（預設 1，上限 99）"}
+            tags:          {type: array, items: {type: string}, description: "選填：每一艘都加上的標籤（每個最多 20 字、最多 8 個）"}
     responses:
       200:
         description: 成功（含 added / skipped / not_found 統計）
@@ -89,8 +90,11 @@ def add_my_fleet_bulk():
              for u in uuids if (masters.get(u) or {}).get('name')]
     not_found = [u for u in uuids if not (masters.get(u) or {}).get('name')]
 
-    result = Fleet.bulk_create_for_player(player['_id'], items,
-                                          quantity=clamp_quantity(data.get('quantity'), 1))
+    try:
+        result = Fleet.bulk_create_for_player(player['_id'], items,
+                                              quantity=clamp_quantity(data.get('quantity'), 1), tags=data.get('tags'))
+    except ValueError as exc:
+        raise StockError(str(exc))
 
     Log.create(f'player:{player.get("star_citizen_id")}', 'bulk_add_fleet',
                f'批量登記艦隊：新增 {len(result["added"])} 款、'

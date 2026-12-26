@@ -894,3 +894,15 @@ def test_supplement_vehicle_usable_everywhere(client, alice):
     assert body['success'] and body['added'] == 1, body
     fleet = client.get('/player/fleet', headers=alice).get_json()['data']
     assert fleet[0]['vehicle']['name'] == 'HM6 Auxilia'
+
+
+def test_bulk_register_with_tags(client, alice, seed_vehicles):
+    """登記船艦時一起設定標籤：每一艘都加上；格式不對整批不登記。"""
+    body = _bulk(client, alice, ['v-avenger'], quantity=2, tags=['遊戲幣', ' 公會  贈品 ', '遊戲幣']).get_json()
+    assert body['success'] and body['added'] == 1
+    row = client.get('/player/fleet', headers=alice).get_json()['data'][0]
+    assert row['unit_tags'] == [['遊戲幣', '公會 贈品'], ['遊戲幣', '公會 贈品']]
+    assert _bulk(client, alice, ['v-cyclone'], tags='nope').status_code == 400
+    assert _bulk(client, alice, ['v-cyclone'], tags=['x' * 21]).status_code == 400
+    assert get_db()['fleet'].count_documents({'vehicle_uuid': 'v-cyclone'}) == 0
+    assert _bulk(client, alice, ['v-cyclone'], tags=[]).get_json()['added'] == 1, '空的＝不加標籤'

@@ -268,10 +268,11 @@ class Fleet:
                 if row.get('vehicle_uuid')}
 
     @classmethod
-    def bulk_create_for_player(cls, player_id: str, items, quantity: int = 1) -> dict:
+    def bulk_create_for_player(cls, player_id: str, items, quantity: int = 1, tags=None) -> dict:
         """一次登記多款載具，回傳 `{'added': [...], 'skipped': [...]}`。
 
         `items` 是 `[{'uuid':…, 'name':…}, …]`，名稱由呼叫端從主檔取。
+        tags：登記時每一艘都加上的標籤（規則同 clean_unit_tags，格式不對丟 ValueError；只套在這次新增的）。
         已經登記過的款式**跳過**（要加艘數請到「我的艦隊」改數量），理由跟
         藍圖批量登記一樣：手滑按兩下不該多出一整批重複資料。並發重複由
         src/mongo.py 的 (player_id, vehicle_uuid) partial 唯一索引擋下，撞到的
@@ -282,6 +283,13 @@ class Fleet:
         pairs = [(uuid, name) for uuid, name in pairs if uuid and name]
         if not pairs:
             return {'added': [], 'skipped': []}
+        qty = clamp_quantity(quantity)
+        unit_tags = []
+        if tags:
+            if not isinstance(tags, list):
+                raise ValueError('標籤格式錯誤')
+            one = clean_unit_tags([tags], 1)
+            unit_tags = [list(one[0]) for _ in range(qty)] if one else []
 
         already = cls.registered_uuids_for_player(player_id, [u for u, _ in pairs])
         seen = set()
@@ -294,7 +302,6 @@ class Fleet:
         if not fresh:
             return {'added': [], 'skipped': sorted({u for u, _ in pairs})}
 
-        qty = clamp_quantity(quantity)
         now = datetime.utcnow()
         docs = [{
             'player_id':    ObjectId(player_id),
@@ -305,6 +312,7 @@ class Fleet:
             'created_at':   now,
             'updated_at':   now,
             'deleted_at':   None,
+            **({'unit_tags': [list(t) for t in unit_tags]} if unit_tags else {}),
         } for uuid, name in fresh]
 
         added = [uuid for uuid, _ in fresh]

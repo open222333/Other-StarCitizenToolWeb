@@ -346,7 +346,7 @@
     <SfModal id="fleet-data" v-model:open="fleetDataOpen" title="登記船艦資料" icon="bi bi-info-circle" width="1440px">
       <div id="fleet-modal-filters"></div>
       <VehicleDataBrowser v-if="fleetDataOnce('open')" :fetcher="playerAuth.playerFetch" :filters="fleetFilters"
-        :registered-uuids="fleetVehicleUuids" :active="activePane === 'fleet' && fleetDataOpen"
+        :registered-uuids="fleetVehicleUuids" :active="activePane === 'fleet' && fleetDataOpen" :tag-options="fleetTagOptions"
         @registered="loadFleet" />
     </SfModal>
 
@@ -473,7 +473,7 @@
     <div v-show="itemsVehActive" id="panel-items-vehicles" class="sf-split">
       <div id="items-veh-filters" class="sf-split__side"></div>
       <VehicleDataBrowser v-if="paneOnce('vehicles')" url-prefix="dv_" :fetcher="playerAuth.playerFetch" :filters="fleetFilters" :can-register="!isGuest"
-        :registered-uuids="fleetVehicleUuids" :active="itemsVehActive" @registered="loadFleet" />
+        :registered-uuids="fleetVehicleUuids" :active="itemsVehActive" :tag-options="fleetTagOptions" @registered="loadFleet" />
     </div>
 
     <!-- ══════════ 資料庫 › 勢力：全部勢力（聲望種類、任務類型、任務數），展開看聲望階級與任務（見 components/FactionDatabase.vue）══════════ -->

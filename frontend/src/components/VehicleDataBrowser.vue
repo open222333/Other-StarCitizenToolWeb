@@ -12,6 +12,7 @@
   已經在我的艦隊裡的標「已登記」且不能再勾／再登記——要多登記幾艘請到我的艦隊改數量；
   後端也會再擋一次（Fleet.bulk_create_for_player）。已登記清單由父層傳進來（registeredUuids，
   就是我的艦隊的 vehicle_uuid），登記完 emit('registered') 讓父層重抓艦隊。
+  列表上方「登記時加上標籤」（tagOptions 有給才出現）：選的標籤在「登記」與批量登記時每一艘都加上（/player/fleet/bulk 的 tags）。
   列表外觀跟「我的艦隊」一致：卡片＋hover 表格＋表頭排序，「詳細」展開船艦資訊與價格（手機是底部面板）。
   概念船（is_concept，RSI 商店有、遊戲裡還沒有，後端接在列表最後，見 src/models/ccu.py 的 concept_ships）：
   標「概念船」／「製作中」，只有美金價與「船價」（上架紀錄），沒有遊戲內數值、不能勾選登記；
@@ -40,6 +41,16 @@
           @click="compareOpen = true">
           <i class="bi bi-distribute-horizontal me-1"></i>比較（{{ compare.ships.value.length }}）</button>
         <ViewModeToggle v-model="viewMode" />
+      </div>
+      <!-- 登記時加上的標籤（「登記」按鈕與批量登記都套用；每一艘都加，見 /player/fleet/bulk 的 tags） -->
+      <div v-if="canRegister && regTagOptions.length" class="sf-pills vdb-regtags" role="group" aria-label="登記時加上的標籤">
+        <span class="form-label small mb-0 me-1">登記時加上標籤</span>
+        <SfToggle v-for="o in regTagOptions" :key="o.value" class="sf-tag" :style="tagStyle(o.value)"
+          :model-value="regTags.includes(o.value)" @update:model-value="v => toggleRegTag(o.value, v)">{{ o.label }}</SfToggle>
+        <input v-model="regTagDraft" type="text" class="form-control form-control-sm vdb-regtag-input" maxlength="20"
+          placeholder="自訂標籤" aria-label="登記時加上的自訂標籤" @keydown.enter.prevent="addRegTag">
+        <button type="button" class="btn btn-sm btn-success text-nowrap" :disabled="!regTagDraft.trim()" @click="addRegTag">
+          <i class="bi bi-plus-lg me-1"></i>加入</button>
       </div>
       <p v-if="looseMatch" class="small text-muted mb-2 sf-loose-note"><i class="bi bi-info-circle me-1"></i>沒有以這些字開頭的名稱，以下是名稱中間含有這串字的結果。</p>
       <div v-if="viewMode === 'rows'" class="card scifi-card">
@@ -232,6 +243,8 @@
 
 <script setup>
 import MfrTag from '@/components/MfrTag.vue'
+import SfToggle from '@/components/SfToggle.vue'
+import { tagStyle } from '@/utils/tagColor'
 import { toast } from '@/utils/toast'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
@@ -275,8 +288,27 @@ const props = defineProps({
   canRegister: { type: Boolean, default: true },
   /** 排序、頁碼、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
   urlPrefix: { type: String, default: '' },
+  /** 登記時可以加的標籤選項 [{ value, label }]（我的艦隊的內建＋用過的，useMyFleet 的 fleetTagOptions）；空＝不顯示標籤列 */
+  tagOptions: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['registered'])
+
+// ── 登記時加上的標籤（每一艘都加；登記完保留，方便連續登記同一類的船）──
+const regTags = ref([])
+const regTagDraft = ref('')
+// 選項＝傳進來的標籤＋這次自己打的
+const regTagOptions = computed(() => [...props.tagOptions,
+  ...regTags.value.filter(t => !props.tagOptions.some(o => o.value === t)).map(t => ({ value: t, label: t }))])
+function toggleRegTag(tag, on) {
+  regTags.value = on ? [...new Set([...regTags.value, tag])] : regTags.value.filter(t => t !== tag)
+}
+function addRegTag() {
+  const tag = regTagDraft.value.trim().replace(/\s+/g, ' ')
+  if (!tag) return
+  if (regTags.value.length >= 8 && !regTags.value.includes(tag)) return flash('每艘最多 8 個標籤', 'warning')
+  toggleRegTag(tag, true)
+  regTagDraft.value = ''
+}
 
 // 跟後端的 MAX_BULK_VEHICLES／MAX_QUANTITY 一致
 // 維克洛按鈕：獎勵的艦船 uuid 不一定是載具主檔的，也用名稱對（「Anvil Asgard Wikelo War Special」＝廠商第一個字＋船名）
@@ -344,7 +376,7 @@ async function register(uuids, qtyInput) {
   try {
     const res = await props.fetcher('/player/fleet/bulk', {
       method: 'POST',
-      body: JSON.stringify({ vehicle_uuids: uuids, quantity: qty }),
+      body: JSON.stringify({ vehicle_uuids: uuids, quantity: qty, ...(regTags.value.length ? { tags: regTags.value } : {}) }),
     })
     if (!res) { flash('網路錯誤，請稍後再試', 'alert-warning'); return }
     const data = await res.json().catch(() => null)
@@ -353,7 +385,7 @@ async function register(uuids, qtyInput) {
       return
     }
     // 誠實回報：跳過與查不到的也要講
-    const parts = [`新增 ${data.added} 款`]
+    const parts = [`新增 ${data.added} 款${data.added && regTags.value.length ? `（標籤：${regTags.value.join('、')}）` : ''}`]
     if (data.skipped) parts.push(`跳過 ${data.skipped} 款（已登記過）`)
     if (data.not_found) parts.push(`${data.not_found} 款在主檔查不到`)
     flash(parts.join('，'), data.added ? 'alert-success' : 'alert-warning')
@@ -491,6 +523,9 @@ async function goPage(newOffset) {
   position: absolute; top: .3rem; left: .3rem; display: flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; border-radius: .4rem; background: var(--sf-panel); cursor: pointer;
 }
+/* 登記時加上的標籤列 */
+.vdb-regtags { margin-bottom: .5rem; }
+.vdb-regtag-input { width: 9rem; }
 /* 手機上 .sf-sticky-bar 由 scifi-theme.css 固定在底部，這裡只管桌機／平板 */
 @media (min-width: 768px) {
   .vdb-submit { position: sticky; bottom: .5rem; z-index: 10; }
