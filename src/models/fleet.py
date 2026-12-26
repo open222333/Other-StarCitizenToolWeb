@@ -14,7 +14,7 @@ from datetime import datetime
 
 from bson import ObjectId
 from pymongo import UpdateOne
-from pymongo.errors import BulkWriteError
+from pymongo.errors import BulkWriteError, DuplicateKeyError
 
 from src.models.blueprint import _redact_contact
 from src.models import name_search
@@ -336,6 +336,61 @@ class Fleet:
             already = set(already) | duplicated
 
         return {'added': added, 'skipped': sorted(already)}
+
+    @classmethod
+    def add_units_for_player(cls, player_id: str, uuid: str, name: str, count: int = 1,
+                             tags=None, note: str = '') -> dict:
+        """買到了：把 count 艘登記進艦隊（願望清單的「已購買」用）。
+
+        還沒登記這款 → 新增一筆；已經有 → 艘數加上去（新的這幾艘排在最後）。tags＝新的每一艘都加上的標籤
+        （規則同 clean_unit_tags），note 寫進備註（原本有備註就換行接在後面）。超過每款上限丟 ValueError。
+        回傳 {fleet_id, quantity（登記後的總艘數）, added（這次加了幾艘）, created（是不是新的一筆）}。
+        """
+        try:
+            pid = ObjectId(player_id)
+        except Exception:
+            raise ValueError('找不到玩家資料')
+        try:
+            count = int(count)
+        except (TypeError, ValueError):
+            raise ValueError('艘數要是整數')
+        if count < 1:
+            raise ValueError('艘數要大於 0')
+        one = clean_unit_tags([tags], 1) if tags else []
+        new_tags = list(one[0]) if one else []
+        note = ' '.join(str(note or '').split())[:200]
+        now = datetime.utcnow()
+        query = {'player_id': pid, 'vehicle_uuid': uuid, 'deleted_at': None}
+        for _ in range(2):
+            current = cls._col().find_one(query, {'quantity': 1, 'unit_tags': 1, 'notes': 1})
+            if not current:
+                if count > MAX_QUANTITY:
+                    raise ValueError(f'每款最多登記 {MAX_QUANTITY} 艘')
+                doc = {'player_id': pid, 'vehicle_uuid': uuid, 'name': name, 'quantity': count,
+                       'notes': note, 'created_at': now, 'updated_at': now, 'deleted_at': None}
+                if new_tags:
+                    doc['unit_tags'] = [list(new_tags) for _ in range(count)]
+                try:
+                    fid = cls._col().insert_one(doc).inserted_id
+                except DuplicateKeyError:
+                    continue      # 同時有人新增了同一款：改走「加艘數」
+                return {'fleet_id': str(fid), 'quantity': count, 'added': count, 'created': True}
+            old = clamp_quantity(current.get('quantity'))
+            total = old + count
+            if total > MAX_QUANTITY:
+                raise ValueError(f'每款最多登記 {MAX_QUANTITY} 艘（已經有 {old} 艘）')
+            sets = {'quantity': total, 'updated_at': now}
+            if new_tags:
+                units = [list(t) for t in (current.get('unit_tags') or [])[:old]]
+                units += [[] for _ in range(old - len(units))]
+                sets['unit_tags'] = clean_unit_tags(units + [list(new_tags) for _ in range(count)], total)
+            if note:
+                sets['notes'] = '\n'.join(x for x in (current.get('notes') or '', note) if x)[:500]
+            res = cls._col().update_one({**query, '_id': current['_id'], 'quantity': current.get('quantity')},
+                                        {'$set': sets})
+            if res.matched_count:
+                return {'fleet_id': str(current['_id']), 'quantity': total, 'added': count, 'created': False}
+        raise ValueError('登記時資料剛好被改動，請再試一次')
 
     @classmethod
     def update_for_player(cls, fleet_id: str, player_id: str, *,

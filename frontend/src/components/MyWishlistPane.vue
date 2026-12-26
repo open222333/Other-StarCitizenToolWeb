@@ -2,6 +2,9 @@
   艦長室 › 願望清單：想買的物品、飛船組件、艦船、商品（貨物／礦物），每筆記數量與備註，
   自動帶遊戲內最低買價（UEX，aUEC；商品是每 SCU）與艦船的官網美金價，最下面加總。
   資料：GET /player/wishlist（src/models/wishlist.py 的 list_for_player）；數量、備註 PUT、移出 DELETE。
+  「已購買」：POST /player/wishlist/<id>/purchase。艦船登記進我的艦隊（每艘加標籤、備註，已有這款就加艘數），
+  物品登記進我的倉庫（地點預設上次在倉庫用的、沒有就定居點；容器、備註），商品與只在解包資料的組件只扣清單；
+  買完全部就移出，否則清單數量扣掉。
   加入是在資料庫各頁的「願望清單」按鈕（components/WishlistButton.vue，狀態見 utils/myWishlist.js）。
   第一次切進來才載；在別頁加入／移出後，下次切進來重新載。
   上方搜尋卡：名稱（中英文）或備註關鍵字、種類、遊戲內價格有沒有、已下架，在前端篩（記在這台瀏覽器）；
@@ -100,6 +103,8 @@
                     <RowActions :label="row.name_zh || row.name">
                       <button type="button" class="btn btn-sm btn-info" aria-haspopup="dialog" :disabled="row.missing"
                         @click="openBuy(row)"><i class="bi bi-cart3 me-1"></i>購買地點</button>
+                      <button type="button" class="btn btn-sm btn-success" aria-haspopup="dialog"
+                        @click="openBought(row)"><i class="bi bi-bag-check me-1"></i>已購買</button>
                       <button type="button" class="btn btn-sm btn-danger" :disabled="removingId === row._id"
                         :aria-label="`從願望清單移出 ${row.name_zh || row.name}`" @click="remove(row)">
                         <i class="bi bi-trash me-1"></i>移出
@@ -133,6 +138,64 @@
               :fetcher="playerAuth.playerFetch" />
           </template>
         </SfModal>
+        <!-- 已購買：艦船登記進艦隊（標籤、備註）、物品登記進倉庫（地點、容器、備註）；清單扣掉買到的數量，買完就移出 -->
+        <SfModal :id="`${modalId}-bought`" v-model:open="boughtOpen" :title="`${boughtRow ? (boughtRow.name_zh || boughtRow.name) : ''} · 已購買`"
+          icon="bi bi-bag-check" width="560px">
+          <form v-if="boughtRow" class="wl-bought" @submit.prevent="submitBought">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold mb-1" for="wl-b-qty">買到{{ boughtRow.kind === 'vehicle' ? '幾艘' : '多少' }}</label>
+              <div class="d-flex align-items-center gap-2">
+                <input id="wl-b-qty" v-model.number="bought.quantity" type="number" class="form-control form-control-sm wl-qty"
+                  min="1" :max="boughtRow.quantity" step="1" required>
+                <span class="small text-muted">/ {{ boughtRow.quantity }}{{ boughtRow.kind === 'commodity' ? ' SCU' : '' }}</span>
+              </div>
+            </div>
+            <div v-if="boughtRow.register" class="mb-3 sf-pills">
+              <SfToggle v-model="bought.register">{{ boughtRow.register === 'fleet' ? '登記到我的艦隊' : '登記到我的倉庫' }}</SfToggle>
+            </div>
+            <template v-if="boughtRow.register === 'fleet' && bought.register">
+              <div class="mb-3">
+                <span class="form-label small fw-semibold d-block mb-1">標籤（每一艘都加上）</span>
+                <div class="sf-pills" role="group" aria-label="標籤">
+                  <SfToggle v-for="o in boughtTagOptions" :key="o.value" class="sf-tag" :style="tagStyle(o.value)"
+                    :model-value="bought.tags.includes(o.value)" @update:model-value="v => toggleBoughtTag(o.value, v)">{{ o.label }}</SfToggle>
+                  <input v-model="tagDraft" type="text" class="form-control form-control-sm wl-tag-input" maxlength="20"
+                    placeholder="自訂標籤" aria-label="自訂標籤" @keydown.enter.prevent="addBoughtTag">
+                  <button type="button" class="btn btn-sm btn-success text-nowrap" :disabled="!tagDraft.trim()" @click="addBoughtTag">
+                    <i class="bi bi-plus-lg me-1"></i>加入</button>
+                </div>
+              </div>
+            </template>
+            <template v-if="boughtRow.register === 'inventory' && bought.register">
+              <div class="row g-2 mb-3">
+                <div class="col-12 col-sm-7">
+                  <label class="form-label small fw-semibold mb-1" for="wl-b-loc">地點</label>
+                  <input id="wl-b-loc" v-model="bought.location" type="text" class="form-control form-control-sm" list="wl-b-locs"
+                    placeholder="輸入或選擇地點" autocomplete="off" required>
+                  <datalist id="wl-b-locs">
+                    <option v-for="loc in locations" :key="loc" :value="loc">{{ locLabel(loc) }}</option>
+                  </datalist>
+                </div>
+                <div class="col-12 col-sm-5">
+                  <label class="form-label small fw-semibold mb-1" for="wl-b-box">容器</label>
+                  <input id="wl-b-box" v-model="bought.container" type="text" class="form-control form-control-sm" maxlength="100"
+                    placeholder="選填" autocomplete="off">
+                </div>
+              </div>
+            </template>
+            <div v-if="boughtRow.register && bought.register" class="mb-1">
+              <label class="form-label small fw-semibold mb-1" for="wl-b-note">備註</label>
+              <input id="wl-b-note" v-model="bought.note" type="text" class="form-control form-control-sm" :maxlength="NOTE_MAX"
+                placeholder="選填" autocomplete="off">
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+              <button type="button" class="btn btn-secondary" @click="boughtOpen = false">取消</button>
+              <button type="submit" class="btn btn-success" :disabled="boughtSaving">
+                <span v-if="boughtSaving" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                <i v-else class="bi bi-check-lg me-1"></i>確定</button>
+            </div>
+          </form>
+        </SfModal>
       </div>
     </Teleport>
   </div>
@@ -148,6 +211,8 @@ import VehiclePriceDetail from '@/components/VehiclePriceDetail.vue'
 import MineralBuyPanel from '@/components/MineralBuyPanel.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
+import SfToggle from '@/components/SfToggle.vue'
+import { tagStyle } from '@/utils/tagColor'
 import { persistState, readStored } from '@/composables/useStoredState'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { toast } from '@/utils/toast'
@@ -156,7 +221,9 @@ import { onWishlistChanged, removeFromWishlist, setMyWishlist } from '@/utils/my
 const MAX_QUANTITY = 9999
 const NOTE_MAX = 200
 
-const { activePane, isGuest, fmtAuec, fmtUsd, playerAuth } = inject('myPlayerPage')
+const { activePane, isGuest, fmtAuec, fmtUsd, playerAuth, locations, locLabel, homeLocation, ensureLocations,
+  afterWishlistStock } = inject('myPlayerPage')
+const { fleetTagOptions, fleetLoaded, loadFleet } = inject('myFleet')
 const modalId = `wl-buy-${useId()}`
 
 const rows = ref([])
@@ -295,6 +362,79 @@ async function remove(row) {
   }
 }
 
+// ── 已購買 ──
+const boughtOpen = ref(false)
+const boughtRow = ref(null)
+const boughtSaving = ref(false)
+const bought = reactive({ quantity: 1, register: true, tags: [], note: '', location: '', container: '' })
+const tagDraft = ref('')
+const STOCK_LOC_KEY = 'sc_stock_last_location_v1'   // 跟倉庫「新增／異動」共用上次用的地點
+function lastLocation() {
+  try { return localStorage.getItem(STOCK_LOC_KEY) || '' } catch { return '' }
+}
+const boughtTagOptions = computed(() => [...fleetTagOptions.value,
+  ...bought.tags.filter(t => !fleetTagOptions.value.some(o => o.value === t)).map(t => ({ value: t, label: t }))])
+function toggleBoughtTag(tag, on) {
+  bought.tags = on ? [...new Set([...bought.tags, tag])] : bought.tags.filter(t => t !== tag)
+}
+function addBoughtTag() {
+  const tag = tagDraft.value.trim().replace(/\s+/g, ' ')
+  if (!tag) return
+  if (bought.tags.length >= 8 && !bought.tags.includes(tag)) return toast('每艘最多 8 個標籤', 'warning')
+  toggleBoughtTag(tag, true)
+  tagDraft.value = ''
+}
+function openBought(row) {
+  boughtRow.value = row
+  Object.assign(bought, { quantity: row.quantity, register: true, tags: [], note: row.note || '',
+    location: row.register === 'inventory' ? (lastLocation() || homeLocation.value || '') : '', container: '' })
+  tagDraft.value = ''
+  if (row.register === 'fleet' && !fleetLoaded.value) loadFleet()
+  if (row.register === 'inventory') ensureLocations()
+  boughtOpen.value = true
+}
+async function submitBought() {
+  const row = boughtRow.value
+  if (!row || boughtSaving.value) return
+  const qty = Math.round(Number(bought.quantity))
+  if (!(qty >= 1 && qty <= row.quantity)) return toast(`數量要在 1～${row.quantity} 之間`, 'warning')
+  const reg = !!row.register && bought.register
+  const payload = { quantity: qty, register: reg }
+  if (reg) payload.note = bought.note.trim()
+  if (reg && row.register === 'fleet') payload.tags = bought.tags
+  if (reg && row.register === 'inventory') {
+    if (!bought.location.trim()) return toast('請選擇要放在哪個地點', 'warning')
+    Object.assign(payload, { location: bought.location.trim(), container: bought.container.trim() })
+  }
+  boughtSaving.value = true
+  const res = await playerAuth.playerFetch(`/player/wishlist/${encodeURIComponent(row._id)}/purchase`,
+    { method: 'POST', body: JSON.stringify(payload) })
+  const body = res ? await res.json().catch(() => null) : null
+  boughtSaving.value = false
+  if (!res?.ok || !body?.success) return toast(body?.message || '登記失敗，請稍後再試', 'warning')
+  const d = body.data
+  boughtOpen.value = false
+  if (d.removed) {
+    rows.value = rows.value.filter(r => r._id !== row._id)
+    setMyWishlist(rows.value)
+  } else {
+    row.quantity = d.remaining
+    row.subtotal_auec = row.price ? row.price.buy_min * row.quantity : null
+    row.subtotal_usd = row.usd ? row.usd * row.quantity : null
+  }
+  const name = row.name_zh || row.name
+  let msg = `${name}：已購買 ${d.quantity}`
+  if (d.registered === 'fleet') {
+    msg += ` 艘，已登記到艦隊（共 ${d.fleet.quantity} 艘）`
+    loadFleet()
+  } else if (d.registered === 'inventory') {
+    msg += ` 個，已放進倉庫 ${locLabel(d.inventory.location)}`
+    try { localStorage.setItem(STOCK_LOC_KEY, d.inventory.location) } catch { /* 存不了就算了 */ }
+    afterWishlistStock()
+  }
+  toast(d.removed ? `${msg}，已移出願望清單` : `${msg}，清單還剩 ${d.remaining}`, 'success')
+}
+
 function openBuy(row) {
   buyRow.value = row
   buyOpen.value = true
@@ -304,6 +444,7 @@ function openBuy(row) {
 <style scoped>
 .wl-qty { width: 5.5rem; display: inline-block; text-align: right; }
 .wl-note { min-width: 10rem; }
+.wl-tag-input { width: 9rem; }
 .wl-totals { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; font-size: var(--sf-fs-base); }
 @media (max-width: 767.98px) {
   .wl-note { min-width: 0; width: 100%; }

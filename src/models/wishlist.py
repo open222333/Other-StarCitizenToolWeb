@@ -10,6 +10,8 @@ kind：
     vehicle    艦船／載具（vehicle_master）→ UEX 遊戲內最低買價＋官網美金價（msrp，多來源合併後 RSI 優先）
     commodity  商品（貨物、礦物；UEX 商品 id）→ UEX 商品最低買價（每 SCU）
 
+已購買（purchase）：艦船登記進艦隊（可加標籤、備註）、物品登記進個人倉庫（選地點），清單扣掉買到的數量（買完就移出）。
+
 讀取時（list_for_player）補上中文名稱與價格，價格每次即時查（UEX 同步後就是新的），清單底下算 aUEC／美金合計。
 """
 
@@ -148,6 +150,79 @@ def remove(player_id, entry_id) -> bool:
     return _col().delete_one({'_id': eid, 'player_id': pid}).deleted_count > 0
 
 
+# ── 已購買：登記到對應的地方，清單扣掉買到的數量 ───────────────────────────
+
+#: 各種類買到後登記到哪裡：艦船 → 艦隊；物品（物品主檔有的）→ 個人倉庫；商品沒有對應的登記
+REGISTER_TARGETS = {'vehicle': 'fleet', 'item': 'inventory'}
+
+
+def purchase(player_id, entry_id, data: dict, *, scid: str = '', actor: str = '') -> Optional[dict]:
+    """把一筆標成已購買。data：
+        quantity  買到幾個（1～清單上的數量，預設全部）
+        register  要不要登記（預設要）：艦船進艦隊（tags 每艘加的標籤、note 備註）；
+                  物品進個人倉庫（location 地點必填、container、note）
+    買完全部就從清單移出，否則清單數量扣掉。找不到回 None；格式不對丟 WishlistError。
+    回傳 {registered: 'fleet'|'inventory'|None, removed, remaining, fleet: {...} | inventory: {...}}。
+    """
+    from src import WMS_SCOPE_ID
+    from src.models.fleet import Fleet
+    from src.models.inventory import OWNER_PLAYER, Inventory, StockError
+    pid, eid = _oid(player_id), _oid(entry_id)
+    if pid is None or eid is None:
+        return None
+    doc = _col().find_one({'_id': eid, 'player_id': pid})
+    if not doc:
+        return None
+    data = data if isinstance(data, dict) else {}
+    have = doc.get('quantity') or 1
+    try:
+        qty = int(data.get('quantity') if data.get('quantity') not in (None, '') else have)
+    except (TypeError, ValueError):
+        raise WishlistError('數量要是整數')
+    if not 1 <= qty <= have:
+        raise WishlistError(f'數量要在 1～{have} 之間')
+    note = data.get('note')
+    note = _note(note) if note is not None else (doc.get('note') or '')
+    target = REGISTER_TARGETS.get(doc['kind']) if data.get('register', True) is not False else None
+    # 只在解包組件主檔的飛船組件：倉庫收不了（倉庫只收物品主檔的），跟商品一樣只扣清單
+    if target == 'inventory' and not get_db()['item_master'].find_one({'_id': doc['ref_id']}, {'_id': 1}):
+        target = None
+    out = {'registered': None}
+    if target == 'fleet':
+        from src.models.item import VehicleMaster
+        master = VehicleMaster.by_ids([doc['ref_id']]).get(doc['ref_id'])
+        if not master or not master.get('name'):
+            raise WishlistError('艦船資料庫已經找不到這艘船，不能登記到艦隊')
+        try:
+            res = Fleet.add_units_for_player(str(pid), doc['ref_id'], master['name'], qty,
+                                             tags=data.get('tags') or None, note=note)
+        except ValueError as exc:
+            raise WishlistError(str(exc)) from exc
+        out.update(registered='fleet', fleet=res)
+    elif target == 'inventory':
+        location = ' '.join(str(data.get('location') or '').split())
+        if not location:
+            raise WishlistError('請選擇要放在哪個地點')
+        if not scid:
+            raise WishlistError('找不到玩家資料，請重新登入。')
+        try:
+            row = Inventory.adjust(WMS_SCOPE_ID, OWNER_PLAYER, scid, location=location,
+                                   container=data.get('container'), item_id=doc['ref_id'], delta=qty,
+                                   actor=actor or scid, actor_id=f'player:{scid}', note=note or '願望清單已購買')
+        except StockError as exc:
+            raise WishlistError(str(exc)) from exc
+        out.update(registered='inventory', inventory={'location': row['location'], 'container': row.get('container'),
+                                                      'quantity': row['quantity']})
+    remaining = have - qty
+    if remaining <= 0:
+        _col().delete_one({'_id': eid, 'player_id': pid})
+    else:
+        _col().update_one({'_id': eid, 'player_id': pid},
+                          {'$set': {'quantity': remaining, 'updated_at': datetime.utcnow()}})
+    out.update(removed=remaining <= 0, remaining=max(0, remaining), quantity=qty)
+    return out
+
+
 # ── 讀取：補中文、價格、合計 ─────────────────────────────────────────────
 
 def _num(value) -> Optional[float]:
@@ -179,7 +254,7 @@ def list_for_player(player_id) -> dict:
 
     每列：_id, kind, kind_label, ref_id, name, name_zh, quantity, note, created_at,
           price（{buy_min, buy_count}，遊戲內最低買價 aUEC；商品是每 SCU）, usd（艦船官網價）,
-          subtotal_auec, subtotal_usd, missing（主檔已經找不到）
+          subtotal_auec, subtotal_usd, missing（主檔已經找不到）, register（已購買登記到 'fleet'／'inventory'／None）
     """
     from src.models import uex_item_price, uex_vehicle_price
     from src.sc_zh import item_name_zh, mining_resource_name_zh, vehicle_name_zh
@@ -192,6 +267,7 @@ def list_for_player(player_id) -> dict:
 
     items = {d['_id']: d for d in db['item_master'].find({'_id': {'$in': ids['item']}},
                                                          {'name': 1, 'name_zh': 1, 'class_name': 1})}
+    item_master_ids = set(items)
     for d in db['ship_item_master'].find({'_id': {'$in': [i for i in ids['item'] if i not in items]}},
                                          {'name': 1, 'name_zh': 1, 'class_name': 1}):
         items[d['_id']] = d
@@ -245,6 +321,9 @@ def list_for_player(player_id) -> dict:
             'quantity': qty, 'note': d.get('note') or '', 'created_at': d.get('created_at'),
             'price': price, 'usd': usd, 'subtotal_auec': subtotal_auec, 'subtotal_usd': subtotal_usd,
             'missing': master is None,
+            # 「已購買」可以登記到哪裡（艦隊／倉庫；飛船組件只在解包資料、商品沒有對應的 → None）
+            'register': (REGISTER_TARGETS.get(kind) if master is not None
+                         and (kind != 'item' or ref in item_master_ids) else None),
         })
     totals['auec'] = round(totals['auec'], 2)
     totals['usd'] = round(totals['usd'], 2)

@@ -62,3 +62,64 @@ def test_wishlist_add_list_update_delete(client, seeded):
 
     assert client.delete(f'{url}/{eid}', headers=alice).status_code == 200
     assert len(client.get(url, headers=alice).get_json()['data']) == 3
+
+
+def test_wishlist_purchase_registers_fleet_and_inventory(client, seeded):
+    alice = _register(client, 'AlicePilot')
+    url = '/player/wishlist'
+    for body in ({'kind': 'vehicle', 'ref_id': 'v-1', 'quantity': 3, 'note': '生日禮物'},
+                 {'kind': 'item', 'ref_id': 'it-1', 'quantity': 5}, {'kind': 'item', 'ref_id': 'sc-1'},
+                 {'kind': 'commodity', 'ref_id': '7', 'quantity': 10}):
+        assert client.post(url, json=body, headers=alice).status_code == 201
+    rows = {r['ref_id']: r for r in client.get(url, headers=alice).get_json()['data']}
+    assert rows['v-1']['register'] == 'fleet' and rows['it-1']['register'] == 'inventory'
+    assert rows['sc-1']['register'] is None and rows['7']['register'] is None, '只在組件主檔的、商品沒有對應的登記'
+
+    # 艦船：先買 2 艘（加標籤，備註沿用清單的）→ 新的一筆艦隊；清單剩 1
+    vid = rows['v-1']['_id']
+    assert client.post(f'{url}/{vid}/purchase', json={'quantity': 4}, headers=alice).status_code == 400
+    r = client.post(f'{url}/{vid}/purchase', json={'quantity': 2, 'tags': ['遊戲幣']}, headers=alice).get_json()['data']
+    assert r['registered'] == 'fleet' and r['fleet']['created'] and r['remaining'] == 1 and not r['removed']
+    fleet = client.get('/player/fleet', headers=alice).get_json()['data']
+    assert fleet[0]['quantity'] == 2 and fleet[0]['unit_tags'] == [['遊戲幣'], ['遊戲幣']] and fleet[0]['notes'] == '生日禮物'
+    # 再買剩下的 1 艘（換標籤、自己寫備註）→ 加到同一筆；清單移出
+    r = client.post(f'{url}/{vid}/purchase', json={'tags': ['現金', '戰鬥'], 'note': '第三艘'}, headers=alice).get_json()['data']
+    assert r['fleet']['quantity'] == 3 and not r['fleet']['created'] and r['removed']
+    fleet = client.get('/player/fleet', headers=alice).get_json()['data']
+    assert fleet[0]['unit_tags'] == [['遊戲幣'], ['遊戲幣'], ['現金', '戰鬥']] and fleet[0]['notes'] == '生日禮物\n第三艘'
+
+    # 物品：要地點；登記進個人倉庫
+    iid = rows['it-1']['_id']
+    res = client.post(f'{url}/{iid}/purchase', json={'quantity': 3}, headers=alice)
+    assert res.status_code == 400 and '地點' in res.get_json()['message']
+    r = client.post(f'{url}/{iid}/purchase', json={'quantity': 3, 'location': 'Area18'}, headers=alice).get_json()['data']
+    assert r['registered'] == 'inventory' and r['inventory']['quantity'] == 3 and r['remaining'] == 2
+    stock = client.get('/player/inventory', headers=alice).get_json()['data']
+    assert [(s['item_id'], s['location'], s['quantity']) for s in stock] == [('it-1', 'Area18', 3)]
+    # 不登記：只扣清單
+    r = client.post(f'{url}/{iid}/purchase', json={'register': False}, headers=alice).get_json()['data']
+    assert r['registered'] is None and r['removed']
+
+    # 組件主檔才有的、商品：直接移出
+    r = client.post(f"{url}/{rows['sc-1']['_id']}/purchase", json={'location': 'Area18'}, headers=alice).get_json()['data']
+    assert r['registered'] is None and r['removed']
+    r = client.post(f"{url}/{rows['7']['_id']}/purchase", json={'quantity': 4}, headers=alice).get_json()['data']
+    assert r['registered'] is None and r['remaining'] == 6
+    left = client.get(url, headers=alice).get_json()['data']
+    assert [(x['ref_id'], x['quantity']) for x in left] == [('7', 6)]
+
+    # 別人動不到
+    bob = _register(client, 'BobHauler')
+    assert client.post(f"{url}/{rows['7']['_id']}/purchase", json={}, headers=bob).status_code == 404
+
+
+def test_fleet_add_units_limits(app):
+    from bson import ObjectId
+    from src.models.fleet import MAX_QUANTITY, Fleet
+    pid = str(ObjectId())
+    Fleet.add_units_for_player(pid, 'v-1', 'Avenger', MAX_QUANTITY - 1)
+    with pytest.raises(ValueError, match='已經有'):
+        Fleet.add_units_for_player(pid, 'v-1', 'Avenger', 2)
+    with pytest.raises(ValueError, match='標籤最多'):
+        Fleet.add_units_for_player(pid, 'v-1', 'Avenger', 1, tags=['x' * 30])
+    assert Fleet.add_units_for_player(pid, 'v-1', 'Avenger', 1)['quantity'] == MAX_QUANTITY

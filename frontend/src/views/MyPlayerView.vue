@@ -1075,6 +1075,16 @@ function onStockDone() {
   loadLocations()
   loadHistory()
 }
+// 願望清單「已購買」登記進倉庫後：倉庫載過才重載（沒載過的，之後切進倉庫自然會載新的）
+function afterWishlistStock() {
+  if (inventoryLoaded.value) onStockDone()
+}
+// 願望清單「已購買」選地點用：地點清單還沒載就載一次
+function ensureLocations() {
+  if (locationsLoaded) return
+  locationsLoaded = true
+  loadLocations()
+}
 // 艦隊的「登記船艦資料」（open=data；原本的批量登記已併進來，bulk 也展開它）
 const fleetDataOpen = ref(initPane === 'fleet' && ['data', 'bulk'].includes(openOnMount))
 // 視窗第一次打開才建立裡面的列表（之後留著，關掉再開不會重新載入）
@@ -1812,7 +1822,7 @@ provide('myPlayerPage', {
   VEHICLE_ACQUIRE_OPTIONS, activePane, auecPerUsd, blueprintTypeLabel, blueprintTypeOptions, bpDataOpen,
   confirmDeleteKey, deletingKey, dismantleHits, fleetDataOpen, fleetImportOpen, fmtAuec, fmtAuecPerUsd,
   fmtUsd, formatTs, historyOpen, isGuest, isPhone, itemTypeOptions, itemsBpActive, itemsVehActive, locLabel,
-  locations, nameLabel, openBpMissions, playerAuth, scuLabel, searchBlueprintNames, stockWizardRef,
+  locations, homeLocation, ensureLocations, afterWishlistStock, nameLabel, openBpMissions, playerAuth, scuLabel, searchBlueprintNames, stockWizardRef,
   vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel, warehouseDrawerOpen,
 })
 </script>

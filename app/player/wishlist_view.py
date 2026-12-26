@@ -10,8 +10,9 @@ from src.models import wishlist
 from src.models.inventory import StockError
 
 from app.player.view import (  # noqa: E402
-    app_player, player_required, _self_player_doc,
+    app_player, player_required, _player_identity, _self_player_doc, _self_star_citizen_id,
 )
+from src.models.log import Log
 
 
 @app_player.route('/wishlist', methods=['GET'])
@@ -119,3 +120,45 @@ def delete_my_wishlist(entry_id):
     if not wishlist.remove(player['_id'], entry_id):
         return jsonify({'success': False, 'message': '找不到這筆願望清單'}), 404
     return jsonify({'success': True})
+
+
+@app_player.route('/wishlist/<entry_id>/purchase', methods=['POST'])
+@player_required
+@limiter.limit('60 per minute')
+def purchase_my_wishlist(entry_id):
+    """已購買：艦船登記進艦隊（加標籤、備註）、物品登記進個人倉庫（選地點）；清單扣掉買到的數量，買完就移出。
+    ---
+    tags: [Player]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        schema:
+          properties:
+            quantity:  {type: integer, description: "買到幾個（預設全部）"}
+            register:  {type: boolean, description: "要不要登記到艦隊／倉庫（預設要；商品沒有對應的登記）"}
+            tags:      {type: array, items: {type: string}, description: "艦船：新的每一艘都加上的標籤"}
+            note:      {type: string, description: "備註（艦船寫進艦隊備註、物品寫進倉庫紀錄；預設用願望清單的備註）"}
+            location:  {type: string, description: "物品：放在哪個地點（必填）"}
+            container: {type: string, description: "物品：容器（選填）"}
+    responses:
+      200:
+        description: "{data: {registered: fleet|inventory|null, removed, remaining, quantity, fleet|inventory}}"
+      400:
+        description: 格式錯誤
+      404:
+        description: 找不到（或不是自己的）
+    """
+    player = _self_player_doc()
+    scid = _self_star_citizen_id()
+    try:
+        out = wishlist.purchase(player['_id'], entry_id, request.get_json(silent=True) or {},
+                                scid=scid, actor=_player_identity(scid))
+    except wishlist.WishlistError as err:
+        raise StockError(str(err)) from err
+    if out is None:
+        return jsonify({'success': False, 'message': '找不到這筆願望清單'}), 404
+    where = {'fleet': '艦隊', 'inventory': '倉庫'}.get(out['registered'])
+    Log.create(f'player:{scid}', 'wishlist_purchase',
+               f"願望清單已購買 {out['quantity']} 個" + (f'，登記到{where}' if where else ''), success=True)
+    return jsonify({'success': True, 'data': out})
