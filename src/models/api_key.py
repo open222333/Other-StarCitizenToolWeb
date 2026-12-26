@@ -1,4 +1,5 @@
-"""外部程式用的 API 金鑰（目前只有「寫入新聞」一種權限，見 app/news/view.py 的 POST /news/ingest）。
+"""外部程式用的 API 金鑰：「寫入新聞」（app/news/view.py 的 POST /news/ingest）、「上傳自己解包的資料」
+（app/item/view.py 的 POST /item/scdump/upload，src/scdump.py）。
 
 金鑰長這樣：`sct_` ＋ 40 個十六進位字元，只在建立當下回傳一次；資料庫只存 SHA-256 雜湊
 （跟密碼一樣，資料庫外洩也拿不到可用的金鑰）與前 8 碼（後台列表辨認用）。
@@ -21,7 +22,8 @@ from src.timeutil import iso_utc
 COLLECTION = 'api_keys'
 PREFIX = 'sct_'
 #: 可以給的權限（scope → 說明）
-SCOPES = {'news:write': '寫入新聞（POST /news/ingest）'}
+SCOPES = {'news:write': '寫入新聞（POST /news/ingest）',
+          'scdump:write': '上傳自己解包的遊戲資料（POST /item/scdump/upload，解包助手用）'}
 MAX_NAME = 50
 
 

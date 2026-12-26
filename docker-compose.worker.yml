@@ -24,6 +24,8 @@ services:
       - ./data/ship_images:/app/data/ship_images
       # 軟體下載的檔案（排程「雲端備份」一起上傳到 Google 雲端硬碟，src/cloud_backup.py；只讀）
       - ./data/software:/app/data/software:ro
+      # 自己解包的資料（api 收上傳，同步時 worker 讀，src/scdump.py；只讀）
+      - ./data/scdump:/app/data/scdump:ro
     depends_on:
       # mysql 見 docker-compose.api.yml 同位置的說明
       redis:

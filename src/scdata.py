@@ -489,8 +489,16 @@ def _store_response(url: str, chunks, etag: str, expect: type, label: str):
 def fetch_scunpacked_rows(client: httpx.Client, path: str, expect: type = list):
     """抓 scunpacked-data 的靜態 JSON 檔；path 相對於來源根目錄，例如 'resources/resources.json'。
     來源預設是官方（SCDATA_SCUNPACKED_BASE），官方還沒跟上遊戲改版時可以自動換成同格式的鏡像（src/scunpacked_source.py）。"""
-    from src import scunpacked_source
-    return fetch_json_url(client, f'{scunpacked_source.base(client)}/{path}', expect, label=f'scunpacked {path}')
+    from src import scdump, scunpacked_source
+    base = scunpacked_source.base(client)
+    if base == scunpacked_source.LOCAL_BASE:
+        # 自己解包（後台上傳）的資料：讀伺服器上的檔案；這份沒有這個檔就改抓官方
+        rows = scdump.fetch_local(path, expect)
+        if rows is not None:
+            return rows
+        logger.warning('scdata: 自己解包的資料沒有 %s，改抓官方', path)
+        base = scunpacked_source.MIRRORS['official']['base']
+    return fetch_json_url(client, f'{base}/{path}', expect, label=f'scunpacked {path}')
 
 
 # ─────────────────────────────────────────────── 欄位映射

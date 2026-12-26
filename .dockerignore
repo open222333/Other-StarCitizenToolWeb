@@ -27,6 +27,7 @@ docker/database
 # 不然每次建置都要把可能好幾 GB 的檔案送給 docker、還會打包進 image（COPY . .）
 data/ship_images
 data/software
+data/scdump
 
 # IDE
 .vscode

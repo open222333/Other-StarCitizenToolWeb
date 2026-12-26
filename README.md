@@ -447,6 +447,36 @@ Wiki 那筆被隱藏或下架、或只有補充這筆有 UEX 售價時照常顯�
 解鎖任務數、拆解回收這些 Wiki 才有的留空。Wiki 同步只管自己的（`WIKI_SCOPES['blueprints']`），收錄同一個 uuid 後整筆換成 Wiki 的；
 解包裡不見了的補充藍圖下架（`src/source_merge.py` 的 `supplement_blueprints`）。任務還沒有替代來源。
 
+**自己解包（不用等社群鏡像）**：在裝了遊戲的 Windows 桌機跑「解包助手」（`sc-dump.ps1`），把遊戲資料解包後上傳回網站，
+當成解包資料來源「自己解包（後台上傳）」（鏡像 key `self`；自動模式下跟其他鏡像一樣新時優先用自己的）。
+
+- 準備（一次）：
+  1. 安裝 [Docker Desktop](https://www.docker.com/products/docker-desktop/)（建議也裝 Git）。
+  2. 下載 [unp4k v5.0.5](https://github.com/dolkensp/unp4k/releases/tag/v5.0.5) 的 `unp4k-suite-win-x64` 解壓縮。
+  3. 後台「API 金鑰」建一把權限 `scdump:write` 的金鑰。
+  4. 後台「資料同步排程 › 解包資料來源 › 下載解包助手」（網站網址與要打包的檔案清單已填好）。
+  5. 檔案按右鍵「內容 › 解除封鎖」。
+- 每次改版：
+  1. 遊戲更新完、關掉遊戲。
+  2. 在 PowerShell 執行 `powershell -ExecutionPolicy Bypass -File .\sc-dump.ps1`。第一次會問遊戲資料夾、unp4k 資料夾、工作資料夾與金鑰，金鑰用 Windows 帳號加密存在 `sc-dump.config.json`。
+  3. 腳本會：
+     1. 讀 `LIVE\build_manifest.id` 的版本。
+     2. 下載或更新 [ScDataDumper](https://github.com/octfx/ScDataDumper)。
+     3. 用 unp4k 解出 `*.xml`、`*.ini`、`*.socpak`，再用 unforge 轉換。
+     4. 用 `docker compose exec scdatadumper php cli.php load:data import export` 輸出 JSON。
+     5. 只挑同步會用到的 9 個檔案加上 `_version.json` 壓成 zip。
+     6. 用 `curl.exe` 上傳到 `POST /item/scdump/upload`（`X-API-Key`）。
+  4. 網站收下後馬上派送「翻譯、物品、藍圖、礦物、地點、配裝」同步。
+  5. 大約需要 20～60 分鐘、30 GB 左右的空間，解包的原始檔跑完會刪掉（`-KeepFiles` 保留）。
+  6. 其他參數：`-Version`、`-SkipExtract`、`-SkipDump`、`-NoUpload`、`-NoSync`、`-Reset`。
+- 伺服器端：
+  - zip 只收需要的檔案（防路徑穿越、壓縮炸彈：上傳上限 500 MB、解開上限 4 GB），解到暫存資料夾全部成功才換掉上一份，只留一份。
+  - 存在 `SCDUMP_DIR`（預設 `data/scdump/current/`，compose 掛 `./data/scdump`，api 可寫、worker 唯讀）。
+  - 同步時直接讀檔，用 SHA-256 當 ETag 存進資料庫快取。這份沒有的檔案改抓官方。
+  - nginx 對 `/item/scdump/upload` 放寬 body 上限（跟軟體下載上傳同一個 location）。
+  - 程式在 `src/scdump.py`、`src/scdump_helper.ps1`，API 在 `GET/DELETE /item/scdump`、`GET /item/scdump/helper`。
+- 解包內容屬於遊戲公司，只拿來顯示資料，不要公開散佈原始檔。
+
 ---
 
 ## 快速開始（本機）

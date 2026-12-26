@@ -251,6 +251,8 @@ UNGUARDED_ALLOWLIST = {
     'app_news.list_tags',
     'app_news.get_public',
     'app_news.ingest',
+    # ── 自己解包的資料（app/item/view.py）：解包助手用 API 金鑰上傳（scdump:write，@api_key_required，不是 JWT）──
+    'app_item.upload_scdump',
 
     # ── 自己驗證 refresh token，不需要角色 ───────────────────
     'auth.refresh',

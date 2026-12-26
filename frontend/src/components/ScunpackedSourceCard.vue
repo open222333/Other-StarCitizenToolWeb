@@ -3,6 +3,7 @@
   要從哪裡抓（src/scunpacked_source.py）。官方跟 Wiki API 一起更新，遊戲改版後常常晚好幾天；同格式的社群鏡像
   可能先跟上。「自動」挑遊戲版本最新的；「新版本優先」開著時，解包比 Wiki 新就讓多來源合併先用解包的值。
   換來源後，下一次同步礦物、地點、艦船配件、藍圖、翻譯時才會用新的資料。
+  下面的「自己解包」（ScdumpPanel.vue）：桌機跑解包助手上傳的資料，也是其中一個來源。
 -->
 <template>
   <div class="card border-0 shadow-sm mb-3">
@@ -51,6 +52,7 @@
           </tbody>
         </table>
       </template>
+      <ScdumpPanel :can-write="canWrite" @changed="onDumpChanged" />
     </div>
   </div>
 </template>
@@ -61,6 +63,7 @@ import { itemApi } from '@/api'
 import { toast } from '@/utils/toast'
 import SfChoice from '@/components/SfChoice.vue'
 import SfToggle from '@/components/SfToggle.vue'
+import ScdumpPanel from '@/components/ScdumpPanel.vue'
 
 const props = defineProps({ canWrite: { type: Boolean, default: false } })
 // 選擇或版本變了：通知排程頁重新讀上游 API 表（「資料版本」欄）
@@ -105,6 +108,14 @@ async function check() {
   info.value = body.data
   emit('changed')
   toast(`已檢查：使用 ${body.data.last_choice?.label || '官方'}`, 'success')
+}
+
+// 刪掉自己解包的那一份：重新選來源（不然表格還顯示舊的選擇）
+async function onDumpChanged() {
+  const res = await itemApi.checkScunpackedSource()
+  const body = res ? await res.json().catch(() => null) : null
+  if (res?.ok && body?.success) info.value = body.data
+  emit('changed')
 }
 
 onMounted(load)

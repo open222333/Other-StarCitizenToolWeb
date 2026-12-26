@@ -151,6 +151,13 @@ const examples = computed(() => ({
 
 # 一次多則：送陣列（最多 50 則）。同一個 source_url 再送一次＝更新。
 # 回應：{"success": true, "data": {"created": ["…id"], "updated": []}}`,
+  'scdump:write': `# 通常不用自己呼叫：後台「資料同步排程 › 解包資料來源」下載解包助手（sc-dump.ps1），第一次執行時貼上這把金鑰
+# zip 裡放 ScDataDumper 輸出的 JSON（ships.json、ship-items.json、labels.json…）和 _version.json（{"version": "5.0.1"}）
+curl -X POST ${window.location.origin}/item/scdump/upload \\
+  -H "X-API-Key: ${newKey.value?.key || 'sct_你的金鑰'}" \\
+  -F "file=@sc-dump.zip" -F "sync=1"
+
+# sync=1：收完馬上同步翻譯、物品、藍圖、礦物、地點、配裝`,
 }))
 </script>
 

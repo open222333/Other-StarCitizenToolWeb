@@ -32,6 +32,8 @@ services:
       - ./data/ship_images:/app/data/ship_images
       # 軟體下載上傳的檔案（後台「工具網站 › 軟體下載」，src/models/software.py；web 容器唯讀掛同一個資料夾）
       - ./data/software:/app/data/software
+      # 自己解包的資料（解包助手上傳，後台「資料同步排程 › 解包資料來源」，src/scdump.py；worker 唯讀掛同一個資料夾）
+      - ./data/scdump:/app/data/scdump
     depends_on:
       # mysql 不在這裡 —— 專案沒有任何程式 import src.mysql，
       # 而 mysql 服務已改成要 --profile mysql 才啟用（見 docker-compose.db.yml）。

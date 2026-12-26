@@ -151,6 +151,8 @@ Claude outputs/
 # macOS Finder 產生的檔案
 .DS_Store
 /data/software/
+# 自己解包的資料（解包助手上傳，src/scdump.py）
+/data/scdump/
 
 # 待辦事項存在 doc/todo 分支（main 不追蹤；本機檔案給排程與檢查寫）
 /待辦事項.md

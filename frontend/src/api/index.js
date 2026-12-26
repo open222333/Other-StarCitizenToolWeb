@@ -424,6 +424,10 @@ export const itemApi = {
   scunpackedSource:      ()     => apiFetch('/item/scunpacked-source'),
   setScunpackedSource:   (data) => apiFetch('/item/scunpacked-source', { method: 'PUT', body: JSON.stringify(data || {}) }),
   checkScunpackedSource: ()     => apiFetch('/item/scunpacked-source/check', { method: 'POST' }),
+  // 自己解包的資料（src/scdump.py）：目前那一份、刪除、下載解包助手（填好這個網站的網址）
+  scdump:                ()     => apiFetch('/item/scdump'),
+  deleteScdump:          ()     => apiFetch('/item/scdump', { method: 'DELETE' }),
+  scdumpHelper:          (server) => apiFetch(`/item/scdump/helper?server=${encodeURIComponent(server)}`),
   // UEX API token（只有 admin）：GET 只回有沒有設定與末 4 碼；PUT {token}，空字串 = 清掉改用環境變數
   uexToken:      ()          => apiFetch('/item/sync-uex-token'),
   setUexToken:   (token)     => apiFetch('/item/sync-uex-token', { method: 'PUT', body: JSON.stringify({ token }) }),

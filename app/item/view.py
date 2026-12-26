@@ -10,7 +10,7 @@ import re
 
 import hashlib
 
-from flask import Blueprint, current_app, jsonify, make_response, request
+from flask import Blueprint, current_app, g, jsonify, make_response, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
@@ -21,6 +21,7 @@ from src.models.item_stats import describe as describe_item
 from src.models.mission import Faction, Mission
 from src.models.inventory import uscu_to_scu
 from src.models.app_setting import ItemTypeGroups, ManufacturerColors
+from src.models import api_key
 from src.models.log import Log
 from src.models.sync_schedule import (JOB_KEYS, SCHEDULE_TZ, SyncJobs, SyncScheduleError,
                                       order_jobs)
@@ -1493,6 +1494,118 @@ def check_scunpacked_source():
     with httpx.Client(follow_redirects=True) as client:
         scunpacked_source.choose(client, force=True)
     return jsonify({'success': True, 'data': scunpacked_source.describe()})
+
+
+# ── 自己解包的資料（src/scdump.py）：桌機跑解包助手上傳，當成一個解包資料來源 ──
+
+@app_item.route('/scdump', methods=['GET'])
+@admin_api(*READ_ROLES)
+def get_scdump():
+    """自己解包的資料目前那一份：版本、上傳時間、檔案、缺哪些檔。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "{uploaded, version, patch, uploaded_at, uploaded_by, files: [{path, size}], missing, needed, sync_jobs}"
+    """
+    from src import scdump
+    return jsonify({'success': True, 'data': {**scdump.status(), 'needed': scdump.needed_files(),
+                                              'sync_jobs': scdump.sync_jobs()}})
+
+
+@app_item.route('/scdump', methods=['DELETE'])
+@admin_api(*WRITE_ROLES)
+def delete_scdump():
+    """刪掉自己解包的那一份（之後的同步改用其他來源）。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: 已刪除
+      404:
+        description: 本來就沒有
+    """
+    from src import scdump
+    if not scdump.delete():
+        return jsonify({'success': False, 'message': '還沒有上傳過'}), 404
+    Log.create(get_jwt_identity(), 'delete_scdump', '刪除自己解包的資料', success=True)
+    return jsonify({'success': True, 'data': scdump.status()})
+
+
+@app_item.route('/scdump/upload', methods=['POST'])
+@limiter.limit('10 per hour')
+@api_key.api_key_required('scdump:write')
+def upload_scdump():
+    """解包助手上傳：標頭 `X-API-Key: sct_…`（權限 scdump:write），multipart 欄位 file＝zip
+    （ScDataDumper 輸出的 JSON＋`_version.json`）。sync＝1 時收完順便派送用到解包資料的同步項目。
+    ---
+    tags: [Item]
+    consumes: [multipart/form-data]
+    parameters:
+      - {in: formData, name: file, type: file, required: true}
+      - {in: formData, name: sync, type: string, description: "1＝收完馬上同步"}
+    responses:
+      200:
+        description: "{data: 狀態（同 GET /item/scdump）, dispatched, skipped}"
+      400:
+        description: 檔案格式不對
+      401:
+        description: 沒帶金鑰
+      403:
+        description: 金鑰無效或沒有 scdump:write 權限
+    """
+    from src import scdump
+    request.max_content_length = scdump.MAX_UPLOAD_BYTES + 1024 * 1024
+    upload = request.files.get('file')
+    if not upload or not upload.filename:
+        return jsonify({'success': False, 'message': '請用 file 欄位上傳 zip'}), 400
+    by = f'api:{g.api_key.get("name")}'
+    try:
+        data = scdump.save_upload(upload.stream, by)
+    except scdump.ScdumpError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    sent, skipped = [], []
+    if request.form.get('sync') in ('1', 'true', 'yes'):
+        from tasks.scdata_sync import dispatch_jobs
+        try:
+            sent, skipped = dispatch_jobs(scdump.sync_jobs(), by=by)
+        except Exception:  # noqa: BLE001 — 派送失敗不影響上傳
+            current_app.logger.exception('scdump: 派送同步失敗')
+    Log.create(by, 'upload_scdump', f"上傳自己解包的資料 {data['version']}（{len(data['files'])} 個檔案）"
+               + (f"，同步：{'、'.join(sent)}" if sent else ''), success=True)
+    return jsonify({'success': True, 'data': data, 'dispatched': sent, 'skipped': skipped})
+
+
+@app_item.route('/scdump/helper', methods=['GET'])
+@admin_api(*READ_ROLES)
+def download_scdump_helper():
+    """下載解包助手（Windows PowerShell 腳本），網站網址與要打包的檔案清單已經填好。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: query, name: server, type: string, description: "網站網址（例如 https://example.com），預設是這次請求的網址"}
+    responses:
+      200:
+        description: sc-dump.ps1
+      400:
+        description: 網址格式不對
+    """
+    from src import scdump
+    server = (request.args.get('server') or request.host_url).strip().rstrip('/')
+    try:
+        body = scdump.helper_script(server)
+    except scdump.ScdumpError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    resp = make_response(body)
+    resp.headers['Content-Type'] = 'application/octet-stream'
+    resp.headers['Content-Disposition'] = 'attachment; filename="sc-dump.ps1"'
+    return resp
 
 
 def _provider_versions() -> dict:
