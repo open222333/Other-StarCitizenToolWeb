@@ -121,7 +121,7 @@ const anyBuyable = computed(() => props.items.some(it => it.buyable))
 const anyCraftable = computed(() => props.items.some(it => it.blueprint))
 const groups = computed(() => filterGroups(props.items, lo.typeLabel))
 const main = computed(() => mainType(props.items, picked.type))
-// 最後一欄是價格（UEX 最低購買價，買不到是「—」）
+// 最後一欄是價格（最低購買價，查無購買地點是「—」）
 const PRICE_COL = { key: 'price', label: '價格 aUEC', get: it => it.price ?? null, fmt: v => (v == null ? '—' : Math.round(v).toLocaleString('en-US')) }
 const cols = computed(() => [...columnsFor(main.value, lo.primary), PRICE_COL])
 const placeholder = computed(() => `搜尋 ${[props.slotText, main.value ? lo.typeLabel([main.value]) : '配件'].filter(Boolean).join(' ')}…`)

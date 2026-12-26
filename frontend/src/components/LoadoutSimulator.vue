@@ -53,7 +53,7 @@
             </div>
           </div>
 
-          <!-- 購物車：可購買的配件算總價（UEX 最低購買價）；買不到的標出來（可製作的看藍圖） -->
+          <!-- 購物車：可購買的配件算總價（最低購買價）；查無購買地點的標出來（可製作的看藍圖） -->
           <div :class="[cardClass, 'lo-card']">
             <div class="card-body">
               <div class="d-flex align-items-center mb-2">
@@ -71,8 +71,8 @@
                 <div class="lo-cart__line">
                   <span class="lo-cart__meta">
                     <template v-if="r.price != null">{{ fmtAuec(r.price) }}</template>
-                    <template v-else-if="r.it?.blueprint"><i class="bi bi-hammer me-1"></i>買不到 · 可製作</template>
-                    <template v-else-if="r.it">買不到</template>
+                    <template v-else-if="r.it?.blueprint"><i class="bi bi-hammer me-1"></i>查無購買地點 · 可製作</template>
+                    <template v-else-if="r.it">查無購買地點</template>
                   </span>
                   <span class="lo-cart__qty">
                     <button type="button" class="btn btn-sm btn-secondary" :aria-label="`減少 ${r.it ? itemLabel(r.it) : ''}`" @click="setCartQty(r.id, r.qty - 1)">
@@ -85,7 +85,7 @@
                 </div>
               </div>
               <div v-if="cartRows.length" class="lo-cart__total">
-                <span>合計<span v-if="cartMissing" class="lo-muted ms-1">（{{ cartMissing }} 種買不到，不算）</span></span>
+                <span>合計<span v-if="cartMissing" class="lo-muted ms-1">（{{ cartMissing }} 種查無購買地點，不算）</span></span>
                 <b>{{ fmtAuec(cartTotal) }}</b>
               </div>
             </div>

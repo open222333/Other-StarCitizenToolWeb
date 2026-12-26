@@ -1,6 +1,7 @@
 <!--
   配裝模擬的配件詳細（跳出視窗，LoadoutSimulator 打開）：三個分頁
-  - 購買：UEX 購買地點與價格（components/ItemPriceDetail.vue）
+  - 購買：遊戲內商店（終端）名稱、地點與價格（components/ItemPriceDetail.vue；價格是玩家回報到 UEX 的，
+    UEX 價格表沒有時用 Wiki 內嵌的；都沒有寫「查無購買地點」，不代表遊戲裡買不到）
   - 藍圖：可製作的配件，列配方材料、是否預設可用、登記（BlueprintRegisterButton）、解鎖任務（點開 BlueprintMissionsModal）
   - 品質：可製作的配件調每個部位的材料品質（0–1000，拉條共用 QualitySlider），列配方、各部位加成與實際數值；
     底部一次設定全部部位（MIN＝各部位能用的最低品質）；不可製作的固定 Q500
@@ -18,7 +19,7 @@
             item.name_zh && item.name_zh !== item.name ? item.name : ''].filter(x => x && x !== '—').join(' · ') }}</div>
           <div class="d-flex flex-wrap gap-1 mt-1">
             <span v-if="item.buyable" class="lim-tag lim-tag--buy"><i class="bi bi-cart3 me-1"></i>可購買 · 最低 {{ fmtAuec(item.price) }}</span>
-            <span v-else class="lim-tag">買不到</span>
+            <span v-else class="lim-tag">查無購買地點</span>
             <span v-if="item.blueprint" class="lim-tag lim-tag--craft"><i class="bi bi-hammer me-1"></i>可製作 · Q{{ avg }}</span>
             <span v-else class="lim-tag"><i class="bi bi-lock-fill me-1"></i>不可製作 · Q500</span>
           </div>
@@ -37,7 +38,7 @@
       <!-- 購買 -->
       <div v-if="tab === 'buy'">
         <ItemPriceDetail v-if="item.buyable" :key="item.id" :item-uuid="item.id" :fetcher="fetcher" player buy-only />
-        <div v-else class="lim-empty">UEX 沒有這個配件的販售資料<template v-if="item.blueprint">，可以自己製作（看「藍圖」）</template>。</div>
+        <div v-else class="lim-empty">查無購買地點<template v-if="item.blueprint">，可以自己製作（看「藍圖」）</template>。</div>
       </div>
 
       <!-- 藍圖 -->

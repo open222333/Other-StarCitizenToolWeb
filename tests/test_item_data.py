@@ -109,6 +109,26 @@ def test_uex_prices_falls_back_to_wiki(client, auth_headers):
     assert body['source'] == 'wiki' and body['data']['buy'][0]['terminal']['place'] == 'Lorville'
 
 
+def test_wiki_fallback_location_path_and_loadout_price(client, auth_headers):
+    """Wiki 內嵌的購買價：地點帶星系／行星、更新時間換成 unix 秒；配裝模擬的「可購買／最低價」也看它
+    （UEX 價格表沒有購買價時，雷達、飛彈很多只有內嵌的）。"""
+    from src.models import loadout, uex_item_price
+    get_db()['item_master'].insert_one({'_id': 'rad', 'name': 'Radar', 'is_current': True, 'raw': {'uex_prices': {
+        'purchase': [{'price_buy': 900, 'terminal_id': 114, 'terminal_name': "Dumper's Area 18",
+                      'date_updated': '2026-12-19T07:49:12+00:00',
+                      'starmap_location': {'name': 'Area18', 'parent_name': 'ArcCorp', 'star_system_name': 'Stanton'}},
+                     {'price_buy': 700, 'terminal_name': 'Platinum Bay', 'starmap_location': {'name': 'Port Tressler'}},
+                     {'price_buy': 0, 'terminal_name': 'Free'}]}}})
+    buy = client.get('/item/rad/uex-prices', headers=auth_headers).get_json()['data']['buy']
+    assert [b['price'] for b in buy] == [700, 900]
+    t = buy[1]['terminal']
+    assert t['location'] == ['Stanton', 'ArcCorp', 'Area18'] and t['planet'] == 'ArcCorp' and t['id'] == '114'
+    assert buy[1]['date_modified'] == 1797666552 and buy[0]['date_modified'] is None
+    assert uex_item_price.buy_summary_map(['rad', 'nope']) == {'rad': {'buy_min': 700, 'buy_count': 2}}
+    rows = loadout.annotate([{'id': 'rad'}, {'id': 'nope'}])
+    assert (rows[0]['price'], rows[0]['buyable']) == (700, True) and (rows[1]['price'], rows[1]['buyable']) == (None, False)
+
+
 def test_visibility_toggle_items(client, auth_headers, items):
     res = client.put('/item/visibility/items/c', json={'player_visible': True}, headers=auth_headers)
     assert res.status_code == 200 and res.get_json()['data']['player_visible'] is True

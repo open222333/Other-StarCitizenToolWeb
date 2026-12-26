@@ -171,13 +171,11 @@ def items(types=None, ids=None) -> list:
 
 def annotate(rows: list) -> list:
     """配件附上取得方式（配件的 UUID 跟 Wiki 物品主檔、藍圖的產出物同一套）：
-    price＝UEX 最低購買價（aUEC，買不到是 None）、buyable、blueprint＝做得出這個配件的藍圖 UUID（沒有是 None）。
+    price＝最低購買價（aUEC；UEX 價格表，沒有再看 Wiki 內嵌的 UEX 購買價；查無購買地點是 None）、buyable、blueprint＝做得出這個配件的藍圖 UUID（沒有是 None）。
     配裝模擬用來標「可購買／可製作」、算購物車；可製作的才能調品質（見 frontend/src/utils/loadoutCraft.js）。"""
     if not rows:
         return rows
-    tmp = [{'_id': d['id']} for d in rows]
-    uex_item_price.attach_summaries(tmp)
-    price = {t['_id']: (t.get('uex_price') or {}).get('buy_min') for t in tmp}
+    price = {k: v['buy_min'] for k, v in uex_item_price.buy_summary_map([d['id'] for d in rows]).items()}
     bp = {}
     for b in get_db()['blueprint_master'].find(
             {'output_item_uuid': {'$in': [d['id'] for d in rows]}, 'is_current': True},

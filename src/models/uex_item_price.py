@@ -9,6 +9,8 @@ UEX 沒有這個物品的價格時，退回 Wiki API 內嵌在 item_master.raw.u
 （舊的 /item/<id>/prices 跟 Discord bot 也是這樣，見 ItemMaster.prices）。
 """
 
+from typing import Optional
+
 from src.models.uex_commodity_price import TERMINALS, _id_variants, _num, terminal_summary
 from src.mongo import get_db
 
@@ -62,10 +64,14 @@ def prices_for(item_id: str) -> dict:
         price = _num(r.get('price_buy'))
         if not price or price <= 0:
             continue
-        place = (r.get('starmap_location') or {}).get('name')
-        buy.append({'terminal': {'id': None, 'name': r.get('terminal_name') or '', 'star_system': None,
-                                 'planet': None, 'place': place, 'location': [place] if place else []},
-                    'price': price, 'date_modified': None})
+        loc = r.get('starmap_location') or {}
+        place, system, parent = loc.get('name'), loc.get('star_system_name'), loc.get('parent_name')
+        path = [x for x in dict.fromkeys((system, parent, place)) if x]
+        buy.append({'terminal': {'id': str(r['terminal_id']) if r.get('terminal_id') is not None else None,
+                                 'name': r.get('terminal_name') or '', 'star_system': system or None,
+                                 'planet': parent if parent and parent != system else None, 'place': place,
+                                 'location': path},
+                    'price': price, 'date_modified': _unix(r.get('date_updated'))})
     buy.sort(key=lambda x: x['price'])
     return {'buy': buy, 'sell': [], 'source': 'wiki' if buy else None}
 
@@ -85,6 +91,38 @@ def attach_summaries(rows: list) -> list:
             'sell_max': max(sells) if sells else None, 'sell_count': len(sells),
         } if (buys or sells) else None
     return rows
+
+
+def _unix(value) -> Optional[int]:
+    """'2026-12-19T07:49:12+00:00' → unix 秒（跟 UEX 價格表的 date_modified 一樣）；讀不懂回 None。"""
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(str(value).replace('Z', '+00:00')).timestamp())
+    except (TypeError, ValueError):
+        return None
+
+
+def _embedded_buys(raw: dict) -> list:
+    """Wiki 物品 raw 內嵌的 UEX 購買價（raw.uex_prices.purchase）→ 大於 0 的 price_buy。"""
+    purchase = ((raw or {}).get('uex_prices') or {}).get('purchase') or []
+    return [n for n in (_num(r.get('price_buy')) for r in purchase if isinstance(r, dict)) if n and n > 0]
+
+
+def buy_summary_map(item_ids) -> dict:
+    """{物品 id: {buy_min, buy_count}}（只放買得到的）。先看 UEX 價格表；表裡沒有購買價的，
+    再看 Wiki 物品內嵌的 UEX 購買價（同 prices_for 的退回規則；雷達、飛彈很多只有內嵌的）。"""
+    ids = [str(i) for i in dict.fromkeys(item_ids or []) if i]
+    rows = attach_summaries([{'_id': i} for i in ids])
+    out = {r['_id']: {'buy_min': r['uex_price']['buy_min'], 'buy_count': r['uex_price']['buy_count']}
+           for r in rows if (r.get('uex_price') or {}).get('buy_min')}
+    missing = [i for i in ids if i not in out]
+    if missing:
+        from src.models import item_raw
+        for item_id, raw in item_raw.many(missing, ['uex_prices']).items():
+            buys = _embedded_buys(raw)
+            if buys:
+                out[item_id] = {'buy_min': min(buys), 'buy_count': len(buys)}
+    return out
 
 
 def priced_ids(item_ids) -> set:
