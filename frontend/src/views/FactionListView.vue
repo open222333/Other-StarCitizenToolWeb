@@ -4,7 +4,7 @@
   資料是 faction_master（tasks/scdata_sync.py 從 Star Citizen Wiki API 同步，
   列表再逐筆補 /factions/<uuid> 明細），約 64 筆，一次載入、篩選在前端做。
   任務數由本地任務資料庫統計（GET /mission/factions）。點一列展開介紹、
-  聲望階級與它發布的任務（GET /mission/factions/<uuid>）。
+  聲望階級與它發布的任務（GET /mission/factions/<uuid>，任務後面是完成後的聲望）。
 
   中文：名稱與介紹欄位是同步時從翻譯包同前綴的 RepUI 條目比對好的 *_zh
   （見 src/sc_zh.py 的 faction_texts_zh）。
@@ -128,6 +128,9 @@
                             <li v-for="m in detail.missions" :key="m._id">
                               <RouterLink :to="{ path: adminPath('/missions'), query: { id: m._id } }">{{ zhPair(m.title, m.title_zh) }}</RouterLink>
                               <span v-if="m.blueprint_count" class="badge text-bg-primary ms-1">{{ m.blueprint_count }}</span>
+                              <span v-for="(r, i) in m.reputation_gained || []" :key="i" class="small fw-semibold ms-1 text-nowrap"
+                                :class="Number(r.amount) < 0 ? 'text-danger' : 'text-success'">{{ fmtRep(r.amount) }}<span
+                                  v-if="r.faction_uuid && r.faction_uuid !== f._id" class="text-muted fw-normal">（{{ r.faction }}）</span></span>
                             </li>
                           </ul>
                         </div>
@@ -163,7 +166,7 @@ import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { matchVisible, VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
-import { fmtInt, zhPair } from '@/utils/mission'
+import { fmtInt, fmtRep, zhPair } from '@/utils/mission'
 
 const route = useRoute()
 

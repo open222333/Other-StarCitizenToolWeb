@@ -653,7 +653,7 @@ class Faction:
         doc['missions'] = list(get_db()[MISSION_COLLECTION].find(
             add_visibility_filter({'is_current': True, 'faction_uuid': faction_id}, visible_only=visible_only),
             {'title': 1, 'title_zh': 1, 'reward_scope': 1, 'has_blueprints': 1,
-             'blueprint_uuids': 1, 'illegal': 1},
+             'blueprint_uuids': 1, 'illegal': 1, 'reputation_gained': 1},
         ).sort('title_lower', ASCENDING))
         for m in doc['missions']:
             m['blueprint_count'] = len(m.pop('blueprint_uuids', None) or [])

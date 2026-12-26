@@ -5,6 +5,7 @@
   每一階底下是「要到這個階級才能接」的任務（任務的 min_standing_name 對階級名稱，
   GET /mission/factions/<id>/reputation）；沒有門檻的、門檻對不到階級表的各自一組。
   點任務展開細節（MissionDetail：說明、條件、報酬、聲望異動、冷卻、聲望門檻、獎勵藍圖登記狀況）。
+  每個任務列出完成後的聲望（這個勢力的只寫數字，給別的勢力的加名稱）。
   任務的藍圖欄比照任務列表：任務會給的藍圖自己已登記幾張（預設可用的視同已登記）。
 -->
 <template>
@@ -55,6 +56,7 @@
                     <th>類型</th>
                     <th class="d-none d-md-table-cell">星系</th>
                     <th class="text-end">報酬</th>
+                    <th class="text-end">聲望</th>
                     <th class="text-end pe-3">藍圖</th>
                   </tr>
                 </thead>
@@ -73,6 +75,14 @@
                     <td data-label="類型">{{ m.reward_scope ? typeLabel(m.reward_scope) : '—' }}</td>
                     <td class="d-none d-md-table-cell" data-label="星系">{{ (m.star_systems || []).map(systemLabel).join('、') || '—' }}</td>
                     <td class="text-end text-nowrap" data-label="報酬">{{ rewardLabel(m) }}</td>
+                    <!-- 完成後的聲望：這個勢力的只寫數字，給別的勢力的後面加勢力名稱 -->
+                    <td class="text-end" data-label="聲望">
+                      <div v-for="(r, i) in m.reputation_gained || []" :key="i" class="text-nowrap">
+                        <span class="fw-semibold" :class="Number(r.amount) < 0 ? 'sf-bad' : 'sf-good'">{{ fmtRep(r.amount) }}</span>
+                        <span v-if="!isThisFaction(r)" class="small text-muted ms-1">{{ repFactionLabel(r.faction) }}</span>
+                      </div>
+                      <span v-if="!m.reputation_gained?.length" class="text-muted">—</span>
+                    </td>
                     <td class="text-end text-nowrap pe-3" data-label="藍圖">
                       <span v-if="bp.poolSize && registeredUuids === null">{{ bp.poolSize }} 種</span>
                       <span v-else-if="bp.poolSize" class="fw-semibold"
@@ -81,7 +91,7 @@
                     </td>
                   </tr>
                   <tr v-if="openMission === m._id" class="sf-stack__detail">
-                    <td colspan="5" class="fr-detail">
+                    <td colspan="6" class="fr-detail">
                       <div class="sf-sheet__head sf-stack__sheet-head">
                         <h3 class="sf-sheet__title">{{ m.title_zh || m.title }}</h3>
                         <button type="button" class="btn btn-sm btn-secondary" aria-label="關閉" @click="openMission = ''"><i class="bi bi-x-lg"></i></button>
@@ -107,7 +117,7 @@ import AutocompleteField from '@/components/AutocompleteField.vue'
 import MissionDetail from '@/components/MissionDetail.vue'
 import SfState from '@/components/SfState.vue'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
-import { fmtInt, rewardLabel } from '@/utils/mission'
+import { fmtInt, fmtRep, rewardLabel } from '@/utils/mission'
 import { loadTranslations, translate } from '@/utils/translations'
 import { repRankZh, repScopeLabel } from '@/utils/repLabel'
 
@@ -151,6 +161,13 @@ function factionName(f) {
   return f.name_zh ? `${f.name_zh}（${f.name}）` : (translate('faction', f.name) || f.name)
 }
 function typeLabel(s) { return translate('mission_type', s) || s }
+/** 聲望異動是不是給目前這個勢力（有 uuid 比 uuid，沒有就比英文名稱） */
+function isThisFaction(r) {
+  const f = data.value?.faction
+  if (!f) return false
+  return r.faction_uuid ? r.faction_uuid === f._id : (!r.faction || r.faction === f.name)
+}
+function repFactionLabel(name) { return translate('faction', name) || name || '' }
 function systemLabel(s) { return translate('location', s) || s }
 
 const registered = computed(() => new Set(props.registeredUuids || []))

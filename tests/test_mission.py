@@ -247,9 +247,12 @@ def test_faction_counts(missions):
     assert (rows['f1']['mission_count'], rows['f1']['blueprint_mission_count']) == (2, 1)
     assert (rows['f3']['mission_count'], rows['f3']['blueprint_mission_count']) == (0, 0)
     assert 'raw' not in rows['f1']
+    get_db()['mission_master'].update_one({'_id': 'm1'}, {'$set': {'reputation_gained': [
+        {'faction': 'Faction One', 'faction_uuid': 'f1', 'amount': 250}]}})
     doc = Faction.get('f1')
     assert [m['_id'] for m in doc['missions']] == ['m1', 'm3']
     assert doc['missions'][0]['blueprint_count'] == 1
+    assert doc['missions'][0]['reputation_gained'][0]['amount'] == 250, '後台勢力的任務清單顯示完成後的聲望'
 
 
 def test_faction_hides_invisible_missions_for_players(missions):
