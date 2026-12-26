@@ -424,13 +424,22 @@ _VARIANT_RE = re.compile(r'_(tier_\d+|temp|boarded|display|collector|fw_\d+|tsg|
                          r'wreck|template|stealth|military|indust|gs)(_|$)', re.I)
 
 
+#: 模組船換上模組的變體（class_name 結尾 _TEMP_<模組>），以及模組名稱的中文
+_MODULE_RE = re.compile(r'_TEMP_([A-Za-z]+)$')
+MODULE_ZH = {'cargo': '貨運模組', 'medical': '醫療模組', 'refinery': '精煉模組', 'mining': '採礦模組',
+             'salvage': '打撈模組', 'hangar': '機庫模組'}
+#: 模組版至少要比本體多這麼多貨艙才另外列（醫療模組只多 4 SCU，不列）
+MODULE_MIN_EXTRA_SCU = 32
+
+
 def _ship_zh(r: dict):
     return vehicle_name_zh(r.get('class_name') or '', r.get('name') or '')
 
 
 def ships() -> list:
     """有量子引擎的太空船。同名的只留一筆：玩家載具主檔（vehicle_master）有的優先，再來是沒有變體尾巴、
-    class_name 最短的（例如 RSI_Apollo_Medivac 而不是 RSI_Apollo_Medivac_Tier_1）。"""
+    class_name 最短的（例如 RSI_Apollo_Medivac 而不是 RSI_Apollo_Medivac_Tier_1）。
+    例外：模組船換上模組後貨艙比較大的（銀河的貨運模組）另外列，名稱加「（貨運模組）」。"""
     db = get_db()
     rows = list(db['ship_nav_master'].find({'is_current': {'$ne': False}}, SHIP_FIELDS))
     known_ids, known_cls = set(), set()
@@ -444,12 +453,27 @@ def ships() -> list:
         known = r['_id'] in known_ids or cls.lower() in known_cls
         return (not known, bool(_VARIANT_RE.search(cls)), len(cls), cls)
 
-    best = {}
+    best, groups = {}, {}
     for r in sorted(rows, key=rank):
         key = (r.get('name') or r.get('class_name') or '').strip().lower()
-        if key and key not in best:
-            best[key] = r
+        if key:
+            best.setdefault(key, r)
+            groups.setdefault(key, []).append(r)
     out = [_ship_row(r, _ship_zh(r)) for r in best.values()]
+    # 模組船（例如銀河：RSI_Galaxy_TEMP_Cargo 換上貨運模組 720 SCU）跟本體同名，上面只留了本體；
+    # 換了模組貨艙比本體大很多的（至少多 MODULE_MIN_EXTRA_SCU）另外列一筆，名稱加上模組
+    for key, group in groups.items():
+        base = best[key]
+        for r in group:
+            m = _MODULE_RE.search(r.get('class_name') or '')
+            if r is base or not m or (r.get('cargo_scu') or 0) - (base.get('cargo_scu') or 0) < MODULE_MIN_EXTRA_SCU:
+                continue
+            module = m.group(1)
+            zh = _ship_zh(r) or _ship_zh(base)
+            module_zh = MODULE_ZH.get(module.lower(), module)
+            row = _ship_row(r, f'{zh}（{module_zh}）' if zh else None)
+            row['name'] = f"{row['name']} - {module} Module"
+            out.append(row)
     out.sort(key=lambda r: r['name'].lower())
     return out
 
