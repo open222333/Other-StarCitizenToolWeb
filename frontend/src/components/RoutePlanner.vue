@@ -275,19 +275,19 @@
               <span v-if="current.warnings.includes('step_over_range')" class="sf-chip sf-chip--warn">單段超過可達距離</span>
             </div>
             <!-- 顯示方式／排列方向／貨物規劃（components/RouteViewBar.vue，跟合約分配共用） -->
-            <RouteViewBar v-model:view="view" v-model:flow-dir="flowDir" v-model:cargo-on="cargoPlanOn" id-prefix="rp">
+            <RouteViewBar v-model:view="shownView" v-model:flow-dir="flowDir" v-model:cargo-on="cargoPlanOn" id-prefix="rp">
               <!-- 這趟的船：看貨艙網格、算貨櫃怎麼拆（總量預設帶船的貨艙容量） -->
               <div class="ms-auto d-flex flex-wrap gap-2">
                 <CargoGridButton v-if="result.ship?.id" :vehicle-uuid="result.ship.id" :name="shipLabel(result.ship)" />
                 <CrateCalcButton :total="Number(result.ship?.cargo_scu) || 0" />
               </div>
             </RouteViewBar>
-            <RouteMap3D v-if="view === 'map'" :plan="current" :map="result.map || {}" />
-            <RouteFlowView v-if="view === 'flow'" v-model:visited="visited" :plan="current" :direction="flowDir"
+            <RouteMap3D v-if="shownView === 'map'" :plan="current" :map="result.map || {}" />
+            <RouteFlowView v-if="shownView === 'flow'" v-model:visited="visited" :plan="current" :direction="flowDir"
               :fuel-capacity="result.ship.qt_fuel_capacity" :cargo-on="cargoPlanOn && !SHOW_CARGO" :stop-cargo="stopCargo"
               :cargo-capacity="Number(result.ship?.cargo_scu) || 0" />
             <div v-if="reorderError" class="alert alert-warning py-2 mb-2" role="alert">{{ reorderError }}</div>
-            <RouteLegsTable :hide-table="view !== 'table'" v-model:visited="visited" :plan="current"
+            <RouteLegsTable :hide-table="shownView !== 'table'" v-model:visited="visited" :plan="current"
               :fuel-capacity="result.ship.qt_fuel_capacity" :show-load="SHOW_CARGO" :reorderable="!SHOW_CARGO && !reordering"
               :replannable="!SHOW_CARGO" :replanning="reordering" :places="base.places.value"
               :cargo-on="cargoPlanOn && !SHOW_CARGO" v-model:stop-cargo="stopCargo" :seed-cargo="seedCargo"
@@ -368,6 +368,12 @@ const saved = readStored(STORAGE_KEY)
 // 顯示方式：航段表、總覽（一頁看完整條航線，滑鼠移上去看細節；預設）、3D 星圖；選過的記在這台瀏覽器
 const view = ref(viewOr(saved.view))
 const flowDir = ref(flowDirOr(saved.flowDir))
+// 打開分享網址時一律先看「總覽」（不改掉這台瀏覽器記住的顯示方式；自己切換顯示方式後就照選的）
+const sharedView = ref('')
+const shownView = computed({
+  get: () => sharedView.value || view.value,
+  set: (v) => { sharedView.value = ''; view.value = v },
+})
 const start = reactive(newPlace(saved.start))
 const endPlace = reactive(newPlace(saved.end))
 const endMode = ref(['none', 'start', 'fixed'].includes(saved.endMode) ? saved.endMode : 'none')
@@ -483,9 +489,9 @@ function applyRoute(d) {
   resetResult()
 }
 // 我的路線、匯入 JSON 設定檔（components/PlanJsonIO.vue）共用：換掉整份表單；顯示偏好（顯示方式、跳出視窗）不跟著走
-function loadRoute(d) { applyRoute(d) }
+function loadRoute(d) { sharedView.value = ''; applyRoute(d) }
 
-// ── 分享網址（?r=代碼）：讀快照 → 表單有東西先問 → 填入並自動規劃；處理完把 r 從網址拿掉 ──
+// ── 分享網址（?r=代碼）：讀快照 → 表單有東西先問 → 填入並自動規劃、結果直接看總覽；處理完把 r 從網址拿掉 ──
 const route = useRoute()
 const router = useRouter()
 const sharedAsk = ref(false)
@@ -505,6 +511,7 @@ async function applyShared() {
   if (!sharedData) return
   applyRoute(sharedData)
   sharedData = null
+  sharedView.value = 'flow'
   await nextTick()
   toast('已載入分享的路線')
   if (canPlan.value) plan()
