@@ -188,12 +188,16 @@ def _vehicle_wiki(doc: dict) -> dict:
 
 def _item_sources(db) -> dict:
     sc, uex = {}, {}
-    for d in db['ship_item_master'].find({}, {'name': 1, 'class_name': 1, 'type': 1, 'sub_type': 1, 'size': 1,
-                                              'grade': 1, 'manufacturer': 1, 'manufacturer_name': 1, 'mass': 1}):
-        sc[d['_id']] = {'name': d.get('name'), 'type': d.get('type'), 'sub_type': d.get('sub_type') or None,
+    # 解包的物品：艦船配件（ship-items.json，「配裝」同步）＋個人裝備（fps-items.json，「物品」同步）
+    fields = {'name': 1, 'class_name': 1, 'type': 1, 'sub_type': 1, 'size': 1, 'grade': 1, 'manufacturer': 1,
+              'manufacturer_name': 1, 'mass': 1}
+    rows = list(db['ship_item_master'].find({}, fields))
+    rows += list(db['fps_item_master'].find({'is_current': {'$ne': False}}, fields))
+    for d in rows:
+        sc.setdefault(d['_id'], {'name': d.get('name'), 'type': d.get('type'), 'sub_type': d.get('sub_type') or None,
                         'size': _num(d.get('size')), 'grade': d.get('grade'),
                         'manufacturer_code': d.get('manufacturer'), 'manufacturer_name': d.get('manufacturer_name'),
-                        'mass': _num(d.get('mass')), '_class_name': d.get('class_name')}
+                        'mass': _num(d.get('mass')), '_class_name': d.get('class_name')})
     for d in db['uex_items'].find({'wiki_uuid': {'$nin': [None, '']}},
                                   {'wiki_uuid': 1, 'name': 1, 'size': 1, 'company_name': 1}):
         uex[d['wiki_uuid']] = {'name': d.get('name'), 'size': _num(d.get('size')),
@@ -418,10 +422,69 @@ def merge_items(stamp: Optional[datetime] = None) -> dict:
             'supplement_retired': retired, 'supplement_current': len(present)}
 
 
+def _craft_label(seconds) -> Optional[str]:
+    """540 → '9 分'、3725 → '1 小時 2 分'（跟 Wiki 的 craft_time_label 一樣給人看的）。"""
+    s = _num(seconds)
+    if not s:
+        return None
+    s = int(s)
+    h, m, sec = s // 3600, s % 3600 // 60, s % 60
+    parts = [f'{h} 小時' if h else '', f'{m} 分' if m else '', f'{sec} 秒' if sec and not h else '']
+    return ' '.join(p for p in parts if p)
+
+
+def supplement_blueprints(stamp: Optional[datetime] = None) -> dict:
+    """Wiki 還沒收錄的藍圖（遊戲改版後的新藍圖）先用解包資料（blueprint_quality_master，scunpacked blueprints.json）
+    補進 blueprint_master（_id＝遊戲藍圖 uuid，_source 'scunpacked'）：產出物品、各部位材料與數量、製作時間、預設可用。
+    Wiki 才有的關聯（解鎖任務數、拆解回收）留空。Wiki 之後收錄同一個 uuid 時整筆換成 Wiki 的（Wiki 同步寫 _source
+    'blueprints'）；解包裡不見了的補充藍圖下架，再出現時恢復。"""
+    from src.sc_zh import item_name_zh
+    stamp = stamp or datetime.utcnow()
+    db = get_db()
+    col = db['blueprint_master']
+    wiki_ids = {d['_id'] for d in col.find({'_source': {'$ne': 'scunpacked'}}, {'_id': 1})}
+    existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'}, {'is_current': 1})}
+    inserted = revived = 0
+    present = set()
+    for q in db['blueprint_quality_master'].find({'is_current': {'$ne': False}}):
+        name = (q.get('output_name') or '').strip()
+        if q['_id'] in wiki_ids or not name or '<=' in name:
+            continue
+        present.add(q['_id'])
+        ingredients = [{'name': o.get('name'), 'kind': o.get('kind'),
+                        'item_uuid': o.get('uuid') if o.get('kind') == 'item' else None,
+                        'resource_type_uuid': o.get('uuid') if o.get('kind') == 'resource' else None,
+                        'quantity': o.get('quantity'), 'quantity_scu': o.get('quantity_scu'),
+                        'slot': s.get('name')}
+                       for s in q.get('slots') or [] for o in s.get('options') or []]
+        doc = {'key': q.get('key'), 'name': name, 'name_lower': name.lower(),
+               'name_zh': item_name_zh(name, q.get('output_class') or '') or None,
+               'category_uuid': q.get('category_uuid'), 'output_item_uuid': q.get('output_uuid'),
+               'output_class': q.get('output_class'), 'output_type': q.get('output_type'),
+               'output_sub_type': q.get('output_sub_type'), 'output_grade': q.get('output_grade'),
+               'craft_time_seconds': q.get('craft_time_seconds'), 'craft_time_label': _craft_label(q.get('craft_time_seconds')),
+               'is_available_by_default': q.get('available_by_default'),
+               'ingredient_count': len(q.get('slots') or []), 'ingredients': ingredients,
+               'is_current': True, 'retired_at': None}
+        old = existing.get(q['_id'])
+        if old is None:
+            col.insert_one({'_id': q['_id'], '_source': 'scunpacked', 'game_version': None, 'dismantle_returns': [],
+                            'first_seen_at': stamp, '_supplement_at': stamp, **doc})
+            inserted += 1
+        else:
+            revived += old.get('is_current') is False
+            col.update_one({'_id': q['_id']}, {'$set': doc})
+    retired = col.update_many({'_source': 'scunpacked', '_id': {'$nin': list(present)}, 'is_current': {'$ne': False}},
+                              {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
+    return {'supplement_added': inserted, 'supplement_revived': int(revived), 'supplement_retired': retired,
+            'supplement_current': len(present)}
+
+
 #: 哪些同步項目跑完要重新合併哪些資料
 MERGE_AFTER_JOBS = {
     'vehicles': ('vehicles',), 'ccu': ('vehicles',), 'openhangar': ('vehicles',),
     'loadout': ('vehicles', 'items'), 'uex': ('vehicles', 'items'), 'items': ('items',),
+    'blueprints': ('blueprints',),
 }
 GROUP_TARGET = {'vehicle_msrp': 'vehicles', 'vehicle_stats': 'vehicles', 'item_basic': 'items'}
 
@@ -441,6 +504,12 @@ def run(targets) -> dict:
         if out['items'].get('supplement_added') or out['items'].get('supplement_revived'):
             from src.models import visibility
             out['items']['visibility_updated'] = visibility.apply('items')
+    if 'blueprints' in targets:
+        out['blueprints'] = supplement_blueprints()
+        b = out['blueprints']
+        if b.get('supplement_added') or b.get('supplement_revived') or b.get('supplement_retired'):
+            from src.models import visibility
+            b['visibility_updated'] = visibility.apply('blueprints')
     return out
 
 

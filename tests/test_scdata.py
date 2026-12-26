@@ -474,3 +474,27 @@ def test_build_client_counts_requests_and_429():
     assert requests_used(before, before) == {}, '沒打就不列'
     c.close()
 
+
+
+def test_map_blueprint_quality_output_and_availability():
+    """補藍圖用的欄位：產出物品 uuid／class／類型／等級、預設可用。"""
+    bp = {**QUALITY_BP, 'CategoryUUID': 'cat-1', 'Availability': {'Default': False, 'RewardPools': ['x']},
+          'Output': {'UUID': 'item-rifle', 'Class': 'behr_rifle_ballistic_01', 'Type': 'WeaponPersonal',
+                     'Subtype': 'Rifle', 'Grade': 1, 'Name': 'P4-AR Rifle'}}
+    doc = scdata.map_blueprint_quality(bp)
+    assert doc['output_uuid'] == 'item-rifle' and doc['output_class'] == 'behr_rifle_ballistic_01'
+    assert doc['output_type'] == 'WeaponPersonal' and doc['output_sub_type'] == 'Rifle' and doc['output_grade'] == 1
+    assert doc['available_by_default'] is False and doc['category_uuid'] == 'cat-1'
+    assert scdata.map_blueprint_quality(QUALITY_BP)['available_by_default'] is None
+
+
+def test_map_fps_item():
+    from src.scdata_loadout import map_fps_item
+    row = {'className': 'behr_rifle_ballistic_01', 'reference': 'u1', 'type': 'WeaponPersonal', 'subType': 'Rifle',
+           'size': 3, 'grade': 2, 'name': 'P4-AR Rifle', 'manufacturer': 'BEHR',
+           'stdItem': {'UUID': 'u1', 'Mass': 4.5, 'Manufacturer': {'Code': 'BEHR', 'Name': 'Behring'}}}
+    doc = map_fps_item(row)
+    assert doc['_id'] == 'u1' and doc['name'] == 'P4-AR Rifle' and doc['type'] == 'WeaponPersonal'
+    assert doc['grade'] == 'B' and doc['manufacturer'] == 'BEHR' and doc['manufacturer_name'] == 'Behring' and doc['mass'] == 4.5
+    assert map_fps_item({**row, 'name': '<= PLACEHOLDER =>', 'stdItem': {'UUID': 'u2', 'Name': '<= PLACEHOLDER =>'}}) is None
+    assert map_fps_item({**row, 'className': 'test_Gadget'}) is None

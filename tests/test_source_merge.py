@@ -188,3 +188,75 @@ def test_wiki_vehicle_sync_keeps_supplements():
     db['vehicle_master'].insert_many([{'_id': 's', '_source': 'scunpacked', 'is_current': True},
                                       {'_id': 'w', 'is_current': True}, {'_id': 'w2', '_source': 'vehicles', 'is_current': True}])
     assert {d['_id'] for d in db['vehicle_master'].find(WIKI_SCOPES['vehicles'])} == {'w', 'w2'}, 'Wiki 下架只看自己的'
+
+
+def test_supplement_fps_items():
+    """個人裝備（fps-items.json）也當解包來源：Wiki 沒有的補進物品主檔、有的只當欄位來源。"""
+    db = get_db()
+    db['item_master'].insert_one({'_id': 'i1', 'name': 'Arclight', 'is_current': True, '_source': 'items',
+                                  'raw': {'name': 'Arclight', 'size': 1}})
+    db['fps_item_master'].insert_many([
+        {'_id': 'i1', 'name': 'Arclight', 'type': 'WeaponPersonal', 'size': 1, 'grade': 'A', 'is_current': True},
+        {'_id': 'n1', 'name': 'Prism Rifle', 'class_name': 'NEW_Prism', 'type': 'WeaponPersonal', 'size': 3,
+         'grade': 'B', 'manufacturer': 'NEW', 'manufacturer_name': 'New Corp', 'is_current': True},
+        {'_id': 'n2', 'name': 'Gone', 'is_current': False},
+    ])
+    res = sm.merge_items()
+    assert res['supplement_added'] == 1
+    n1 = db['item_master'].find_one({'_id': 'n1'})
+    assert n1['_source'] == 'scunpacked' and n1['class_name'] == 'NEW_Prism' and n1['type'] == 'WeaponPersonal'
+    assert n1['grade'] == 'B' and n1['manufacturer_name'] == 'New Corp'
+    assert db['item_master'].find_one({'_id': 'n2'}) is None, '已下架的不補'
+    assert db['item_master'].find_one({'_id': 'i1'})['type'] == 'WeaponPersonal', 'Wiki 沒有的欄位由解包補'
+
+
+def test_supplement_blueprints():
+    """Wiki 還沒收錄的藍圖先用解包（blueprint_quality_master）補：產出物品、材料、製作時間；Wiki 收錄後不再算補充；不見了下架。"""
+    db = get_db()
+    db['blueprint_master'].insert_one({'_id': 'bp-w', 'name': 'Old', 'is_current': True, '_source': 'blueprints'})
+    db['blueprint_quality_master'].insert_many([
+        {'_id': 'bp-w', 'output_name': 'Old', 'is_current': True, 'slots': []},
+        {'_id': 'bp-n', 'key': 'BP_CRAFT_NEW', 'output_name': 'Prism Rifle', 'output_uuid': 'n1', 'output_class': 'NEW_Prism',
+         'output_type': 'WeaponPersonal', 'output_sub_type': 'Rifle', 'output_grade': 2, 'available_by_default': False,
+         'craft_time_seconds': 3725, 'is_current': True,
+         'slots': [{'name': 'Barrel', 'options': [{'kind': 'resource', 'uuid': 'r-iron', 'name': 'Iron', 'quantity_scu': 0.5}]},
+                   {'name': 'Stock', 'options': [{'kind': 'item', 'uuid': 'i-part', 'name': 'Part', 'quantity': 2}]}]},
+        {'_id': 'bp-p', 'output_name': '<= PLACEHOLDER =>', 'is_current': True, 'slots': []},
+    ])
+    res = sm.run(['blueprints'])['blueprints']
+    assert res['supplement_added'] == 1
+    bp = db['blueprint_master'].find_one({'_id': 'bp-n'})
+    assert bp['_source'] == 'scunpacked' and bp['name'] == 'Prism Rifle' and bp['output_item_uuid'] == 'n1'
+    assert bp['craft_time_label'] == '1 小時 2 分' and bp['ingredient_count'] == 2 and bp['is_available_by_default'] is False
+    assert bp['ingredients'][0] == {'name': 'Iron', 'kind': 'resource', 'item_uuid': None, 'resource_type_uuid': 'r-iron',
+                                    'quantity': None, 'quantity_scu': 0.5, 'slot': 'Barrel'}
+    assert bp['ingredients'][1]['item_uuid'] == 'i-part' and bp['game_version'] is None
+    assert 'player_visible' in bp, '補完套用玩家可見'
+    assert sm.run(['blueprints'])['blueprints']['supplement_added'] == 0, '重跑不重複'
+    # Wiki 收錄同一個 uuid → 不再算補充；解包拿掉 → 補充的下架
+    db['blueprint_master'].update_one({'_id': 'bp-n'}, {'$set': {'_source': 'blueprints'}})
+    db['blueprint_quality_master'].update_one({'_id': 'bp-n'}, {'$set': {'is_current': False}})
+    assert sm.run(['blueprints'])['blueprints']['supplement_retired'] == 0
+    assert db['blueprint_master'].find_one({'_id': 'bp-n'})['is_current'] is True, 'Wiki 的不動'
+    from src.scdata import WIKI_SCOPES
+    db['blueprint_master'].insert_one({'_id': 'bp-s', '_source': 'scunpacked', 'is_current': True})
+    assert 'bp-s' not in {d['_id'] for d in db['blueprint_master'].find(WIKI_SCOPES['blueprints'])}
+    assert sm.run(['blueprints'])['blueprints']['supplement_retired'] == 1
+
+
+def test_supplement_blueprint_usable_in_api(client):
+    """補上的藍圖（沒有 raw、web_url、解鎖任務、拆解回收）：列表、搜尋、依材料找、明細都不出錯。"""
+    db = get_db()
+    db['blueprint_quality_master'].insert_one({
+        '_id': 'bp-n', 'key': 'BP_CRAFT_NEW', 'output_name': 'Prism Rifle', 'output_uuid': 'n1', 'craft_time_seconds': 60,
+        'is_current': True, 'slots': [{'name': 'Barrel', 'options': [{'kind': 'resource', 'uuid': 'r-iron', 'name': 'Iron',
+                                                                       'quantity_scu': 0.5}]}]})
+    sm.run(['blueprints'])
+    rows = client.get('/blueprint/master?q=Prism').get_json()['data']
+    assert [r['_id'] for r in rows] == ['bp-n']
+    assert client.get('/blueprint/master/search?q=Prism').status_code == 200
+    assert client.get('/blueprint/master/by-material?material=Iron').status_code == 200
+    assert client.get('/blueprint/master/dismantle-materials').status_code == 200
+    assert client.get('/blueprint/master/bp-n').get_json()['data']['ingredients'][0]['name'] == 'Iron'
+    assert [b['_id'] for b in client.get('/blueprint/master/for-item/n1').get_json()['data']] == ['bp-n']
+    assert client.get('/blueprint/master/bp-n/quality').status_code == 200

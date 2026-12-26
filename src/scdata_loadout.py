@@ -257,6 +257,37 @@ def map_ship_item(row: dict) -> Optional[dict]:
     }
 
 
+# ─────────────────────────────────────────── fps-items.json
+
+def map_fps_item(row: dict) -> Optional[dict]:
+    """個人裝備（scunpacked fps-items.json：武器、護甲、衣物、工具、消耗品…）→ fps_item_master。
+    只取物品基本資料（名稱、類型、尺寸、等級、廠商、質量），多來源合併用來補 Wiki 還沒收錄的物品
+    （src/source_merge.py 的 item_basic 群組）。佔位名稱、test_ 開頭的不收。"""
+    std = row.get('stdItem') if isinstance(row.get('stdItem'), dict) else {}
+    uuid = std.get('UUID') or row.get('reference')
+    class_name = row.get('className') or std.get('ClassName') or ''
+    name = _real_name(row.get('name') or std.get('Name'))
+    if not uuid or not name or class_name.lower().startswith('test_'):
+        return None
+    mfr = std.get('Manufacturer') if isinstance(std.get('Manufacturer'), dict) else {}
+    grade = row.get('grade') if isinstance(row.get('grade'), int) else std.get('Grade')
+    return {
+        '_id': uuid,
+        'class_name': class_name,
+        'name': name,
+        'name_lower': name.lower(),
+        'name_zh': item_name_zh(name, class_name),
+        'type': row.get('type') or (std.get('Type') or '').split('.')[0] or None,
+        'sub_type': row.get('subType') or '',
+        'size': _num(row.get('size'), _num(std.get('Size'))),
+        'grade': 'ABCDEFG'[grade - 1] if isinstance(grade, int) and 1 <= grade <= 7 else None,
+        'manufacturer': mfr.get('Code') or (row.get('manufacturer') if isinstance(row.get('manufacturer'), str) else None),
+        'manufacturer_name': mfr.get('Name'),
+        'classification': row.get('classification'),
+        'mass': _num(std.get('Mass')),
+    }
+
+
 # ─────────────────────────────────────────── ships.json
 
 def _slot(node: dict, parent_id: str) -> Optional[dict]:

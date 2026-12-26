@@ -44,7 +44,7 @@ from src.sc_zh import (
 )
 
 from src import scdata_cache  # noqa: E402
-from src.scdata_loadout import map_ship_item, map_ship_loadout  # noqa: E402
+from src.scdata_loadout import map_fps_item, map_ship_item, map_ship_loadout  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -230,6 +230,8 @@ WIKI_SCOPES: dict = {
     'vehicle-items': {'_source': 'vehicle-items'},
     # 多來源合併補上的艦船（_source 'scunpacked'，Wiki 還沒收錄的新船）不歸 Wiki 管；Wiki 的船同步時寫 _source='vehicles'
     'vehicles': {'_source': {'$ne': 'scunpacked'}},
+    # 多來源合併補上的藍圖（Wiki 還沒收錄的，_source 'scunpacked'）同理
+    'blueprints': {'_source': {'$ne': 'scunpacked'}},
 }
 #: 跟著某個 Wiki 同步項目一起跑的其他 Wiki 資源
 WIKI_EXTRA: dict = {
@@ -789,10 +791,19 @@ def map_blueprint_quality(doc: dict) -> Optional[dict]:
         })
     # 上游偶爾有 Output 是空陣列的項目
     output = doc.get('Output') if isinstance(doc.get('Output'), dict) else {}
+    avail = doc.get('Availability') if isinstance(doc.get('Availability'), dict) else {}
     return {
         '_id': doc['UUID'],
         'key': doc.get('Key'),
         'output_name': output.get('Name'),
+        # 產出物品與預設可用：Wiki 還沒收錄的藍圖用這份補進 blueprint_master（src/source_merge.py supplement_blueprints）
+        'output_uuid': output.get('UUID'),
+        'output_class': output.get('Class'),
+        'output_type': output.get('Type'),
+        'output_sub_type': output.get('Subtype') or output.get('SubType'),
+        'output_grade': output.get('Grade'),
+        'category_uuid': doc.get('CategoryUUID'),
+        'available_by_default': avail.get('Default') if isinstance(avail.get('Default'), bool) else None,
         'craft_time_seconds': tier.get('CraftTimeSeconds'),
         'slots': slots,
     }
@@ -1434,6 +1445,8 @@ SCUNPACKED_RESOURCES: dict = {
     'blueprint_quality': ('blueprint_quality_master', 'blueprints.json', map_blueprint_quality),
     # 配裝模擬：艦船配件數值、每艘船的掛點樹（見 src/scdata_loadout.py、src/models/loadout.py）
     'ship_items': ('ship_item_master', 'ship-items.json', map_ship_item),
+    # 個人裝備（只取基本資料）：多來源合併補 Wiki 還沒收錄的物品，跟著「物品」同步項目一起更新
+    'fps_items': ('fps_item_master', 'fps-items.json', map_fps_item),
     'ship_loadouts': ('ship_loadout_master', 'ships.json', map_ship_loadout),
 }
 
@@ -1447,6 +1460,7 @@ SCUNPACKED_JOBS: dict = {
 #: 掛在 Wiki 同步項目後面一起跑的 scunpacked 資源（例如藍圖品質試算資料只有 scunpacked 有）
 SCUNPACKED_EXTRA: dict = {
     'blueprints': ['blueprint_quality'],
+    'items': ['fps_items'],
 }
 
 

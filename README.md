@@ -410,7 +410,7 @@ MongoDB 是獨立節點這件事會直接影響移庫的一致性保證，見[�
 |---|---|---|---|
 | [Star Citizen Wiki API](https://api.star-citizen.wiki) | 物品 / 載具 / 商品 / 藍圖 / 勢力 / 任務 | 社群自費維運，無 SLA、無公開配額 | 見[排程打的上游 API](#排程打的上游-api) |
 | [UEX Corp API 2.0](https://uexcorp.space/api/documentation) | 價格、終端位置 | 眾包資料可能與伺服器有落差 | 配額 120 req/min |
-| GitHub raw（[scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)、[繁中翻譯包](https://github.com/cosmo-chang-1701/sc-translation-pack)） | 翻譯、礦物、地點、藍圖品質、配裝 | 沒公開配額，流量大會回 429 | 全部項目共 8 個檔案；JSON 檔沒變動時上游回 304，不重新下載（見 `scdata_json_files`） |
+| GitHub raw（[scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)、[繁中翻譯包](https://github.com/cosmo-chang-1701/sc-translation-pack)） | 翻譯、礦物、地點、藍圖品質、配裝 | 沒公開配額，流量大會回 429 | 全部項目共 9 個檔案；JSON 檔沒變動時上游回 304，不重新下載（見 `scdata_json_files`） |
 | [RSI 官方商店](https://robertsspaceindustries.com/pledge/ship-upgrades)（升級工具背後的非公開端點） | CCU | 沒有公開配額 | 每輪 4 次請求（匿名 token、context、兩次 GraphQL），排程每 6 小時；不是文件化的 API，欄位可能隨官網改版變動 |
 | [Open Hangar](https://openhangar.space)（`/api/store/catalog`，資料 CC BY 4.0） | Open Hangar 歷史 | 沒有公開配額 | 每輪 1 次請求，排程每天一次；第三方整理的歷史，畫面上用到要標註來源 |
 | [SC CargoDeck](https://sccargodeck.com/mcp)（官方公開 MCP Server，`get_cargodeck_status`） | 遊戲版本 | 沒有公開配額 | 每輪 1 次請求，排程每小時一次；只取 LIVE／PTU 版本號（`src/game_version.py`），玩家頁頂端顯示 |
@@ -439,6 +439,13 @@ Wiki 那筆被隱藏或下架、或只有補充這筆有 UEX 售價時照常顯�
 數值由欄位合併從解包帶入。Wiki 同步只管自己的船（`WIKI_SCOPES['vehicles']`），不會把補充船下架；Wiki 用同一個 uuid 收錄時整筆變成 Wiki 的，
 用不同 uuid（class_name 相同）收錄時補充船下架，玩家的艦隊登記與願望清單轉到 Wiki 那筆（該玩家已經有 Wiki 那筆的不動）。
 （`src/source_merge.py` 的 `_supplement_vehicles`、`_move_vehicle_refs`）
+
+**Wiki 還沒收錄的物品、藍圖也用解包資料補上**：「物品」同步順便抓 scunpacked `fps-items.json`（個人裝備，只存基本資料到 `fps_item_master`），
+跟艦船配件（`ship-items.json`）一起當物品的解包來源：Wiki 沒有的 uuid 補進 `item_master`（`_source: 'scunpacked'`，同名 Wiki 物品時自動隱藏），
+有的只當欄位來源。「藍圖」同步後，`blueprint_quality_master`（scunpacked `blueprints.json`，多存產出物品 uuid／class／類型／等級、預設可用）
+裡 Wiki 沒有的藍圖補進 `blueprint_master`（`_source: 'scunpacked'`：產出物品、各部位材料與數量（`ingredients[].slot`）、製作時間）；
+解鎖任務數、拆解回收這些 Wiki 才有的留空。Wiki 同步只管自己的（`WIKI_SCOPES['blueprints']`），收錄同一個 uuid 後整筆換成 Wiki 的；
+解包裡不見了的補充藍圖下架（`src/source_merge.py` 的 `supplement_blueprints`）。任務還沒有替代來源。
 
 ---
 
