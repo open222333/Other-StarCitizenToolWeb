@@ -57,7 +57,7 @@ def _rpc_payload(resp) -> dict:
 
 
 def parse_status(body: dict) -> dict:
-    """MCP tools/call 的回應 → {live, ptu, source_refreshed_at}。"""
+    """MCP tools/call 的回應 → {live, ptu, live_full, ptu_full, source_refreshed_at}（*_full 是上游給的完整字串）。"""
     if body.get('error'):
         raise GameVersionError(f"SC CargoDeck 回錯誤：{body['error'].get('message') or body['error']}")
     result = body.get('result') or {}
@@ -75,7 +75,9 @@ def parse_status(body: dict) -> dict:
     live = short_version(data.get('livePatch'))
     if not live:
         raise GameVersionError(f"SC CargoDeck 沒有 LIVE 版本號（livePatch={data.get('livePatch')!r}）")
+    full = lambda v: (str(v).strip()[:60] or None) if v else None  # noqa: E731 — 完整版號（含 -LIVE.<build>）
     return {'live': live, 'ptu': short_version(data.get('ptuPatch')),
+            'live_full': full(data.get('livePatch')), 'ptu_full': full(data.get('ptuPatch')) if short_version(data.get('ptuPatch')) else None,
             'source_refreshed_at': data.get('lastRefreshUtc')}
 
 
@@ -106,6 +108,7 @@ def save(info: dict, stamp: Optional[datetime] = None) -> dict:
     for channel in ('live', 'ptu'):
         value = info.get(channel)
         fields[channel] = value
+        fields[f'{channel}_full'] = info.get(f'{channel}_full') or value
         if value != old.get(channel):
             fields[f'{channel}_since'] = stamp if value else None
             changed.append(channel)
@@ -131,7 +134,8 @@ def data_version() -> Optional[str]:
 
 
 def status() -> dict:
-    """給前端：{data, data_full, live, live_since, ptu, ptu_since, fetched_at, data_outdated}。
+    """給前端：{data, data_full, live, live_since, live_full, ptu, ptu_since, ptu_full, fetched_at, data_outdated}。
+    *_full 是完整版號（例如 5.0.0-LIVE.13468618，上游沒給 build 時跟短版號一樣）。
 
     data_outdated：資料版本比遊戲 LIVE 舊（Wiki 還沒更新到新 patch）。
     """
@@ -141,8 +145,8 @@ def status() -> dict:
     live = doc.get('live')
     return {
         'data': data, 'data_full': full,
-        'live': live, 'live_since': doc.get('live_since'),
-        'ptu': doc.get('ptu'), 'ptu_since': doc.get('ptu_since'),
+        'live': live, 'live_since': doc.get('live_since'), 'live_full': doc.get('live_full') or live,
+        'ptu': doc.get('ptu'), 'ptu_since': doc.get('ptu_since'), 'ptu_full': doc.get('ptu_full') or doc.get('ptu'),
         'fetched_at': doc.get('fetched_at'),
         'data_outdated': bool(data and live and version_tuple(data) < version_tuple(live)),
     }

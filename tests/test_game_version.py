@@ -23,7 +23,8 @@ def test_fetch_json_and_sse():
     def handler(request):
         seen['body'] = json.loads(request.content)
         return httpx.Response(200, json=_mcp_body(ptu='5.1.0'))
-    assert gv.fetch(_client(handler)) == {'live': '5.0.0', 'ptu': '5.1.0', 'source_refreshed_at': '2026-12-20T03:16:13Z'}
+    assert gv.fetch(_client(handler)) == {'live': '5.0.0', 'ptu': '5.1.0', 'live_full': '5.0.0', 'ptu_full': '5.1.0',
+                                          'source_refreshed_at': '2026-12-20T03:16:13Z'}
     assert seen['body']['method'] == 'tools/call' and seen['body']['params']['name'] == 'get_cargodeck_status'
 
     def sse(request):
@@ -62,6 +63,19 @@ def test_save_and_status(client):
     gv.save({'live': '4.10.3', 'ptu': None})
     data = client.get('/item/game-version').get_json()['data']
     assert data['data_outdated'] is False and data['ptu'] is None and data['ptu_since'] is None
+
+
+def test_full_version_numbers(client):
+    """上游給完整版號（含 -LIVE.<build>）時另外存一份，左上方膠囊顯示完整的；沒給 build 就跟短版號一樣。"""
+    info = gv.parse_status(_mcp_body(live='5.0.0-LIVE.13480123', ptu='5.1.0-PTU.13500001'))
+    assert (info['live'], info['live_full'], info['ptu'], info['ptu_full']) == (
+        '5.0.0', '5.0.0-LIVE.13480123', '5.1.0', '5.1.0-PTU.13500001')
+    gv.save(info)
+    data = client.get('/item/game-version').get_json()['data']
+    assert data['live'] == '5.0.0' and data['live_full'] == '5.0.0-LIVE.13480123' and data['ptu_full'] == '5.1.0-PTU.13500001'
+    gv.save({'live': '5.0.1', 'ptu': None})
+    data = client.get('/item/game-version').get_json()['data']
+    assert data['live_full'] == '5.0.1' and data['ptu_full'] is None
 
 
 def test_version_tuple():
