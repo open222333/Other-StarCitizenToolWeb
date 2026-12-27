@@ -376,6 +376,19 @@ def test_player_cannot_see_hidden_mission_or_its_facets(client, player_headers, 
     assert [(f['uuid'], f['count']) for f in facets['factions']] == [('f1', 2)]
 
 
+def test_player_facets_skip_hidden_and_placeholder_factions(client, player_headers, auth_headers, missions):
+    """勢力設成不顯示、或名稱是佔位文字的，玩家的「勢力」選項不列（任務本身照任務自己的顯示設定）；後台照列。"""
+    from src.models.mission import _mission_facets_cache
+    db = get_db()
+    db['mission_master'].update_one({'_id': 'm3'}, {'$set': {'faction_uuid': 'f-ph', 'faction_name': '<= PLACEHOLDER =>'}})
+    db['faction_master'].insert_one({'_id': 'f2', 'name': 'Faction Two', 'is_current': True, 'player_visible': False})
+    _mission_facets_cache.clear()
+    player = client.get('/mission/facets', headers=player_headers).get_json()['data']
+    assert [f['uuid'] for f in player['factions']] == ['f1']
+    admin = client.get('/mission/facets', headers=auth_headers).get_json()['data']
+    assert sorted(f['uuid'] for f in admin['factions']) == ['f-ph', 'f1', 'f2']
+
+
 def test_refinery_version_key_mixed_parts():
     from src.models.uex_refinery_method import _version_key
     # 數字段跟文字段混在一起不能出錯（原本會 TypeError）；純數字的照數字大小排

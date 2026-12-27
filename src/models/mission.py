@@ -228,8 +228,15 @@ class Mission:
         scopes = sorted(v for v in col.distinct('reward_scope', cur) if v)
         systems = sorted(v for v in col.distinct('star_systems', cur) if v)
         factions = {}
+        # 玩家端：後台設成不顯示的勢力、名稱是佔位文字的（<= PLACEHOLDER =>）不列進「勢力」選項
+        hidden = set()
+        if visible_only:
+            from src.models.visibility import unfinished_reason
+            hidden = {d['_id'] for d in get_db()['faction_master'].find({'player_visible': False}, {'_id': 1})}
         for row in col.find({**cur, 'faction_uuid': {'$nin': [None, '']}},
                             {'faction_uuid': 1, 'faction_name': 1, 'faction_name_zh': 1}):
+            if visible_only and (row['faction_uuid'] in hidden or unfinished_reason(row.get('faction_name'))):
+                continue
             f = factions.setdefault(row['faction_uuid'], {
                 'uuid': row['faction_uuid'], 'name': row.get('faction_name') or '',
                 'name_zh': row.get('faction_name_zh'), 'count': 0})
