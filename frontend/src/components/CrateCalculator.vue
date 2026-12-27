@@ -71,7 +71,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import SfState from '@/components/SfState.vue'
-import { SIZES } from '@/utils/cargoPack'
 import { plan } from '@/utils/crateCombos'
 
 const props = defineProps({
@@ -84,7 +83,9 @@ const props = defineProps({
 
 /** 輸入上限（動態規劃的陣列長度跟總量成正比） */
 const MAX = 100000
-const SIZES_DESC = [...SIZES].sort((a, b) => b - a)
+// 遊戲裡的標準貨櫃（含 24 SCU；貨艙網格那邊的擺放先不列 24，見 utils/cargoPack.js）
+const CRATE_SIZES = [1, 2, 4, 8, 16, 24, 32]
+const SIZES_DESC = [...CRATE_SIZES].sort((a, b) => b - a)
 const total = ref(props.initial > 0 ? Math.round(props.initial) : 106)
 watch(() => props.initial, v => { if (v > 0) total.value = Math.round(v) })
 const sizes = ref([...SIZES_DESC])
