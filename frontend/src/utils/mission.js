@@ -29,11 +29,11 @@ export function hasFixedReward(m) {
   return !!(m?.reward_min || m?.reward_max)
 }
 
-/** 報酬文字；沒有金額顯示「沒有資料」 */
+/** 報酬文字；沒有金額顯示「沒有資料」（解包補上的任務，報酬是遊戲依情況計算的顯示「依情況計算」） */
 export function rewardLabel(m) {
   const min = m?.reward_min
   const max = m?.reward_max
-  if (!min && !max) return REWARD_NONE
+  if (!min && !max) return m?.reward_calculated ? '依情況計算' : REWARD_NONE
   const cur = ` ${m?.reward_currency || 'UEC'}`
   if (max && min && max > min) return `${fmtInt(min)}–${fmtInt(max)}${cur}`
   return `${fmtInt(min || max)}${cur}`

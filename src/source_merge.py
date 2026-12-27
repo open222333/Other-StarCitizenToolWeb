@@ -480,11 +480,111 @@ def supplement_blueprints(stamp: Optional[datetime] = None) -> dict:
             'supplement_current': len(present)}
 
 
+#: 補充任務從合約搬過去的欄位（中文另外查）
+_MISSION_FIELDS = ('title', 'title_lower', 'description', 'debug_name', 'mission_giver', 'faction_uuid', 'faction_name',
+                   'reward_scope', 'illegal', 'rank_index', 'shareable', 'once_only', 'has_combat', 'has_hauling',
+                   'has_prerequisites', 'reward_calculated', 'reputation_gained', 'min_standing_name',
+                   'max_standing_name', 'available_in_prison', 'time_to_complete_minutes', 'cooldown_seconds',
+                   'max_players_per_instance', 'work_in_progress', 'not_for_release', 'contract_type')
+
+
+def _merge_contract_group(group: list) -> dict:
+    """同一個任務的好幾個合約（標題與勢力相同，遊戲裡是同一個任務的不同地點／難度變體）→ 一筆任務：
+    以 uuid 最小的為主，藍圖池、星系、地點取聯集，報酬取最小～最大。"""
+    group = sorted(group, key=lambda d: (bool(d.get('work_in_progress')), d['_id']))
+    base = group[0]
+    doc = {f: base.get(f) for f in _MISSION_FIELDS}
+    pools, seen_pool, uuids, systems, places = [], set(), [], [], []
+    for d in group:
+        for p in d.get('blueprint_pools') or []:
+            key = p.get('pool_uuid') or tuple(i.get('blueprint_uuid') for i in p.get('items') or [])
+            if key not in seen_pool:
+                seen_pool.add(key)
+                pools.append(p)
+        for v, out in ((d.get('blueprint_uuids'), uuids), (d.get('star_systems'), systems), (d.get('locations'), places)):
+            for x in v or []:
+                if x not in out:
+                    out.append(x)
+    lows = [d['reward_min'] for d in group if d.get('reward_min')]
+    highs = [d.get('reward_max') or d['reward_min'] for d in group if d.get('reward_min')]
+    doc.update(blueprint_pools=pools, blueprint_uuids=uuids, has_blueprints=bool(uuids), star_systems=systems,
+               locations=places[:60], variant_count=len(group),
+               reward_min=min(lows) if lows else None, reward_max=max(highs) if highs else None,
+               reward_currency=base.get('reward_currency') or ('UEC' if lows else None),
+               reward_calculated=not lows and any(d.get('reward_calculated') for d in group))
+    return base['_id'], doc
+
+
+def supplement_missions(stamp: Optional[datetime] = None) -> dict:
+    """Wiki 還沒收錄的任務（遊戲改版後的新任務）先用合約解包資料（contract_master，src/scdata_contracts.py）
+    補進 mission_master（_id＝合約 uuid，_source 'scunpacked'）。
+
+    Wiki 一個任務常是好幾個合約的合併（同一個任務在不同地點／難度的變體），合約這邊照「標題＋勢力（沒有就用發布者）」
+    併成一筆。跟 Wiki 任務 uuid 相同、debug 名稱相同、或標題相同的整組都不補（以 Wiki 為主），所以只會補到
+    真的是新的任務。藍圖池照搬（藍圖 uuid 已經在合約裡），任務列表的藍圖欄、藍圖的解鎖任務數因此一起連動。
+    Wiki 之後收錄同一個 uuid 時整筆換成 Wiki 的；合約裡不見了、或 Wiki 收錄了同標題的，補充任務下架。"""
+    from src.sc_zh import faction_name_zh, mission_giver_zh, mission_text_zh
+    stamp = stamp or datetime.utcnow()
+    db = get_db()
+    col = db['mission_master']
+    wiki = list(col.find({'_source': {'$ne': 'scunpacked'}}, {'title_lower': 1, 'debug_name': 1}))
+    wiki_ids = {d['_id'] for d in wiki}
+    wiki_debug = {d['debug_name'] for d in wiki if d.get('debug_name')}
+    wiki_titles = {d['title_lower'] for d in wiki if d.get('title_lower')}
+    groups: dict = {}
+    for c in db['contract_master'].find({'is_current': {'$ne': False}}):
+        key = (c.get('title_lower'), c.get('faction_uuid') or (c.get('mission_giver') or '').lower())
+        groups.setdefault(key, []).append(c)
+    existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'}, {'is_current': 1})}
+    inserted = revived = 0
+    present = set()
+    for (title_lower, _), group in groups.items():
+        if not title_lower or title_lower in wiki_titles or any(
+                c['_id'] in wiki_ids or (c.get('debug_name') and c['debug_name'] in wiki_debug) for c in group):
+            continue
+        mid, doc = _merge_contract_group(group)
+        texts = mission_text_zh(doc['title'] or '', doc.get('description') or '')
+        doc.update(title_zh=texts['title_zh'], title_key=texts['title_key'], description_zh=texts['description_zh'],
+                   mission_giver_zh=mission_giver_zh(doc['mission_giver']) if doc.get('mission_giver') else None,
+                   faction_name_zh=faction_name_zh(doc['faction_name']) if doc.get('faction_name') else None,
+                   is_current=True, retired_at=None)
+        present.add(mid)
+        old = existing.get(mid)
+        if old is None:
+            col.insert_one({'_id': mid, '_source': 'scunpacked', 'game_version': None, 'first_seen_at': stamp,
+                            '_supplement_at': stamp, **doc})
+            inserted += 1
+        else:
+            revived += old.get('is_current') is False
+            col.update_one({'_id': mid}, {'$set': doc})
+    retired = col.update_many({'_source': 'scunpacked', '_id': {'$nin': list(present)}, 'is_current': {'$ne': False}},
+                              {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
+    return {'supplement_added': inserted, 'supplement_revived': int(revived), 'supplement_retired': retired,
+            'supplement_current': len(present), 'blueprint_counts': supplement_blueprint_mission_counts()}
+
+
+def supplement_blueprint_mission_counts() -> int:
+    """補充藍圖（Wiki 沒有的）的「解鎖任務數」：Wiki 才有這個欄位，這裡用任務資料庫的藍圖池自己算
+    （跟藍圖列表的任務數同一套，Mission.counts_for_blueprints）。回傳有變動的筆數。"""
+    from src.models.mission import Mission
+    col = get_db()['blueprint_master']
+    docs = list(col.find({'_source': 'scunpacked'}, {'unlocking_missions_count': 1}))
+    counts = Mission.counts_for_blueprints([d['_id'] for d in docs]) if docs else {}
+    changed = 0
+    for d in docs:
+        n = counts.get(d['_id'], 0)
+        if d.get('unlocking_missions_count') != n:
+            col.update_one({'_id': d['_id']}, {'$set': {'unlocking_missions_count': n}})
+            changed += 1
+    return changed
+
+
 #: 哪些同步項目跑完要重新合併哪些資料
 MERGE_AFTER_JOBS = {
     'vehicles': ('vehicles',), 'ccu': ('vehicles',), 'openhangar': ('vehicles',),
     'loadout': ('vehicles', 'items'), 'uex': ('vehicles', 'items'), 'items': ('items',),
     'blueprints': ('blueprints',),
+    'missions': ('missions',),
 }
 GROUP_TARGET = {'vehicle_msrp': 'vehicles', 'vehicle_stats': 'vehicles', 'item_basic': 'items'}
 
@@ -510,6 +610,13 @@ def run(targets) -> dict:
         if b.get('supplement_added') or b.get('supplement_revived') or b.get('supplement_retired'):
             from src.models import visibility
             b['visibility_updated'] = visibility.apply('blueprints')
+        b['mission_counts'] = supplement_blueprint_mission_counts()
+    if 'missions' in targets:
+        out['missions'] = supplement_missions()
+        m = out['missions']
+        if m.get('supplement_added') or m.get('supplement_revived') or m.get('supplement_retired'):
+            from src.models import visibility
+            m['visibility_updated'] = visibility.apply('missions')
     return out
 
 

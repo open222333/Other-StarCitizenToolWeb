@@ -45,6 +45,7 @@ from src.sc_zh import (
 
 from src import scdata_cache  # noqa: E402
 from src.scdata_loadout import map_fps_item, map_ship_item, map_ship_loadout  # noqa: E402
+from src.scdata_contracts import CONTRACTS_PATH, map_contract  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -232,6 +233,8 @@ WIKI_SCOPES: dict = {
     'vehicles': {'_source': {'$ne': 'scunpacked'}},
     # 多來源合併補上的藍圖（Wiki 還沒收錄的，_source 'scunpacked'）同理
     'blueprints': {'_source': {'$ne': 'scunpacked'}},
+    # 多來源合併補上的任務（合約解包資料，Wiki 還沒收錄的）同理
+    'missions': {'_source': {'$ne': 'scunpacked'}},
 }
 #: 跟著某個 Wiki 同步項目一起跑的其他 Wiki 資源
 WIKI_EXTRA: dict = {
@@ -490,6 +493,8 @@ def fetch_scunpacked_rows(client: httpx.Client, path: str, expect: type = list):
     """抓 scunpacked-data 的靜態 JSON 檔；path 相對於來源根目錄，例如 'resources/resources.json'。
     來源預設是官方（SCDATA_SCUNPACKED_BASE），官方還沒跟上遊戲改版時可以自動換成同格式的鏡像（src/scunpacked_source.py）。"""
     from src import scdump, scunpacked_source
+    if path.endswith('.jsonl.xz'):
+        return fetch_contract_rows(client, path)
     base = scunpacked_source.base(client)
     if base == scunpacked_source.LOCAL_BASE:
         # 自己解包（後台上傳）的資料：讀伺服器上的檔案；這份沒有這個檔就改抓官方
@@ -499,6 +504,62 @@ def fetch_scunpacked_rows(client: httpx.Client, path: str, expect: type = list):
         logger.warning('scdata: 自己解包的資料沒有 %s，改抓官方', path)
         base = scunpacked_source.MIRRORS['official']['base']
     return fetch_json_url(client, f'{base}/{path}', expect, label=f'scunpacked {path}')
+
+
+def fetch_contract_rows(client: httpx.Client, path: str):
+    """合約（JSON Lines，src/scdata_contracts.py）→ slim 後的 JsonRows；哪個來源都沒有這個檔回 None（呼叫端跳過）。
+    先用這次選到的解包來源；它沒有（官方 scunpacked-data 沒放合約）就依序試其他鏡像。"""
+    from src import scdata_contracts as C, scdump, scunpacked_source
+    base = scunpacked_source.base(client)
+    if base == scunpacked_source.LOCAL_BASE:
+        rows = scdump.fetch_local(C.LOCAL_CONTRACTS_PATH, list)
+        if rows is not None:
+            return rows
+    bases = [base] + [m['base'] for m in scunpacked_source.MIRRORS.values()
+                      if m['base'] not in (base, scunpacked_source.LOCAL_BASE)]
+    for b in bases:
+        if b == scunpacked_source.LOCAL_BASE:
+            continue
+        rows = _fetch_contracts_url(client, f'{b}/{path}')
+        if rows is not None:
+            return rows
+    logger.warning('scdata: 解包來源都沒有 %s，這次不更新任務的解包資料', path)
+    return None
+
+
+def _fetch_contracts_url(client: httpx.Client, url: str):
+    """下載一個合約檔（.jsonl.xz 或 .jsonl），邊解壓邊 slim，存進資料庫快取（ETag 沒變就不重下）。404 回 None。"""
+    import lzma
+    from src import scdata_contracts as C
+    key = f'{url}#slim{C.SLIM_VERSION}'
+    cached = scdata_cache.meta(key)
+    state = {'etag': bool(cached and cached.get('etag'))}
+
+    def headers():
+        return {'If-None-Match': cached['etag']} if state['etag'] else {}
+
+    def handle(resp):
+        if resp.status_code == 404:
+            return None
+        if resp.status_code == 304:
+            rows = scdata_cache.load(key, list)
+            if rows is not None:
+                scdata_cache.touch(key)
+                logger.info('scdata: %s 沒有變動（304），用資料庫裡的版本', url)
+                return rows
+            state['etag'] = False
+            raise _RetryLater('304 但資料庫裡的版本不完整', sleep=False)
+        resp.raise_for_status()
+        lines = C.xz_lines(resp.iter_bytes()) if url.endswith('.xz') else C.plain_lines(resp.iter_bytes())
+        with tempfile.TemporaryFile() as fp:
+            try:
+                C.write_array(C.iter_jsonl(lines), fp)
+            except (lzma.LZMAError, EOFError) as exc:
+                raise ValueError(f'合約檔解壓失敗：{exc}') from exc
+            return scdata_cache.store(key, fp, list, etag=resp.headers.get('ETag', ''), label=f'合約 {url}')
+
+    return _request_with_retry(client, url, handle, label=f'合約 {url}', headers=headers, stream=True,
+                               fail=lambda err: f'{url} 重試 {SCDATA_MAX_RETRIES} 次後仍失敗: {err}')
 
 
 # ─────────────────────────────────────────────── 欄位映射
@@ -1456,6 +1517,9 @@ SCUNPACKED_RESOURCES: dict = {
     # 個人裝備（只取基本資料）：多來源合併補 Wiki 還沒收錄的物品，跟著「物品」同步項目一起更新
     'fps_items': ('fps_item_master', 'fps-items.json', map_fps_item),
     'ship_loadouts': ('ship_loadout_master', 'ships.json', map_ship_loadout),
+    # 任務：遊戲的合約定義（社群鏡像的 contracts.jsonl.xz／自己解包的 contracts.jsonl，見 src/scdata_contracts.py），
+    # 跟著「任務」同步項目一起更新，多來源合併補 Wiki 還沒收錄的任務
+    'contracts': ('contract_master', CONTRACTS_PATH, map_contract),
 }
 
 #: 同步項目 → 它包含的 scunpacked 資源（見 src/models/sync_schedule.py 的 SYNC_JOBS）
@@ -1469,6 +1533,7 @@ SCUNPACKED_JOBS: dict = {
 SCUNPACKED_EXTRA: dict = {
     'blueprints': ['blueprint_quality'],
     'items': ['fps_items'],
+    'missions': ['contracts'],
 }
 
 

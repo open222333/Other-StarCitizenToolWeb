@@ -503,6 +503,11 @@ def _sync_scunpacked_resource(client, resource: str, run_id: str, stamp: datetim
 
     _report(force=True, phase=f'下載 {path}')
     rows = fetch_scunpacked_rows(client, path)
+    if rows is None:
+        # 解包來源都沒有這個檔（例如官方 scunpacked-data 沒放合約）：不算失敗，主檔維持原狀
+        logger.info('scdata_sync: scunpacked %s 沒有來源，跳過', resource)
+        return {'resource': f'scunpacked:{resource}', 'collection': collection_name, 'seen': 0,
+                'written': 0, 'skipped': 0, 'retired': 0, 'note': '解包來源沒有這個檔'}
     ops: list = []
     seen = written = skipped = 0
     _report(force=True, phase=f'寫入 {resource}', seen=0, total=len(rows))

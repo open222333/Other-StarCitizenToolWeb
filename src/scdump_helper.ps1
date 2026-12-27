@@ -1,7 +1,7 @@
 <#
   Star Citizen 解包助手（sc-dump.ps1）
   ─────────────────────────────────────
-  把桌機上的遊戲資料解包（unp4k → unforge → ScDataDumper），只挑網站同步會用到的 JSON 壓成 zip，
+  把桌機上的遊戲資料解包（unp4k → unforge → ScDataDumper），只挑網站同步會用到的 JSON（含任務的合約）壓成 zip，
   上傳到 __SERVER_URL__ 當成「自己解包」的資料來源，上傳完網站會自動同步。
 
   第一次使用前（只要做一次）：
@@ -213,6 +213,21 @@ $Stage = Join-Path $cfg.WorkDir 'upload'
 $Zip = Join-Path $cfg.WorkDir ('sc-dump-{0}.zip' -f $Version)
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+# 任務：ScDataDumper 把每個合約輸出成 contracts/*.json，串成一行一筆的 contracts.jsonl（網站只收這一個檔）
+$contractsDir = Join-Path $Export 'contracts'
+if (Test-Path $contractsDir) {
+    $contractFiles = @(Get-ChildItem -Path $contractsDir -Filter '*.json' -Recurse -File)
+    Info ('串接 {0} 個合約檔 → contracts.jsonl' -f $contractFiles.Count)
+    $writer = New-Object System.IO.StreamWriter((Join-Path $Export 'contracts.jsonl'), $false, $utf8)
+    try {
+        foreach ($cf in $contractFiles) {
+            # JSON 字串裡不會有真的換行，拿掉換行就是一行（排版用的空白留著不影響）
+            $text = ([IO.File]::ReadAllText($cf.FullName)) -replace "[\r\n]+", ''
+            $writer.WriteLine('{"path":' + (ConvertTo-Json ('contracts/' + $cf.Name)) + ',"data":' + $text + '}')
+        }
+    } finally { $writer.Close() }
+}
 $found = 0
 foreach ($f in $Files) {
     $src = Join-Path $Export ($f -replace '/', '\')
@@ -226,7 +241,6 @@ foreach ($f in $Files) {
 if ($found -eq 0) { Fail ('在 {0} 找不到任何要上傳的檔案' -f $Export) }
 $versionInfo = [ordered]@{ version = $Version; branch = $branch; change = $change;
     generated_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); tool = 'ScDataDumper' }
-$utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $Stage '_version.json'), ($versionInfo | ConvertTo-Json), $utf8)
 if (Test-Path $Zip) { Remove-Item -Force $Zip }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

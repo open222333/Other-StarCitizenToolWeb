@@ -410,7 +410,7 @@ MongoDB 是獨立節點這件事會直接影響移庫的一致性保證，見[�
 |---|---|---|---|
 | [Star Citizen Wiki API](https://api.star-citizen.wiki) | 物品 / 載具 / 商品 / 藍圖 / 勢力 / 任務 | 社群自費維運，無 SLA、無公開配額 | 見[排程打的上游 API](#排程打的上游-api) |
 | [UEX Corp API 2.0](https://uexcorp.space/api/documentation) | 價格、終端位置 | 眾包資料可能與伺服器有落差 | 配額 120 req/min |
-| GitHub raw（[scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)、[繁中翻譯包](https://github.com/cosmo-chang-1701/sc-translation-pack)） | 翻譯、礦物、地點、藍圖品質、配裝 | 沒公開配額，流量大會回 429 | 全部項目共 9 個檔案；JSON 檔沒變動時上游回 304，不重新下載（見 `scdata_json_files`） |
+| GitHub raw（[scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)、[繁中翻譯包](https://github.com/cosmo-chang-1701/sc-translation-pack)） | 翻譯、礦物、地點、藍圖品質、配裝、任務（合約） | 沒公開配額，流量大會回 429 | 全部項目共 10 個檔案（合約檔官方沒有，用有放的鏡像）；JSON 檔沒變動時上游回 304，不重新下載（見 `scdata_json_files`） |
 | [RSI 官方商店](https://robertsspaceindustries.com/pledge/ship-upgrades)（升級工具背後的非公開端點） | CCU | 沒有公開配額 | 每輪 4 次請求（匿名 token、context、兩次 GraphQL），排程每 6 小時；不是文件化的 API，欄位可能隨官網改版變動 |
 | [Open Hangar](https://openhangar.space)（`/api/store/catalog`，資料 CC BY 4.0） | Open Hangar 歷史 | 沒有公開配額 | 每輪 1 次請求，排程每天一次；第三方整理的歷史，畫面上用到要標註來源 |
 | [SC CargoDeck](https://sccargodeck.com/mcp)（官方公開 MCP Server，`get_cargodeck_status`） | 遊戲版本 | 沒有公開配額 | 每輪 1 次請求，排程每小時一次；只取 LIVE／PTU 版本號（`src/game_version.py`），玩家頁頂端顯示 |
@@ -445,7 +445,17 @@ Wiki 那筆被隱藏或下架、或只有補充這筆有 UEX 售價時照常顯�
 有的只當欄位來源。「藍圖」同步後，`blueprint_quality_master`（scunpacked `blueprints.json`，多存產出物品 uuid／class／類型／等級、預設可用）
 裡 Wiki 沒有的藍圖補進 `blueprint_master`（`_source: 'scunpacked'`：產出物品、各部位材料與數量（`ingredients[].slot`）、製作時間）；
 解鎖任務數、拆解回收這些 Wiki 才有的留空。Wiki 同步只管自己的（`WIKI_SCOPES['blueprints']`），收錄同一個 uuid 後整筆換成 Wiki 的；
-解包裡不見了的補充藍圖下架（`src/source_merge.py` 的 `supplement_blueprints`）。任務還沒有替代來源。
+解包裡不見了的補充藍圖下架（`src/source_merge.py` 的 `supplement_blueprints`）。
+
+**Wiki 還沒收錄的任務用合約解包資料補上**：「任務」同步跑完 Wiki 任務後，順便抓遊戲的合約定義（社群鏡像的
+`contracts.jsonl.xz`，官方 scunpacked-data 沒有就試其他鏡像，都沒有就跳過；自己解包的是解包助手串好的 `contracts.jsonl`），
+一行一行解壓、只留用得到的欄位（`src/scdata_contracts.py`，標題／說明先把代入文字換好）存進資料庫快取，對應成 `contract_master`。
+多來源合併（`supplement_missions`）把合約照「標題＋勢力（沒有就用發布者）」併成一筆任務（同一個任務在不同地點／難度的變體，
+藍圖池、星系、地點取聯集，報酬取範圍），跟 Wiki 任務 uuid、debug 名稱或標題相同的整組不補，其他補進 `mission_master`
+（`_source: 'scunpacked'`，`WIKI_SCOPES['missions']` 排除）。報酬是遊戲依情況計算的沒有金額，畫面顯示「依情況計算」
+（`reward_calculated`）；前置任務明細、敵人數量這些 Wiki 才有的留空。藍圖池裡直接有藍圖 uuid，任務列表的藍圖欄、
+藍圖的任務數與「解鎖任務」視窗照常連動；補充藍圖的「解鎖任務數」（Wiki 才有的欄位）用任務資料庫自己算
+（`supplement_blueprint_mission_counts`，任務、藍圖同步後各算一次）。
 
 **自己解包（不用等社群鏡像）**：在裝了遊戲的 Windows 桌機跑「解包助手」（`sc-dump.ps1`），把遊戲資料解包後上傳回網站，
 當成解包資料來源「自己解包（後台上傳）」（鏡像 key `self`；自動模式下跟其他鏡像一樣新時優先用自己的）。
@@ -464,9 +474,9 @@ Wiki 那筆被隱藏或下架、或只有補充這筆有 UEX 售價時照常顯�
      2. 下載或更新 [ScDataDumper](https://github.com/octfx/ScDataDumper)。
      3. 用 unp4k 解出 `*.xml`、`*.ini`、`*.socpak`，再用 unforge 轉換。
      4. 用 `docker compose exec scdatadumper php cli.php load:data import export` 輸出 JSON。
-     5. 只挑同步會用到的 9 個檔案加上 `_version.json` 壓成 zip。
+     5. 合約的 `contracts/*.json` 串成一行一筆的 `contracts.jsonl`，再只挑同步會用到的 10 個檔案加上 `_version.json` 壓成 zip。
      6. 用 `curl.exe` 上傳到 `POST /item/scdump/upload`（`X-API-Key`）。
-  4. 網站收下後馬上派送「翻譯、物品、藍圖、礦物、地點、配裝」同步。
+  4. 網站收下後馬上派送「翻譯、物品、藍圖、任務、礦物、地點、配裝」同步。
   5. 大約需要 20～60 分鐘、30 GB 左右的空間，解包的原始檔跑完會刪掉（`-KeepFiles` 保留）。
   6. 其他參數：`-Version`、`-SkipExtract`、`-SkipDump`、`-NoUpload`、`-NoSync`、`-Reset`。
 - 伺服器端：

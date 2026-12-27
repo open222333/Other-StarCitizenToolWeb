@@ -48,8 +48,8 @@ class Mission:
         'mission_giver': 1, 'mission_giver_zh': 1,
         'faction_uuid': 1, 'faction_name': 1, 'faction_name_zh': 1,
         'reward_scope': 1, 'illegal': 1, 'shareable': 1, 'once_only': 1,
-        'reward_min': 1, 'reward_max': 1, 'reward_currency': 1, 'time_to_complete_minutes': 1,
-        'reputation_gained': 1, 'cooldown_label': 1, 'star_systems': 1,
+        'reward_min': 1, 'reward_max': 1, 'reward_currency': 1, 'reward_calculated': 1, 'time_to_complete_minutes': 1,
+        'reputation_gained': 1, 'cooldown_label': 1, 'cooldown_seconds': 1, 'star_systems': 1,
         'blueprint_pools': 1,
     }
 
@@ -381,10 +381,12 @@ class Mission:
         fields = ('title_zh', 'title_key', 'description_zh', 'mission_giver_zh', 'faction_name_zh')
         ops = []
         from src.models.master_raw import MISSIONS   # raw 另外存在 mission_master_raw
-        for row in MISSIONS.iter_docs({}, {'mission_giver': 1, 'faction_name': 1, **{f: 1 for f in fields}},
-                                      ['title', 'description']):
+        for row in MISSIONS.iter_docs({}, {'mission_giver': 1, 'faction_name': 1, 'title': 1, 'description': 1,
+                                           **{f: 1 for f in fields}}, ['title', 'description']):
             raw = row.get('raw') or {}
-            texts = mission_text_zh((raw.get('title') or '').strip(), raw.get('description') or '')
+            # 補充任務（合約解包，src/source_merge.py 的 supplement_missions）沒有 raw，用主檔存的英文
+            texts = mission_text_zh((raw.get('title') or row.get('title') or '').strip(),
+                                    raw.get('description') or row.get('description') or '')
             new = {
                 'title_zh': texts['title_zh'],
                 'title_key': texts['title_key'],
@@ -664,6 +666,7 @@ class Faction:
         'title', 'title_zh', 'description', 'description_zh', 'reward_scope', 'illegal', 'star_systems',
         'faction_uuid', 'faction_name', 'faction_name_zh', 'mission_giver', 'mission_giver_zh',
         'min_standing_name', 'max_standing_name', 'blueprint_pools', 'reward_min', 'reward_max', 'reward_currency',
+        'reward_calculated',
         'time_to_complete_minutes',
         'reputation_gained', 'cooldown_seconds', 'shareable', 'once_only', 'has_combat',
         'enemy_count_min', 'enemy_count_max', 'has_chain', 'has_prerequisites', 'max_players_per_instance',

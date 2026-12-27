@@ -80,7 +80,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
-import { factionLabel, fmtChance, reputationLabel, rewardLabel } from '@/utils/mission'
+import { factionLabel, fmtChance, fmtCooldown, reputationLabel, rewardLabel } from '@/utils/mission'
 import { bpStateLabel, isBpRegistered, registeredInPool } from '@/utils/missionBlueprints'
 import { loadTranslations, translate } from '@/utils/translations'
 import SfState from '@/components/SfState.vue'
@@ -180,6 +180,7 @@ function infoLine(m) {
   parts.push(`報酬 ${reward}`)
   if (reputationLabel(m)) parts.push(`聲望 ${reputationLabel(m)}`)
   if (m.cooldown_label) parts.push(`冷卻 ${m.cooldown_label}`)
+  else if (m.cooldown_seconds) parts.push(`冷卻 ${fmtCooldown(m.cooldown_seconds)}`)
   return parts.join(' · ')
 }
 

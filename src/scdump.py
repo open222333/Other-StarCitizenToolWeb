@@ -48,7 +48,9 @@ def base_dir() -> Path:
 def needed_files() -> list:
     """同步會讀的 scunpacked 檔案（相對路徑），解包助手只打包這些。"""
     from src.scdata import SCUNPACKED_LABELS_PATH, SCUNPACKED_POSITIONS_PATH, SCUNPACKED_RESOURCES
-    paths = [r[1] for r in SCUNPACKED_RESOURCES.values()] + [SCUNPACKED_LABELS_PATH, SCUNPACKED_POSITIONS_PATH]
+    # 合約在鏡像上是 contracts.jsonl.xz；解包助手串成沒壓縮的 contracts.jsonl（整包 zip 一樣會壓）
+    paths = [r[1].removesuffix('.xz') for r in SCUNPACKED_RESOURCES.values()] + \
+        [SCUNPACKED_LABELS_PATH, SCUNPACKED_POSITIONS_PATH]
     return sorted(dict.fromkeys(paths))
 
 
@@ -199,19 +201,31 @@ def fetch_local(path: str, expect: type = list):
     if not info or not file_path.is_file():
         return None
     url = CACHE_PREFIX + path
+    jsonl = path.endswith('.jsonl')
+    if jsonl:
+        from src import scdata_contracts as C
+        etag = f"{info['sha256']}#slim{C.SLIM_VERSION}"
+    else:
+        etag = info['sha256']
     cached = scdata_cache.meta(url)
-    if cached and cached.get('etag') == info['sha256']:
+    if cached and cached.get('etag') == etag:
         rows = scdata_cache.load(url, expect)
         if rows is not None:
             scdata_cache.touch(url)
             logger.info('scdata: 自己解包的 %s 沒有變動，用資料庫裡的版本', path)
             return rows
+    if jsonl:
+        # 合約（JSON Lines）：一行一行 slim 成 JSON 陣列再存（見 src/scdata_contracts.py）
+        import tempfile
+        with open(file_path, 'rb') as raw, tempfile.TemporaryFile() as fp:
+            C.write_array(C.iter_jsonl(C.plain_lines(iter(lambda: raw.read(CHUNK), b''))), fp)
+            return scdata_cache.store(url, fp, expect, etag=etag, label=f'自己解包 {path}')
     with open(file_path, 'rb') as fp:
-        return scdata_cache.store(url, fp, expect, etag=info['sha256'], label=f'自己解包 {path}')
+        return scdata_cache.store(url, fp, expect, etag=etag, label=f'自己解包 {path}')
 
 
-#: 用到解包資料的同步項目（上傳完 sync=1 時派送）：翻譯（labels.json）、物品（個人裝備）、藍圖（品質）、礦物、地點、配裝
-SYNC_JOBS = ('translations', 'items', 'blueprints', 'mining', 'locations', 'loadout')
+#: 用到解包資料的同步項目（上傳完 sync=1 時派送）：翻譯（labels.json）、物品（個人裝備）、藍圖（品質）、任務（合約）、礦物、地點、配裝
+SYNC_JOBS = ('translations', 'items', 'blueprints', 'missions', 'mining', 'locations', 'loadout')
 
 HELPER_TEMPLATE = Path(__file__).resolve().parent / 'scdump_helper.ps1'
 _SERVER_RE = re.compile(r'^https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~\-/]*)?$')
