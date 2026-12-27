@@ -8,6 +8,7 @@
 """
 
 import re
+from typing import Optional
 
 from src.mongo import get_db
 from src.sync_version import LatestCache, run_ids
@@ -121,11 +122,78 @@ def ship(ship_id: str):
 #: 船體數值（資料庫 › 艦船、艦長室 › 我的艦隊的詳細資料用）：不要掛點樹、電源、標籤這些大欄位
 _STATS_FIELDS = {'name': 1, 'class_name': 1, 'dimensions': 1, 'mass': 1, 'cargo': 1, 'crew': 1, 'size': 1,
                  'hull': 1, 'shield_face': 1, 'shield_slots': 1, 'cross_section': 1, 'distortion_pool': 1,
-                 'flight': 1, 'fuel': 1, 'baseline': 1, 'is_spaceship': 1}
+                 'flight': 1, 'fuel': 1, 'baseline': 1, 'is_spaceship': 1, 'slots': 1}
+
+#: 「配件尺寸」的分區（跟配裝模擬 frontend/src/utils/loadoutCalc.js 的 sectionOf 同一套判斷，這裡只看槽位種類與標籤）
+SIZE_SECTIONS = (('pilot', '駕駛武器'), ('manned', '有人砲塔武器'), ('remote', '遙控砲塔武器'), ('pdc', '點防禦'),
+                 ('missile', '飛彈架'), ('missiles', '飛彈'), ('shield', '護盾'), ('power', '發電機'),
+                 ('cooler', '冷卻器'), ('quantum', '量子引擎'), ('radar', '雷達'))
+_REMOTE_TURRETS = {'TopTurret', 'BottomTurret', 'MissileTurret', 'Utility'}
+_WEAPON_SECTIONS = {'pilot', 'manned', 'remote', 'pdc'}
+
+
+def _section_of(node: dict) -> Optional[str]:
+    types = node.get('types') or []
+    bases = {t.split('.')[0] for t in types}
+    subs = {t.split('.')[1] for t in types if '.' in t}
+    if any(str(t).upper() == 'PDC' for t in node.get('tags') or []) or 'PDCTurret' in subs:
+        return 'pdc'
+    if 'TurretBase' in bases or 'MannedTurret' in subs:
+        return 'manned'
+    if bases & {'MissileLauncher', 'BombLauncher', 'Missile', 'Bomb'}:
+        return 'missile'
+    for b, key in (('Shield', 'shield'), ('PowerPlant', 'power'), ('Cooler', 'cooler'), ('QuantumDrive', 'quantum'),
+                   ('Radar', 'radar')):
+        if b in bases:
+            return key
+    if 'Turret' in bases and subs & _REMOTE_TURRETS:
+        return 'remote'
+    if bases & {'WeaponGun', 'Turret'}:
+        return 'pilot'
+    return None
+
+
+def _weapon_leaves(node: dict) -> list:
+    """一格底下真正裝武器的格（雲台、砲塔裡的槍）；自己就是武器格而且底下沒有武器格的算自己。"""
+    below = [leaf for c in node.get('children') or [] for leaf in _weapon_leaves(c)]
+    if below:
+        return below
+    return [node] if any(t.split('.')[0] == 'WeaponGun' for t in node.get('types') or []) else []
+
+
+def component_sizes(slots) -> list:
+    """掛點樹 → 常用配件的尺寸與數量：[{key, label, sizes: [{size, count}]}]（大的尺寸在前）。
+    武器算實際裝槍的格（雲台、砲塔裡的），飛彈架算架子、飛彈另算一列；其他（護盾、發電機…）算頂層槽位。"""
+    counts: dict = {}
+
+    def add(key, size):
+        if size:
+            bucket = counts.setdefault(key, {})
+            bucket[int(size)] = bucket.get(int(size), 0) + 1
+
+    for node in slots or []:
+        sec = _section_of(node)
+        if sec is None:
+            continue
+        size = node.get('max') or node.get('min')
+        if sec in _WEAPON_SECTIONS:
+            for leaf in _weapon_leaves(node):
+                add(sec, leaf.get('max') or leaf.get('min'))
+        elif sec == 'missile':
+            add('missile', size)
+            for c in node.get('children') or []:
+                if any(t.split('.')[0] in ('Missile', 'Bomb') for t in c.get('types') or []):
+                    add('missiles', c.get('max') or c.get('min'))
+        else:
+            add(sec, size)
+    return [{'key': key, 'label': label,
+             'sizes': [{'size': sz, 'count': n} for sz, n in sorted(counts[key].items(), reverse=True)]}
+            for key, label in SIZE_SECTIONS if counts.get(key)]
 
 
 def ship_stats(vehicle_uuid: str):
-    """載具主檔的 uuid → 解包資料的船體數值（船體／裝甲 HP、偏轉、減傷、穿透倍率、護盾、飛行、燃料、尺寸、預設火力）。
+    """載具主檔的 uuid → 解包資料的船體數值（船體／裝甲 HP、偏轉、減傷、穿透倍率、護盾、飛行、燃料、尺寸、預設火力、
+    常用配件尺寸 component_sizes）。
     配裝資料的 _id 跟載具主檔同一套 uuid；對不到再用 class_name 找。沒有資料回 None。"""
     db = get_db()
     doc = db[SHIP_COLLECTION].find_one({'_id': vehicle_uuid}, _STATS_FIELDS)
@@ -138,6 +206,7 @@ def ship_stats(vehicle_uuid: str):
     if not doc:
         return None
     doc['loadout_id'] = doc.pop('_id')
+    doc['component_sizes'] = component_sizes(doc.pop('slots', None))
     parts = ((doc.get('hull') or {}).get('parts') or [])
     if parts:
         doc['hull']['parts'] = sorted(parts, key=lambda p: -(p.get('hp') or 0))[:12]

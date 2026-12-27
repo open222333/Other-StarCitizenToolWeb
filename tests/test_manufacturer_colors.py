@@ -64,4 +64,34 @@ def test_vehicle_stats(client):
     assert data['hull']['hp'] == 50000 and data['loadout_id'] == 'other-uuid', '對不到 uuid 用 class_name'
     assert len(data['hull']['parts']) == 12 and data['hull']['parts'][0]['hp'] == 19
     assert 'slots' not in data and 'power' not in data
+    assert data['component_sizes'] == []
+
+
+def test_vehicle_stats_component_sizes(client):
+    """常用配件尺寸：武器算實際裝槍的格（雲台、砲塔裡的），飛彈架跟飛彈分開，其他算頂層槽位。"""
+    from src.mongo import get_db
+
+    def slot(port, types, size, children=(), tags=None):
+        return {'id': port, 'port': port, 'types': types, 'min': size, 'max': size, 'children': list(children),
+                **({'tags': tags} if tags else {})}
+    gun = lambda s: slot('g', ['WeaponGun.Gun'], s)  # noqa: E731
+    slots = [
+        slot('nose', ['Turret.GunTurret', 'WeaponGun.Gun'], 3, [gun(3)]),
+        slot('wing_l', ['WeaponGun.Gun'], 3), slot('wing_r', ['WeaponGun.Gun'], 2),
+        slot('rear', ['TurretBase.MannedTurret'], 6, [slot('t', ['Turret.GunTurret'], 4, [gun(4)]), gun(4)]),
+        slot('top', ['Turret.TopTurret'], 4, [gun(3), gun(3)]),
+        slot('pdc', ['Turret.GunTurret'], 1, [gun(1)], tags=['PDC']),
+        slot('rack1', ['MissileLauncher.MissileRack'], 3, [slot('m1', ['Missile.Missile'], 2), slot('m2', ['Missile.Missile'], 2)]),
+        slot('rack2', ['MissileLauncher.MissileRack'], 3, [slot('m1', ['Missile.Missile'], 3)]),
+        slot('sh1', ['Shield'], 2), slot('sh2', ['Shield'], 2), slot('pp', ['PowerPlant'], 2), slot('cl', ['Cooler'], 1),
+        slot('qd', ['QuantumDrive.QDrive'], 2, [slot('jd', ['JumpDrive.JumpDrive'], 2)]),
+        slot('rd', ['Radar.MidRangeRadar'], 1), slot('cm', ['WeaponDefensive.CountermeasureLauncher'], 1),
+    ]
+    get_db()['ship_loadout_master'].insert_one({'_id': 'v1', 'name': 'X', 'slots': slots})
+    data = client.get('/item/vehicles/v1/stats').get_json()['data']
+    got = {g['key']: [(s['size'], s['count']) for s in g['sizes']] for g in data['component_sizes']}
+    assert got == {'pilot': [(3, 2), (2, 1)], 'manned': [(4, 2)], 'remote': [(3, 2)], 'pdc': [(1, 1)],
+                   'missile': [(3, 2)], 'missiles': [(3, 1), (2, 2)], 'shield': [(2, 2)], 'power': [(2, 1)],
+                   'cooler': [(1, 1)], 'quantum': [(2, 1)], 'radar': [(1, 1)]}
+    assert [g['label'] for g in data['component_sizes']][:2] == ['駕駛武器', '有人砲塔武器']
     assert client.get('/item/vehicles/nope/stats').get_json()['data'] is None

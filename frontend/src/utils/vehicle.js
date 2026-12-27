@@ -67,3 +67,14 @@ export function scuLabel(scu) {
 
 // 船艦角色分組在 utils/vehicleRole.js（純函式，node 測試能直接載入）
 export { ROLE_GROUPS, ROLE_OTHER_GROUP, groupRoleOptions, vehicleRoleGroup } from './vehicleRole.js'
+
+/** 船體數值的「配件尺寸」（GET /item/vehicles/<uuid>/stats 的 component_sizes，src/models/loadout.py）：
+ *  分區順序與名稱（跟後端 SIZE_SECTIONS 一致），以及一區的尺寸文字「S3 ×2、S2 ×4」 */
+export const COMPONENT_SIZE_SECTIONS = [
+  ['pilot', '駕駛武器'], ['manned', '有人砲塔武器'], ['remote', '遙控砲塔武器'], ['pdc', '點防禦'],
+  ['missile', '飛彈架'], ['missiles', '飛彈'], ['shield', '護盾'], ['power', '發電機'],
+  ['cooler', '冷卻器'], ['quantum', '量子引擎'], ['radar', '雷達'],
+]
+export function componentSizesText(sizes) {
+  return (sizes || []).map(s => `S${s.size} ×${s.count}`).join('、')
+}

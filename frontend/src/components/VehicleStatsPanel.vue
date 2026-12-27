@@ -1,6 +1,7 @@
 <!--
   艦船的解包船體數值（GET /item/vehicles/<uuid>/stats，資料來自同步項目「配裝」的 scunpacked-data）：
-  尺寸與質量、船體與裝甲（船體／裝甲 HP、偏轉門檻、裝甲減傷、穿透倍率、各部位 HP）、護盾、飛行、燃料、預設火力。
+  尺寸與質量、船體與裝甲（船體／裝甲 HP、偏轉門檻、裝甲減傷、穿透倍率、各部位 HP）、護盾、飛行、燃料、預設火力
+  （飛彈是預設飛彈的總傷害，不是枚數）、配件尺寸（護盾、發電機、冷卻器、量子引擎、雷達、武器、飛彈架…的尺寸與數量）。
   用在資料庫 › 艦船（VehicleDataBrowser）與艦長室 › 我的艦隊（MyPlayerView）的「詳細」；掛上去才查，同一艘查過就記著。
   沒有解包資料（概念船、地面載具等）就什麼都不顯示。
 -->
@@ -37,6 +38,7 @@ import { computed, ref, watch } from 'vue'
 import { cachedVehicleStats, FACE_LABEL, hasValue, loadVehicleStats } from '@/utils/vehicleStats'
 import { fmtNum } from '@/utils/navFormat'
 import { DMG_LABEL } from '@/utils/loadoutConst'
+import { componentSizesText } from '@/utils/vehicle'
 
 const props = defineProps({
   vehicleUuid: { type: String, required: true },
@@ -104,8 +106,10 @@ const groups = computed(() => {
     ] },
     { title: '預設火力', icon: 'bi bi-crosshair', rows: [
       row('駕駛 DPS', unit(b.pilot_dps)), row('駕駛單發', unit(b.pilot_alpha)), row('砲塔 DPS', unit(b.turret_dps)),
-      row('飛彈', unit(b.missiles, '枚')),
+      row('飛彈總傷害', unit(b.missiles)),
     ] },
+    // 常用配件的尺寸與數量（武器算實際裝槍的格、飛彈架與飛彈分開列）
+    { title: '配件尺寸', icon: 'bi bi-boxes', rows: (v.component_sizes || []).map(g => row(g.label, componentSizesText(g.sizes))) },
   ]
   return out.map(g => ({ ...g, rows: g.rows.filter(Boolean) })).filter(g => g.rows.length)
 })
