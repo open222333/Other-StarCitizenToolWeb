@@ -808,9 +808,9 @@ const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQua
 
 
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
-const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
+const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get fleetDataOpen() { return fleetDataOpen }, get isGuest() { return isGuest }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
 } = myFleetState
 
 
@@ -1028,7 +1028,7 @@ watch(itemsVehActive, () => {
   const current = fleetFilterSnapshot()
   const next = otherFleetFilters
   otherFleetFilters = current
-  if (!next) return clearMyFleetFilters()
+  if (!next) return clearMyFleetFilters({ keepOwned: true })
   myFleetQuery.value = next.q
   myFleetAcquire.value = next.acq
   myFleetConceptOnly.value = next.concept
@@ -1783,6 +1783,8 @@ useUrlSync('dv_', {
     myFleetRoles.value = urlArr(q.rl)
     myFleetAcquire.value = urlArr(q.acq)
     myFleetConceptOnly.value = urlBool(q.concept)
+    // 持有：預設「未擁有」不寫進網址；own=all＝不限
+    myFleetOwned.value = q.own === 'all' ? '' : (['0', '1'].includes(q.own) ? q.own : '0')
     myFleetRange.priceOn = urlArr(q.cur).filter(k => k in myFleetRange.price)
     for (const k of Object.keys(myFleetRange.price)) if (q[`p_${k}`]) myFleetRange.price[k] = rangeIn(q[`p_${k}`])
     if (q.scu) myFleetRange.scu = rangeIn(q.scu)
@@ -1790,6 +1792,7 @@ useUrlSync('dv_', {
   write: () => ({
     q: myFleetQuery.value.trim(), t: myFleetTypes.value, sz: myFleetSizes.value, mf: myFleetMfrs.value,
     rl: myFleetRoles.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, cur: myFleetRange.priceOn,
+    own: myFleetOwned.value === '0' ? '' : (myFleetOwned.value || 'all'),
     ...Object.fromEntries(myFleetRange.priceOn.map(k => [`p_${k}`, rangeOut(myFleetRange.price[k])])),
     scu: rangeOut(myFleetRange.scu),
   }),

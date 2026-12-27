@@ -79,10 +79,10 @@
                 label="標籤" placeholder="全部" block searchable />
             </div>
             <template v-else>
-              <!-- 資料庫 › 艦船：跟自己的艦隊比對（要登入） -->
+              <!-- 資料庫 › 艦船、登記船艦資料：跟自己的艦隊比對（要登入；各記各的，預設「未擁有」） -->
               <div v-if="!isGuest" class="col-12 col-md-4">
                 <span class="form-label small mb-1 d-block">持有</span>
-                <SfChoice id="myfleet-owned" v-model="myFleetOwned" :options="VEHICLE_OWNED_OPTIONS" label="持有" />
+                <SfChoice id="myfleet-owned" v-model="fleetOwnedModel" :options="VEHICLE_OWNED_OPTIONS" label="持有" />
               </div>
               <!-- 只列 RSI 商店的概念／製作中船（遊戲內數值的條件對它們不套） -->
               <div class="col-12 col-md-4">
@@ -378,7 +378,7 @@ const {
 } = inject('myBlueprints')
 const {
   loadFleet, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions,
-  myFleetAcquire, myFleetFeatures, myFleetOwned, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
+  myFleetAcquire, myFleetFeatures, fleetOwnedModel, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
   myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, fleet, myFleetHasFilter,
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,

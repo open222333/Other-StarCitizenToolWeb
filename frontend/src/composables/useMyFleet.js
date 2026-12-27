@@ -5,7 +5,7 @@ import { toast } from '@/utils/toast'
 import { useTableSort } from '@/composables/useTableSort'
 
 /**
- * $p：用到的 MyPlayerView 其他狀態（getter，取用時才讀）：itemsVehActive、vehicleFacets、vehicleSizeOptions、manufacturerOptions、playerAuth、deletingKey、confirmDeleteKey
+ * $p：用到的 MyPlayerView 其他狀態（getter，取用時才讀）：itemsVehActive、fleetDataOpen、isGuest、vehicleFacets、vehicleSizeOptions、manufacturerOptions、playerAuth、deletingKey、confirmDeleteKey
  */
 export function useMyFleet($p) {
   const fleet            = ref([])
@@ -26,8 +26,15 @@ export function useMyFleet($p) {
   const myFleetAcquire = ref([])
   // 其他資料：有借用船／貨物網格／配裝資料（vehicle.features，多選取聯集）
   const myFleetFeatures = ref([])
-  // 持有（只在資料庫 › 艦船）：'1' 已擁有、'0' 未擁有、'' 不限
-  const myFleetOwned = ref('')
+  // 持有：'1' 已擁有、'0' 未擁有、'' 不限。資料庫 › 艦船、艦長室的「登記船艦資料」各記各的，
+  // 都預設「未擁有」（已經登記的不用再看到；要看全部清掉就好）
+  const myFleetOwned = ref('0')
+  const fleetDataOwned = ref('0')
+  // 搜尋卡上「持有」綁哪一個：登記視窗開著就是視窗的
+  const fleetOwnedModel = computed({
+    get: () => ($p.fleetDataOpen.value ? fleetDataOwned.value : myFleetOwned.value),
+    set: (v) => { if ($p.fleetDataOpen.value) fleetDataOwned.value = v; else myFleetOwned.value = v },
+  })
   // 每艘的標籤（只在我的艦隊）：有任一艘帶選到的任一個標籤就列出
   const myFleetTags = ref([])
   const fleetTagPresets = ref(['遊戲幣', '現金'])
@@ -47,8 +54,11 @@ export function useMyFleet($p) {
   const PRICE_CURRENCY_OPTIONS = PRICE_CURRENCIES.map(c => ({ value: c.key, label: c.label }))
   const fleetRangeCount = computed(() => vehicleRangeCount(myFleetRange))
   // 只在其中一邊才有的條件：持有、概念船（資料庫 › 艦船）、標籤（我的艦隊）
-  const modeCount = computed(() => ($p.itemsVehActive.value
-    ? (myFleetConceptOnly.value ? 1 : 0) + (myFleetOwned.value ? 1 : 0)
+  // 登記視窗跟資料庫 › 艦船一樣有「持有」「概念船」（視窗開著時以視窗為準）
+  const dbMode = () => $p.fleetDataOpen.value || $p.itemsVehActive.value
+  const ownedNow = () => ($p.isGuest.value ? '' : fleetOwnedModel.value)
+  const modeCount = computed(() => (dbMode()
+    ? (myFleetConceptOnly.value ? 1 : 0) + (ownedNow() ? 1 : 0)
     : myFleetTags.value.length))
   const fleetSheetCount = computed(() => myFleetAcquire.value.length + myFleetFeatures.value.length + myFleetTypes.value.length
     + myFleetSizes.value.length + myFleetMfrs.value.length + myFleetRoles.value.length + fleetRangeCount.value
@@ -57,13 +67,13 @@ export function useMyFleet($p) {
     || myFleetFeatures.value.length || modeCount.value
     || myFleetTypes.value.length
     || myFleetSizes.value.length || myFleetMfrs.value.length || myFleetRoles.value.length || fleetRangeCount.value
-    || ($p.itemsVehActive.value && myFleetConceptOnly.value)))
+    || (dbMode() && myFleetConceptOnly.value)))
   const fleetFilters = computed(() => ({
     q: myFleetQuery.value.trim(), types: myFleetTypes.value, sizes: myFleetSizes.value,
     manufacturers: myFleetMfrs.value, roles: myFleetRoles.value, acquire: myFleetAcquire.value,
     features: myFleetFeatures.value,
-    owned: $p.itemsVehActive.value ? myFleetOwned.value : '',
-    conceptOnly: $p.itemsVehActive.value && myFleetConceptOnly.value,
+    owned: dbMode() ? ownedNow() : '',
+    conceptOnly: dbMode() && myFleetConceptOnly.value,
     // 範圍條件整份複製（讀到每一層，拉條改了才會重新查）
     priceOn: [...myFleetRange.priceOn],
     price: Object.fromEntries(Object.entries(myFleetRange.price).map(([k, r]) => [k, { ...r }])),
@@ -142,11 +152,15 @@ export function useMyFleet($p) {
     return `官網價 ${fmtUsd(total)}${missing ? `（${missing} 款無官網價）` : ''}`
   }
 
-  function clearMyFleetFilters() {
+  // keepOwned：資料庫 › 艦船／艦隊之間切換時換條件用（「持有」本來就各記各的，不清）；按「清除篩選」才清成不限
+  function clearMyFleetFilters({ keepOwned = false } = {}) {
     myFleetQuery.value = ''
     myFleetAcquire.value = []
     myFleetFeatures.value = []
-    myFleetOwned.value = ''
+    if (!keepOwned) {
+      if ($p.fleetDataOpen.value) fleetDataOwned.value = ''
+      else myFleetOwned.value = ''
+    }
     myFleetTags.value = []
     myFleetConceptOnly.value = false
     myFleetTypes.value = []
@@ -461,6 +475,8 @@ export function useMyFleet($p) {
     myFleetAcquire,
     myFleetFeatures,
     myFleetOwned,
+    fleetDataOwned,
+    fleetOwnedModel,
     myFleetTags,
     fleetTagPresets,
     fleetTagOptions,
