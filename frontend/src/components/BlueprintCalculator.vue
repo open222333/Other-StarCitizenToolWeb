@@ -140,7 +140,7 @@
         </div>
 
         <div v-if="recipe.dismantle_returns?.length" class="small hint mt-2">
-          拆解可回收：{{ recipe.dismantle_returns.map(r => `${materialLabel(r)} ${qtyLabel(r.quantity_scu, UNIT_SCU)}`).join('、') }}
+          拆解可回收：{{ recipe.dismantle_returns.map(r => `${materialLabel(r)} ${r.quantity_scu == null && r.quantity != null ? `× ${r.quantity}` : qtyLabel(r.quantity_scu, UNIT_SCU)}`).join('、') }}
         </div>
       </template>
     </template>

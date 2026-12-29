@@ -1082,7 +1082,9 @@ class BlueprintMaster(_MasterBase):
             for ret in row.get('dismantle_returns') or []:
                 if ret.get('name') and ret.get('name') not in seen:
                     hits.append({'name': ret.get('name'), 'resource_type_uuid': ret.get('resource_type_uuid'),
-                                 'quantity_scu': ret.get('quantity_scu')})
+                                 'quantity_scu': ret.get('quantity_scu'),
+                                 # 物品類材料（解包補充的藍圖才有）是個數
+                                 **({'quantity': ret['quantity']} if ret.get('quantity') is not None else {})})
                     seen.add(ret.get('name'))
         return out
 
@@ -1108,7 +1110,9 @@ class BlueprintMaster(_MasterBase):
             for ret in row.get('dismantle_returns') or []:
                 if ret.get('name') in wanted and ret.get('name') not in seen:
                     hits.append({'name': ret.get('name'), 'resource_type_uuid': ret.get('resource_type_uuid'),
-                                 'quantity_scu': ret.get('quantity_scu')})
+                                 'quantity_scu': ret.get('quantity_scu'),
+                                 # 物品類材料（解包補充的藍圖才有）是個數
+                                 **({'quantity': ret['quantity']} if ret.get('quantity') is not None else {})})
                     seen.add(ret.get('name'))
         return out
 

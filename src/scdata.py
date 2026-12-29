@@ -824,6 +824,22 @@ def _quality_leaves(node: dict) -> list:
     return out
 
 
+def _dismantle_returns(doc: dict) -> list:
+    """解包藍圖的拆解回收（Dismantle.Returns，遊戲資料裡的實際數量，不用拿 Efficiency 估算）→ blueprint_master 的格式。
+    原料是 SCU，物品類材料（例如 Hadanite）是個數。"""
+    dismantle = doc.get('Dismantle') if isinstance(doc.get('Dismantle'), dict) else {}
+    out = []
+    for r in dismantle.get('Returns') or []:
+        if not isinstance(r, dict) or not r.get('Name'):
+            continue
+        is_item = r.get('Kind') == 'item'
+        out.append({'name': r['Name'], 'kind': r.get('Kind'),
+                    'item_uuid': r.get('UUID') if is_item else None,
+                    'resource_type_uuid': None if is_item else r.get('UUID'),
+                    'quantity': r.get('Quantity'), 'quantity_scu': r.get('QuantityScu')})
+    return out
+
+
 def map_blueprint_quality(doc: dict) -> Optional[dict]:
     """藍圖的「品質試算」資料（scunpacked-data blueprints.json）。
 
@@ -883,6 +899,7 @@ def map_blueprint_quality(doc: dict) -> Optional[dict]:
         'category_uuid': doc.get('CategoryUUID'),
         'available_by_default': avail.get('Default') if isinstance(avail.get('Default'), bool) else None,
         'craft_time_seconds': tier.get('CraftTimeSeconds'),
+        'dismantle_returns': _dismantle_returns(doc),
         'slots': slots,
     }
 

@@ -290,3 +290,22 @@ def test_supplement_blueprint_usable_in_api(client):
     assert client.get('/blueprint/master/bp-n').get_json()['data']['ingredients'][0]['name'] == 'Iron'
     assert [b['_id'] for b in client.get('/blueprint/master/for-item/n1').get_json()['data']] == ['bp-n']
     assert client.get('/blueprint/master/bp-n/quality').status_code == 200
+
+
+def test_supplement_blueprint_dismantle_returns(client):
+    """補充藍圖的拆解回收用解包的實際數量（原料 SCU、物品個數）；已經補過的下次合併也會補上。"""
+    from src.scdata import map_blueprint_quality
+    db = get_db()
+    q = map_blueprint_quality({
+        'UUID': 'bp-n', 'Key': 'BP_NEW', 'Output': {'UUID': 'n1', 'Name': 'Prism Rifle'}, 'Tiers': [{'CraftTimeSeconds': 60}],
+        'Dismantle': {'Efficiency': 0.5, 'Returns': [
+            {'Kind': 'resource', 'UUID': 'r-ag', 'Name': 'Agricium', 'QuantityScu': 0.18},
+            {'Kind': 'item', 'UUID': 'i-ha', 'Name': 'Hadanite', 'Quantity': 3}]}})
+    db['blueprint_quality_master'].insert_one({**q, 'is_current': True})
+    db['blueprint_master'].insert_one({'_id': 'bp-n', '_source': 'scunpacked', 'is_current': True, 'dismantle_returns': []})
+    sm.run(['blueprints'])
+    rets = client.get('/blueprint/master/bp-n').get_json()['data']['dismantle_returns']
+    assert [(r['name'], r['quantity_scu'], r['quantity']) for r in rets] == [('Agricium', 0.18, None), ('Hadanite', None, 3)]
+    assert rets[0]['resource_type_uuid'] == 'r-ag' and rets[1]['item_uuid'] == 'i-ha'
+    assert {'Agricium', 'Hadanite'} <= set(client.get('/blueprint/master/dismantle-materials').get_json()['data'])
+    assert map_blueprint_quality({'UUID': 'x', 'Dismantle': []})['dismantle_returns'] == []

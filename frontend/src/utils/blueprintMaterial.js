@@ -42,7 +42,8 @@ export function dismantleHits(returns, names) {
   const wanted = names?.length ? new Set(names) : null
   return (returns || []).filter(r => !wanted || wanted.has(r.name)).map(r => {
     const label = materialLabel({ ...r, resource_type_uuid: r.resource_type_uuid || 'x' })
-    return r.quantity_scu !== null && r.quantity_scu !== undefined ? `${label} ${r.quantity_scu} SCU` : label
+    if (r.quantity_scu !== null && r.quantity_scu !== undefined) return `${label} ${r.quantity_scu} SCU`
+    return r.quantity ? `${label} × ${r.quantity}` : label
   })
 }
 

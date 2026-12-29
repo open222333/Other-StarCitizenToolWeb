@@ -456,8 +456,8 @@ def _craft_label(seconds) -> Optional[str]:
 
 def supplement_blueprints(stamp: Optional[datetime] = None) -> dict:
     """Wiki 還沒收錄的藍圖（遊戲改版後的新藍圖）先用解包資料（blueprint_quality_master，scunpacked blueprints.json）
-    補進 blueprint_master（_id＝遊戲藍圖 uuid，_source 'scunpacked'）：產出物品、各部位材料與數量、製作時間、預設可用。
-    Wiki 才有的關聯（解鎖任務數、拆解回收）留空。Wiki 之後收錄同一個 uuid 時整筆換成 Wiki 的（Wiki 同步寫 _source
+    補進 blueprint_master（_id＝遊戲藍圖 uuid，_source 'scunpacked'）：產出物品、各部位材料與數量、製作時間、
+    預設可用、拆解回收（解包的 Dismantle.Returns）。解鎖任務數另外從任務資料庫算。Wiki 之後收錄同一個 uuid 時整筆換成 Wiki 的（Wiki 同步寫 _source
     'blueprints'）；解包裡不見了的補充藍圖下架，再出現時恢復。"""
     from src.sc_zh import item_name_zh
     stamp = stamp or datetime.utcnow()
@@ -487,10 +487,11 @@ def supplement_blueprints(stamp: Optional[datetime] = None) -> dict:
                'craft_time_seconds': q.get('craft_time_seconds'), 'craft_time_label': _craft_label(q.get('craft_time_seconds')),
                'is_available_by_default': q.get('available_by_default'),
                'ingredient_count': len(q.get('slots') or []), 'ingredients': ingredients,
+               'dismantle_returns': q.get('dismantle_returns') or [],
                'is_current': True, 'retired_at': None}
         old = existing.get(q['_id'])
         if old is None:
-            ops.append(InsertOne({'_id': q['_id'], '_source': 'scunpacked', 'game_version': None, 'dismantle_returns': [],
+            ops.append(InsertOne({'_id': q['_id'], '_source': 'scunpacked', 'game_version': None,
                                   'first_seen_at': stamp, '_supplement_at': stamp, **doc}))
             inserted += 1
         else:
