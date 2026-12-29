@@ -131,6 +131,18 @@ def clean_db():
 
 
 @pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """測試不連外網：沒用 httpx.MockTransport 的請求一律丟 ConnectError（像連不上一樣）。
+    以前同步的測試會真的去 GitHub 下載 28 MB 的解包檔，單一測試就跑一分鐘，網路不通時結果也會不一樣。
+    真的要測連線行為的測試自己換 transport。"""
+    import httpx
+
+    def blocked(self, request):
+        raise httpx.ConnectError(f'測試不連外網：{request.url}', request=request)
+    monkeypatch.setattr(httpx.HTTPTransport, 'handle_request', blocked)
+
+
+@pytest.fixture(autouse=True)
 def clean_redis():
     """每個測試結束後清空 Redis。"""
     yield

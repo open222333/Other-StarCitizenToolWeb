@@ -236,6 +236,8 @@ def test_progress_is_reported_while_running(app, sync_mod, monkeypatch):
     monkeypatch.setattr(sync_mod, 'PROGRESS_INTERVAL_S', 0)
     monkeypatch.setattr(sync_mod, 'wiki_rows', lambda client, resource: iter(
         [{'uuid': f'u{i}', 'name': f'Item {i}'} for i in range(3)]))
+    # 「物品」也會讀解包的個人裝備檔（多來源合併）：測試不連外網，當成解包來源沒有這個檔
+    monkeypatch.setattr(sync_mod, 'fetch_scunpacked_rows', lambda client, path, **kw: None)
 
     real_set = SyncJobs.set_progress
 
