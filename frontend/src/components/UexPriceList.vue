@@ -22,7 +22,7 @@
         <template v-else-if="player">
           <div v-for="(r, i) in rowsOf(sec.key)" :key="i" class="sf-tree-leaf">
             <span class="sf-tree-title">{{ fmtAuec(r.price) }}</span>
-            <span>{{ r.terminal.name }}</span>
+            <span>{{ locationLabel(r.terminal.name) }}</span>
             <span class="text-muted">{{ locationPathLabel(r.terminal.location) }}</span>
             <span v-if="r.date_modified" class="sf-tree-meta">更新 {{ fmtUexTime(r.date_modified) }}</span>
           </div>
@@ -31,8 +31,8 @@
           <tbody>
             <tr v-for="(r, i) in rowsOf(sec.key)" :key="i">
               <td class="text-end text-nowrap" style="width: 9rem">{{ fmtAuec(r.price) }}</td>
-              <td>{{ r.terminal.name }}</td>
-              <td class="text-muted">{{ r.terminal.location.join(' › ') }}</td>
+              <td>{{ locationLabel(r.terminal.name) }}</td>
+              <td class="text-muted">{{ locationPathFull(r.terminal.location) }}</td>
               <td class="text-muted text-nowrap text-end">{{ r.date_modified ? fmtUexTime(r.date_modified) : '—' }}</td>
             </tr>
           </tbody>
@@ -45,7 +45,7 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import { apiFetch } from '@/api'
-import { fmtAuec, fmtUexTime, loadLocationZh, locationPathLabel } from '@/utils/uexCommodity'
+import { fmtAuec, fmtUexTime, loadLocationZh, locationLabel, locationPathFull, locationPathLabel } from '@/utils/uexCommodity'
 
 const props = defineProps({
   /** 價格 API 路徑（例如 /item/<uuid>/uex-prices） */
@@ -79,7 +79,8 @@ async function load() {
   const out = {}
   for (const sec of props.sections) out[sec.key] = body.data?.[sec.key] || []
   data.value = out
-  loadLocationZh(Object.values(out).flat().flatMap(r => r.terminal?.location || []))
+  // 商店（終端）名稱、地點路徑都查中文（「中文（英文）」，沒有中文只顯示英文）
+  loadLocationZh(Object.values(out).flat().flatMap(r => [r.terminal?.name, ...(r.terminal?.location || [])]))
 }
 
 onMounted(load)

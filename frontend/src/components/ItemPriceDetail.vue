@@ -1,8 +1,8 @@
 <!--
   某個物品在哪裡買得到／哪裡收（UEX，aUEC）：購買由便宜到貴、收購由高到低。
 
-  GET /item/<uuid>/uex-prices（src/models/uex_item_price.py 的 prices_for）。UEX 沒有這個物品時
-  退回 Wiki 內嵌的購買價（source=wiki，只有購買、沒有地點路徑）。
+  GET /item/<uuid>/uex-prices（src/models/uex_item_price.py 的 prices_for）。UEX 價格表沒有這個物品時
+  退回 Wiki 內嵌的購買價（source=wiki，只有購買；地點取自 starmap_location，含星系／行星）。
   兩個地方用：後台「物品」列表展開（預設樣式）、玩家頁「倉庫 › 物品資料」展開（player：.sf-tree-leaf）。
   畫面與載入邏輯在 UexPriceList.vue（跟 VehiclePriceDetail 共用）。
 -->

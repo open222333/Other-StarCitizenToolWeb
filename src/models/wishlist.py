@@ -187,38 +187,47 @@ def purchase(player_id, entry_id, data: dict, *, scid: str = '', actor: str = ''
     # 只在解包組件主檔的飛船組件：倉庫收不了（倉庫只收物品主檔的），跟商品一樣只扣清單
     if target == 'inventory' and not get_db()['item_master'].find_one({'_id': doc['ref_id']}, {'_id': 1}):
         target = None
-    out = {'registered': None}
+    # 先檢查完要用的資料，再「佔住」清單數量（數量跟剛讀到的一樣才扣，避免兩個分頁同時按、登記兩次），
+    # 登記失敗把數量加回去；買完全部的最後再移出
     if target == 'fleet':
-        from src.models.item import VehicleMaster
-        master = VehicleMaster.by_ids([doc['ref_id']]).get(doc['ref_id'])
+        master = get_db()['vehicle_master'].find_one({'_id': doc['ref_id']}, {'name': 1})
         if not master or not master.get('name'):
             raise WishlistError('艦船資料庫已經找不到這艘船，不能登記到艦隊')
-        try:
-            res = Fleet.add_units_for_player(str(pid), doc['ref_id'], master['name'], qty,
-                                             tags=data.get('tags') or None, note=note)
-        except ValueError as exc:
-            raise WishlistError(str(exc)) from exc
-        out.update(registered='fleet', fleet=res)
-    elif target == 'inventory':
-        location = ' '.join(str(data.get('location') or '').split())
+    location = ' '.join(str(data.get('location') or '').split())
+    if target == 'inventory':
         if not location:
             raise WishlistError('請選擇要放在哪個地點')
         if not scid:
             raise WishlistError('找不到玩家資料，請重新登入。')
-        try:
+    remaining = have - qty
+    reserved = _col().update_one({'_id': eid, 'player_id': pid, 'quantity': doc.get('quantity')},
+                                 {'$set': {'quantity': remaining, 'updated_at': datetime.utcnow()}})
+    if not reserved.matched_count:
+        raise WishlistError('這筆願望清單剛被改過，請重新整理後再試')
+
+    def restore():
+        _col().update_one({'_id': eid, 'player_id': pid}, {'$inc': {'quantity': qty}})
+
+    out = {'registered': None}
+    try:
+        if target == 'fleet':
+            res = Fleet.add_units_for_player(str(pid), doc['ref_id'], master['name'], qty,
+                                             tags=data.get('tags') or None, note=note)
+            out.update(registered='fleet', fleet=res)
+        elif target == 'inventory':
             row = Inventory.adjust(WMS_SCOPE_ID, OWNER_PLAYER, scid, location=location,
                                    container=data.get('container'), item_id=doc['ref_id'], delta=qty,
                                    actor=actor or scid, actor_id=f'player:{scid}', note=note or '願望清單已購買')
-        except StockError as exc:
-            raise WishlistError(str(exc)) from exc
-        out.update(registered='inventory', inventory={'location': row['location'], 'container': row.get('container'),
-                                                      'quantity': row['quantity']})
-    remaining = have - qty
+            out.update(registered='inventory', inventory={'location': row['location'], 'container': row.get('container'),
+                                                          'quantity': row['quantity']})
+    except (ValueError, StockError) as exc:
+        restore()
+        raise WishlistError(str(exc)) from exc
+    except Exception:
+        restore()
+        raise
     if remaining <= 0:
-        _col().delete_one({'_id': eid, 'player_id': pid})
-    else:
-        _col().update_one({'_id': eid, 'player_id': pid},
-                          {'$set': {'quantity': remaining, 'updated_at': datetime.utcnow()}})
+        _col().delete_one({'_id': eid, 'player_id': pid, 'quantity': {'$lte': 0}})
     out.update(removed=remaining <= 0, remaining=max(0, remaining), quantity=qty)
     return out
 
@@ -271,7 +280,8 @@ def list_for_player(player_id) -> dict:
     for d in db['ship_item_master'].find({'_id': {'$in': [i for i in ids['item'] if i not in items]}},
                                          {'name': 1, 'name_zh': 1, 'class_name': 1}):
         items[d['_id']] = d
-    item_prices = {r['_id']: r.get('uex_price') for r in uex_item_price.attach_summaries([{'_id': i} for i in ids['item']])}
+    item_prices = {r['_id']: r.get('uex_price') for r in uex_item_price.attach_summaries([{'_id': i} for i in ids['item']],
+                                                                                              fallback=True)}
     vehicles = {d['_id']: d for d in db['vehicle_master'].find({'_id': {'$in': ids['vehicle']}},
                                                                {'name': 1, 'class_name': 1, 'game_name': 1, 'msrp': 1})}
     vehicle_prices = uex_vehicle_price.summary_map(ids['vehicle']) if ids['vehicle'] else {}

@@ -86,9 +86,8 @@ def _attach_names(rows: list) -> list:
     item_ids = [k for k, v in names.items() if v['source'] == 'item']
     price, blueprint = {}, {}
     if item_ids:
-        tmp = [{'_id': i} for i in item_ids]
-        uex_item_price.attach_summaries(tmp)
-        price = {t['_id']: (t.get('uex_price') or {}).get('buy_min') for t in tmp}
+        # 購買價：UEX 價格表沒有的再看 Wiki 內嵌的（跟配裝模擬同一套，uex_item_price.buy_summary_map）
+        price = {k: v['buy_min'] for k, v in uex_item_price.buy_summary_map(item_ids).items()}
         for b in get_db()['blueprint_master'].find({'output_item_uuid': {'$in': item_ids}, 'is_current': True},
                                                    {'_id': 1, 'output_item_uuid': 1}).sort('_id', 1):
             blueprint.setdefault(b['output_item_uuid'], b['_id'])

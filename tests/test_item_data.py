@@ -125,6 +125,10 @@ def test_wiki_fallback_location_path_and_loadout_price(client, auth_headers):
     assert t['location'] == ['Stanton', 'ArcCorp', 'Area18'] and t['planet'] == 'ArcCorp' and t['id'] == '114'
     assert buy[1]['date_modified'] == 1797666552 and buy[0]['date_modified'] is None
     assert uex_item_price.buy_summary_map(['rad', 'nope']) == {'rad': {'buy_min': 700, 'buy_count': 2}}
+    # 物品列表、願望清單、維克洛也一樣退回內嵌的（fallback）；不退回的照舊只看價格表
+    row = uex_item_price.attach_summaries([{'_id': 'rad'}], fallback=True)[0]['uex_price']
+    assert row['buy_min'] == 700 and row['buy_source'] == 'wiki'
+    assert uex_item_price.attach_summaries([{'_id': 'rad'}])[0]['uex_price'] is None
     rows = loadout.annotate([{'id': 'rad'}, {'id': 'nope'}])
     assert (rows[0]['price'], rows[0]['buyable']) == (700, True) and (rows[1]['price'], rows[1]['buyable']) == (None, False)
 

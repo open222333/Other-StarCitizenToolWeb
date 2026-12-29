@@ -5,7 +5,7 @@
   - uex_items_prices：一筆＝「某物品 × 某交易終端」，price_buy > 0 代表這個終端買得到、
     price_sell > 0 代表這個終端收
 
-UEX 沒有這個物品的價格時，退回 Wiki API 內嵌在 item_master.raw.uex_prices 的購買價
+UEX 沒有這個物品的價格時，退回 Wiki API 內嵌在物品原始資料（item_master_raw）uex_prices 的購買價
 （舊的 /item/<id>/prices 跟 Discord bot 也是這樣，見 ItemMaster.prices）。
 """
 
@@ -58,12 +58,9 @@ def prices_for(item_id: str) -> dict:
         return {'buy': buy, 'sell': sell, 'source': 'uex'}
 
     from src.models import item_raw
-    embedded = ((item_raw.get(item_id, ['uex_prices']).get('uex_prices') or {}).get('purchase')) or []
     buy = []
-    for r in embedded:
+    for r in embedded_purchase(item_raw.get(item_id, ['uex_prices'])):
         price = _num(r.get('price_buy'))
-        if not price or price <= 0:
-            continue
         loc = r.get('starmap_location') or {}
         place, system, parent = loc.get('name'), loc.get('star_system_name'), loc.get('parent_name')
         path = [x for x in dict.fromkeys((system, parent, place)) if x]
@@ -76,8 +73,9 @@ def prices_for(item_id: str) -> dict:
     return {'buy': buy, 'sell': [], 'source': 'wiki' if buy else None}
 
 
-def attach_summaries(rows: list) -> list:
-    """每筆加 uex_price：{buy_min, buy_count, sell_max, sell_count}（沒有價格是 None）。只看 UEX。"""
+def attach_summaries(rows: list, fallback: bool = False) -> list:
+    """每筆加 uex_price：{buy_min, buy_count, sell_max, sell_count}（沒有價格是 None）。
+    fallback＝True：UEX 價格表沒有購買價的，再看 Wiki 物品內嵌的 UEX 購買價（buy_source 'wiki'；收購價只有價格表有）。"""
     mapping = _uex_ids(r.get('_id') for r in rows)
     by_uex: dict = {}
     for p in _price_rows([v for vs in mapping.values() for v in vs]):
@@ -90,6 +88,16 @@ def attach_summaries(rows: list) -> list:
             'buy_min': min(buys) if buys else None, 'buy_count': len(buys),
             'sell_max': max(sells) if sells else None, 'sell_count': len(sells),
         } if (buys or sells) else None
+    if fallback:
+        missing = [r['_id'] for r in rows if r.get('_id') and not (r.get('uex_price') or {}).get('buy_min')]
+        if missing:
+            from src.models import item_raw
+            raws = item_raw.many(missing, ['uex_prices'])
+            for row in rows:
+                buys = _embedded_buys(raws.get(row.get('_id')))
+                if buys:
+                    base = row.get('uex_price') or {'sell_max': None, 'sell_count': 0}
+                    row['uex_price'] = {**base, 'buy_min': min(buys), 'buy_count': len(buys), 'buy_source': 'wiki'}
     return rows
 
 
@@ -102,27 +110,24 @@ def _unix(value) -> Optional[int]:
         return None
 
 
-def _embedded_buys(raw: dict) -> list:
-    """Wiki 物品 raw 內嵌的 UEX 購買價（raw.uex_prices.purchase）→ 大於 0 的 price_buy。"""
+def embedded_purchase(raw: dict) -> list:
+    """Wiki 物品原始資料（item_master_raw）內嵌的 UEX 購買紀錄（uex_prices.purchase）→ price_buy 大於 0 的那幾筆。
+    「UEX 價格表沒有就看 Wiki 內嵌」的地方（prices_for、attach_summaries(fallback)、ItemMaster.prices）都用這個。"""
     purchase = ((raw or {}).get('uex_prices') or {}).get('purchase') or []
-    return [n for n in (_num(r.get('price_buy')) for r in purchase if isinstance(r, dict)) if n and n > 0]
+    return [r for r in purchase if isinstance(r, dict) and (_num(r.get('price_buy')) or 0) > 0]
+
+
+def _embedded_buys(raw: dict) -> list:
+    return [_num(r.get('price_buy')) for r in embedded_purchase(raw)]
 
 
 def buy_summary_map(item_ids) -> dict:
     """{物品 id: {buy_min, buy_count}}（只放買得到的）。先看 UEX 價格表；表裡沒有購買價的，
     再看 Wiki 物品內嵌的 UEX 購買價（同 prices_for 的退回規則；雷達、飛彈很多只有內嵌的）。"""
     ids = [str(i) for i in dict.fromkeys(item_ids or []) if i]
-    rows = attach_summaries([{'_id': i} for i in ids])
-    out = {r['_id']: {'buy_min': r['uex_price']['buy_min'], 'buy_count': r['uex_price']['buy_count']}
-           for r in rows if (r.get('uex_price') or {}).get('buy_min')}
-    missing = [i for i in ids if i not in out]
-    if missing:
-        from src.models import item_raw
-        for item_id, raw in item_raw.many(missing, ['uex_prices']).items():
-            buys = _embedded_buys(raw)
-            if buys:
-                out[item_id] = {'buy_min': min(buys), 'buy_count': len(buys)}
-    return out
+    return {r['_id']: {'buy_min': r['uex_price']['buy_min'], 'buy_count': r['uex_price']['buy_count']}
+            for r in attach_summaries([{'_id': i} for i in ids], fallback=True)
+            if (r.get('uex_price') or {}).get('buy_min')}
 
 
 def priced_ids(item_ids) -> set:

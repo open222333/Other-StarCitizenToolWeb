@@ -113,6 +113,40 @@ def test_wishlist_purchase_registers_fleet_and_inventory(client, seeded):
     assert client.post(f"{url}/{rows['7']['_id']}/purchase", json={}, headers=bob).status_code == 404
 
 
+def test_wishlist_purchase_reserves_and_restores(client, seeded, monkeypatch):
+    """「已購買」先扣清單再登記：連按兩次（數量已被扣）第二次擋下；登記失敗把數量還回去。"""
+    from src.models import wishlist as W
+    from src.models.fleet import Fleet
+    alice = _register(client, 'AlicePilot')
+    url = '/player/wishlist'
+    assert client.post(url, json={'kind': 'vehicle', 'ref_id': 'v-1', 'quantity': 3}, headers=alice).status_code == 201
+    row = client.get(url, headers=alice).get_json()['data'][0]
+    # 模擬兩個請求同時讀到 quantity 3：第一個扣完後，第二個用舊的數量預留 → 對不上，擋下
+    col = W._col()
+    stale = dict(col.find_one({'kind': 'vehicle'}))
+    assert client.post(f"{url}/{row['_id']}/purchase", json={'quantity': 1}, headers=alice).status_code == 200
+
+    class StaleRead:
+        def __getattr__(self, name):
+            return getattr(col, name)
+
+        def find_one(self, *a, **k):
+            return dict(stale)
+    monkeypatch.setattr(W, '_col', lambda: StaleRead())
+    res = client.post(f"{url}/{row['_id']}/purchase", json={'quantity': 1}, headers=alice)
+    monkeypatch.undo()
+    assert res.status_code == 400 and '剛被改過' in res.get_json()['message']
+    assert col.find_one({'kind': 'vehicle'})['quantity'] == 2, '擋下的那次不扣'
+
+    # 登記失敗（例如艦隊數量上限）→ 數量還回去，不會憑空少掉
+    def boom(*a, **k):
+        raise ValueError('艦隊已經滿了')
+    monkeypatch.setattr(Fleet, 'add_units_for_player', boom)
+    res = client.post(f"{url}/{row['_id']}/purchase", json={'quantity': 2}, headers=alice)
+    assert res.status_code == 400 and '滿了' in res.get_json()['message']
+    assert col.find_one({'kind': 'vehicle'})['quantity'] == 2
+
+
 def test_fleet_add_units_limits(app):
     from bson import ObjectId
     from src.models.fleet import MAX_QUANTITY, Fleet
