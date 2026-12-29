@@ -20,6 +20,7 @@ mining_location_master 即時彙整），而那兩個 collection 是同步排程
     updated_by／updated_at
 """
 
+import re
 from datetime import datetime
 from typing import Optional
 
@@ -120,14 +121,26 @@ def _desc_zh(text: str) -> Optional[str]:
     return T.by_english(text, ['items_commodities_'])
 
 
+#: 原礦的名稱寫法：「Copper (Ore)」「Beryl (Raw)」「Hephaestanite (R)」、「Raw Silicon」
+_RAW_RE = re.compile(r'^raw\s+(.+)$|^(.+?)\s*\((?:ore|raw|r)\)$', re.IGNORECASE)
+
+
+def _raw_base(name) -> str:
+    """原礦名稱 → 去掉原礦標記的名稱（小寫）；不是原礦回空字串。"""
+    m = _RAW_RE.match((name or '').strip())
+    return (m.group(1) or m.group(2)).strip().lower() if m else ''
+
+
 def auto_sources() -> dict:
     """{resource_key: 自動判斷}：commodity_master 裡可開採但遊戲資料沒標產地的礦物。
 
     key 用商品的 key（遊戲內代碼，跟礦床成分的 resource_key 一樣，例如 Carinite、CarinitePure）。
+    精煉品不列：同名原礦有產地的（Copper ← Copper (Ore)）是精煉來的，上游卻也標成可開採。
     """
     col = get_db()['commodity_master']
     q = {'is_current': {'$ne': False}, 'is_mineable': True}
     out = {}
+    placed_raw = set()   # 有產地的原礦（去掉原礦標記的名稱）
     rows = col.find(
         q,
         {'key': 1, 'name': 1, 'methods': 1, 'systems': 1, 'location_count': 1, 'description': 1, 'web_url': 1,
@@ -136,7 +149,10 @@ def auto_sources() -> dict:
         raw = r.get('raw') or {}
         methods = r.get('methods') if 'methods' in r else raw.get('methods')
         loc_count = r.get('location_count') if 'location_count' in r else len(raw.get('locations') or [])
-        if methods or loc_count or not r.get('key'):
+        if methods or loc_count:
+            placed_raw.add(_raw_base(r.get('name')))
+            continue
+        if not r.get('key'):
             continue
         desc = r.get('description') if 'description' in r else raw.get('description')
         if desc and '<=' in desc:   # 佔位文字
@@ -148,4 +164,4 @@ def auto_sources() -> dict:
             'web_url': r.get('web_url'), 'source': 'Star Citizen Wiki API',
             'synced_at': (r.get('_sync') or {}).get('at'),
         }
-    return out
+    return {k: v for k, v in out.items() if (v['resource_name'] or '').strip().lower() not in placed_raw - {''}}

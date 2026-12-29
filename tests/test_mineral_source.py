@@ -30,6 +30,24 @@ def test_write_requires_admin(client):
     assert client.delete('/mining/sources/Carinite').status_code in (401, 403)
 
 
+def test_auto_sources_skip_refined(app):
+    """精煉品（同名原礦有產地）不算需特殊取得；原礦自己也沒產地的照列。"""
+    from src.models.mineral_source import auto_sources
+    from src.mongo import get_db
+    base = {'is_mineable': True, 'is_current': True, 'methods': [], 'location_count': 0}
+    get_db()['commodity_master'].insert_many([
+        {**base, '_id': '1', 'key': 'Copper', 'name': 'Copper'},
+        {**base, '_id': '2', 'key': 'OreCopper', 'name': 'Copper (Ore)', 'methods': ['Ship'], 'location_count': 104},
+        {**base, '_id': '3', 'key': 'Silicon', 'name': 'Silicon'},
+        {**base, '_id': '4', 'key': 'RawSilicon', 'name': 'Raw Silicon', 'methods': ['Ship'], 'location_count': 9},
+        {**base, '_id': '5', 'key': 'OreJaclium', 'name': 'Jaclium (Ore)'},
+        {**base, '_id': '6', 'key': 'CarinitePure', 'name': 'Carinite (Pure)'},
+        {**base, '_id': '7', 'key': 'Iron', 'name': 'Iron', 'methods': ['Ship'], 'location_count': 3},
+        {**base, '_id': '8', 'key': 'NoName', 'name': ''},
+    ])
+    assert set(auto_sources()) == {'OreJaclium', 'CarinitePure', 'NoName'}
+
+
 def test_auto_sources_from_commodities(client):
     """Wiki API 標成可開採、卻沒有產地的礦物（例如 Carinite）自動列為「需特殊取得」；有產地的不列。"""
     from src.mongo import get_db
