@@ -512,3 +512,12 @@ def test_status_flags_kept_for_labels():
     assert map_vehicle({'uuid': 'v3', 'name': 'Y'})['production_status'] is None
     assert is_unreleased({'released': False}) and is_unreleased({'not_for_release': True})
     assert not is_unreleased({'released': True, 'not_for_release': True}) and not is_unreleased({})
+
+
+def test_item_event_zh(seed_translations):
+    """限定取得來源的中文（人工條目 item_event）；/item/translations 查得到。"""
+    from src.models.translation import manual_key
+    from src.sc_zh import LOOKUPS, item_event_zh
+    seed_translations({manual_key('item_event', 'Red Festival'): ('Red Festival', '紅色節')})
+    assert item_event_zh('Red Festival') == '紅色節' and item_event_zh('Nope') is None
+    assert 'item_event' in LOOKUPS

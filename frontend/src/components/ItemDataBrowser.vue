@@ -56,7 +56,7 @@
                       <span class="sf-name">
                         <span class="fw-semibold">{{ it.name_zh || it.name }}</span>
                         <span v-if="it.event_source?.length" class="sf-chip sf-chip--accent ms-1"
-                          :title="`取得來源：${it.event_source.join('、')}`">限定取得</span>
+                          :title="`取得來源：${it.event_source.map(itemEventLabel).join('、')}`">限定取得</span>
                         <span v-if="it.name_zh" class="sf-name__en">{{ it.name }}</span>
                         <!-- 同名的物品不只一筆（例如不同尺寸、某船專用版）：列出差異分辨，只有同名時才顯示 -->
                         <span v-if="it.same_name > 1" class="sf-name__en idb-same">{{ sameNameHint(it) }}</span>
@@ -125,7 +125,7 @@ import { useTableSort } from '@/composables/useTableSort'
 import { useListUrl } from '@/composables/useUrlSync'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import ItemDetail from '@/components/ItemDetail.vue'
-import { itemTypeLabel, loadItemTypeZh } from '@/utils/itemType'
+import { itemEventLabel, itemTypeLabel, loadItemEventZh, loadItemTypeZh } from '@/utils/itemType'
 import { fmtAuec } from '@/utils/uexCommodity'
 import { dismantleHits } from '@/utils/blueprintMaterial'
 
@@ -173,6 +173,7 @@ async function reload(nextOffset = 0) {
     return
   }
   rows.value = data.data || []
+  loadItemEventZh(rows.value)
   total.value = data.total || 0
   looseMatch.value = data.match === 'loose'
   loadItemTypeZh(rows.value.map(r => r.type), rows.value.map(r => r.sub_type))

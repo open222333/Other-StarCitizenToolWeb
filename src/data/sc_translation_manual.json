@@ -4,7 +4,8 @@
     "同步翻譯時會一併寫進 sc_translations（source=manual），不會被翻譯包覆蓋；",
     "格式：domain → id → {en, zh-TW}，en 省略時就是 id 本身。",
     "只放翻譯包真的沒有的條目——翻譯包有的一律以翻譯包為準，不要在這裡覆蓋。",
-    "item_type_override：遊戲翻譯包有、但想改成別的名稱的物品類型（例如 Shield 翻譯包是「護盾生成器」→「護盾」），查物品類型時比翻譯包優先。"
+    "item_type_override：遊戲翻譯包有、但想改成別的名稱的物品類型（例如 Shield 翻譯包是「護盾生成器」→「護盾」），查物品類型時比翻譯包優先。",
+    "item_event：物品的限定取得來源（Wiki event_source：活動、訂閱者、IAE…），翻譯包沒有活動名稱；奠基節、瓦拉節沿用翻譯包的叫法。"
   ],
   "blueprint_type": {
     "Cargo": {
@@ -599,6 +600,65 @@
     },
     "WeaponDefensive": {
       "zh-TW": "反制"
+    }
+  },
+  "item_event": {
+    "Alien Week": {
+      "zh-TW": "外星週"
+    },
+    "Best In Show": {
+      "zh-TW": "最佳展示"
+    },
+    "Concierge": {
+      "zh-TW": "禮賓專屬"
+    },
+    "Concierge Concept": {
+      "zh-TW": "禮賓概念船"
+    },
+    "Contested Zone": {
+      "zh-TW": "爭奪區"
+    },
+    "Coramor": {
+      "zh-TW": "科拉情人節"
+    },
+    "Day of the Vara": {
+      "zh-TW": "瓦拉節"
+    },
+    "Event Reward": {
+      "zh-TW": "活動獎勵"
+    },
+    "Faction Reward": {
+      "zh-TW": "勢力獎勵"
+    },
+    "Foundation Festival": {
+      "zh-TW": "奠基節"
+    },
+    "IAE": {
+      "zh-TW": "星際航太展（IAE）"
+    },
+    "Invictus Launch Week": {
+      "zh-TW": "無畏發射週"
+    },
+    "Limited": {
+      "zh-TW": "限量"
+    },
+    "Luminalia": {
+      "zh-TW": "光華節"
+    },
+    "Monthly Bundle": {
+      "zh-TW": "每月組合"
+    },
+    "Pirate Week": {
+      "zh-TW": "海盜週"
+    },
+    "Red Festival": {
+      "zh-TW": "紅色節"
+    },
+    "Stella Fortuna": {
+      "zh-TW": "星運節"
+    },
+    "Subscriber": {
+      "zh-TW": "訂閱者"
     }
   }
 }

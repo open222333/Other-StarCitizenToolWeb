@@ -17,6 +17,13 @@ export function itemClassOption(code) {
 }
 export const loadItemClassZh = (classes = []) => loadTranslations('item_class', classes)
 
+/** 物品的限定取得來源（event_source：Red Festival、Subscriber…，人工條目 item_event）→「中文（英文）」 */
+export function itemEventLabel(name) {
+  const zh = translate('item_event', name)
+  return zh && zh !== name ? `${zh}（${name}）` : name
+}
+export const loadItemEventZh = (rows = []) => loadTranslations('item_event', [...new Set(rows.flatMap(r => r.event_source || []))])
+
 export const itemTypeZh = code => translate('item_type', code)
 export const itemSubTypeZh = code => (code === 'UNDEFINED' ? '' : translate('item_sub_type', code))
 

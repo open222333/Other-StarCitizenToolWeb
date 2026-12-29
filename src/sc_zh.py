@@ -451,6 +451,12 @@ def item_sub_type_zh(sub_type: str, lang: str = DEFAULT_LANG) -> Optional[str]:
     return T.by_keys([f'item_SubType{code}', f'item_SubType{code},P', manual_key('item_sub_type', code)], lang)
 
 
+def item_event_zh(name: str, lang: str = DEFAULT_LANG) -> Optional[str]:
+    """物品的限定取得來源（item_master.event_source：Red Festival、Subscriber…）→ 翻譯（人工條目 item_event）。"""
+    name = (name or '').strip()
+    return T.by_key(manual_key('item_event', name), lang) if name else None
+
+
 def item_class_zh(item_class: str, lang: str = DEFAULT_LANG) -> Optional[str]:
     """組件類別（item_master.item_class：Civilian／Industrial／Military／Stealth／Competition）→ 翻譯
     （人工條目 item_class）。"""
@@ -907,6 +913,7 @@ LOOKUPS = {
     'item_type':       item_type_zh,
     'item_sub_type':   item_sub_type_zh,
     'item_class':      item_class_zh,
+    'item_event':      item_event_zh,
     'faction':         faction_name_zh,
     'mission_giver':   mission_giver_zh,
     'mission_type':    mission_type_zh,
