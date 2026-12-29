@@ -21,7 +21,7 @@ def test_auto_reason_uses_codes_and_flags():
     assert V.auto_reason('mining_deposits', {'deposit_name': 'Shale Deposit', 'key': 'MineableRock_test_Gold'})
     assert V.auto_reason('mining_deposits', {'deposit_name': 'Shale Deposit', 'key': 'MineableRock_Shale'}) is None
     assert V.auto_reason('vehicles', {'name': 'RSI Meteor', 'class_name': 'RSI_Meteor_TEMP_LaserRepeater'})
-    assert V.auto_reason('missions', {'title': 'Bounty', 'work_in_progress': True}) == '上游標記開發中'
+    assert V.auto_reason('missions', {'title': 'Bounty', 'work_in_progress': True}) is None, '開發中照樣顯示（標籤）'
     # 物品：遠景低模、主力艦武器（S7 以上的 WeaponGun）
     low = {'name': 'M9A Cannon', 'class_name': 'BEHR_LaserCannon_S7_LowPoly', 'type': 'WeaponGun', 'size': 7}
     assert V.auto_reason('items', low) == '遠景低模（BEHR_LaserCannon_S7_LowPoly）'
@@ -121,8 +121,8 @@ def test_player_sees_only_visible_blueprints(client, auth_headers, player_header
 def test_missions_hidden_for_players(client, auth_headers, player_headers):
     get_db()['mission_master'].insert_many([
         {'_id': 'm-1', 'title': 'Bounty', 'title_lower': 'bounty', 'is_current': True, 'blueprint_uuids': ['bp-1']},
-        {'_id': 'm-2', 'title': 'Cargo', 'title_lower': 'cargo', 'is_current': True, 'blueprint_uuids': ['bp-1'],
-         'work_in_progress': True},
+        {'_id': 'm-2', 'title': '<= PLACEHOLDER =>', 'title_lower': 'cargo', 'is_current': True,
+         'blueprint_uuids': ['bp-1']},
     ])
     V.apply('missions')
     assert [m['_id'] for m in client.get('/mission/for-blueprint/bp-1', headers=player_headers)

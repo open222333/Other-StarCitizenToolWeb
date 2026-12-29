@@ -73,7 +73,7 @@ TOOLS = [
         {'name': _NAME}, ['name']),
     _fn('blueprint_info', '查製造藍圖的配方：產物、需要的材料與數量、製作時間。',
         {'name': _NAME}, ['name']),
-    _fn('mission_search', '查任務：名稱、任務發布者、勢力、星系、報酬、聲望、能不能分享、合法與否、是否 Wiki 標記未發佈（unreleased）。',
+    _fn('mission_search', '查任務：名稱、任務發布者、勢力、星系、報酬、聲望、能不能分享、合法與否、是否 Wiki 標記未發佈（unreleased）或開發中（work_in_progress）。',
         {'query': {'type': 'string', 'description': '任務名稱、發布者或勢力的關鍵字（英文或中文）'}}, ['query']),
     _fn('mineral_info', '查礦物在哪裡挖得到：含這種礦物的礦床（比例、機率）與出現的地點。',
         {'name': {'type': 'string', 'description': '礦物名稱（英文或中文，例如 Quantainium、量子礦）'}}, ['name']),
@@ -380,7 +380,7 @@ def mission_search(query: str) -> dict:
                     'illegal': m.get('illegal'), 'shareable': m.get('shareable'), 'once_only': m.get('once_only'),
                     'cooldown': m.get('cooldown_label'), 'has_blueprints': m.get('has_blueprints'),
                     # Wiki 標記未發佈：遊戲裡不一定接得到，回答時要說明
-                    'unreleased': is_unreleased(m)})
+                    'unreleased': is_unreleased(m), 'work_in_progress': m.get('work_in_progress') is True})
     return {'found': True, 'total': total, 'missions': out}
 
 

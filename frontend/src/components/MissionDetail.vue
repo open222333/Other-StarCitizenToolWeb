@@ -13,7 +13,7 @@
         <span v-for="s in m.star_systems || []" :key="s" class="sf-chip">{{ systemLabel(s) }}</span>
         <span v-if="m.faction_name || m.mission_giver" class="sf-chip">{{ factionLabel(m) }}</span>
         <span v-if="m.reward_scope" class="sf-chip">{{ typeLabel(m.reward_scope) }}</span>
-        <span v-if="isUnreleased(m)" class="sf-chip sf-chip--warn" title="Wiki 標記為未發佈">未發佈</span>
+        <span v-for="f in missionFlags(m)" :key="f.label" class="sf-chip sf-chip--warn" :title="f.title">{{ f.label }}</span>
         <span v-if="m.illegal" class="sf-chip sf-chip--warn">違法</span>
       </div>
       <div v-if="m.description_zh || m.description" class="md-desc">{{ m.description_zh || m.description }}</div>
@@ -113,7 +113,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
 import { getJson } from '@/utils/getJson'
-import { cooldownLabel, factionLabel, fmtChance, fmtInt, isUnreleased, missionConditions, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
+import { cooldownLabel, factionLabel, fmtChance, fmtInt, missionConditions, missionFlags, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
 import RepGainList from '@/components/RepGainList.vue'
 import { loadTranslations } from '@/utils/translations'
 import { repRankZh } from '@/utils/repLabel'

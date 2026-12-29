@@ -36,7 +36,7 @@
             <div class="fw-semibold">
               {{ m.title_zh || m.title }}
               <span v-if="m.title_zh" class="small text-muted fw-normal ms-1">{{ m.title }}</span>
-              <span v-if="isUnreleased(m)" class="sf-chip sf-chip--warn ms-1" title="Wiki 標記為未發佈">未發佈</span>
+              <span v-for="f in missionFlags(m)" :key="f.label" class="sf-chip sf-chip--warn ms-1" :title="f.title">{{ f.label }}</span>
             </div>
             <!-- 上游列表沒給機率時（include=blueprints 的形狀）就不顯示 -->
             <div v-if="m.chance !== null && m.chance !== undefined" class="bpm-chance text-nowrap">
@@ -81,7 +81,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
-import { cooldownLabel, factionLabel, fmtChance, isUnreleased, missionSystemLabel, missionTypeLabel, reputationLabel, rewardLabel } from '@/utils/mission'
+import { cooldownLabel, factionLabel, fmtChance, missionFlags, missionSystemLabel, missionTypeLabel, reputationLabel, rewardLabel } from '@/utils/mission'
 import { repFactions } from '@/utils/repLabel'
 import { bpStateLabel, isBpRegistered, registeredInPool } from '@/utils/missionBlueprints'
 import { loadTranslations } from '@/utils/translations'

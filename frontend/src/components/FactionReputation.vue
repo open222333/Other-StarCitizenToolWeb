@@ -69,7 +69,7 @@
                       <i class="bi me-1 small text-muted" :class="openMission === m._id ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
                       <span class="fw-semibold">{{ m.title_zh || m.title }}</span>
                       <span v-if="m.title_zh" class="small text-muted ms-1">{{ m.title }}</span>
-                      <span v-if="isUnreleased(m)" class="sf-chip sf-chip--warn ms-1" title="Wiki 標記為未發佈">未發佈</span>
+                      <span v-for="f in missionFlags(m)" :key="f.label" class="sf-chip sf-chip--warn ms-1" :title="f.title">{{ f.label }}</span>
                       <span v-if="m.illegal" class="sf-chip sf-chip--warn ms-1">違法</span>
                       <span v-if="g.key.endsWith('unmatched') && m.min_standing_name" class="sf-chip ms-1">{{ repRankZh(m.min_standing_name) }}</span>
                     </td>
@@ -114,7 +114,7 @@ import AutocompleteField from '@/components/AutocompleteField.vue'
 import MissionDetail from '@/components/MissionDetail.vue'
 import SfState from '@/components/SfState.vue'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
-import { fmtInt, isUnreleased, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
+import { fmtInt, missionFlags, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
 import RepGainList from '@/components/RepGainList.vue'
 import { loadTranslations, translate } from '@/utils/translations'
 import { repRankZh, repScopeLabel } from '@/utils/repLabel'

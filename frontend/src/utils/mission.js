@@ -110,3 +110,14 @@ export function isUnreleased(m) {
   if (!m) return false
   return m.released === false || (m.released == null && m.not_for_release === true)
 }
+
+/** 上游標記開發中（work_in_progress）：照樣顯示，標紅色「開發中」 */
+export const isWorkInProgress = m => m?.work_in_progress === true
+
+/** 任務名稱旁的紅色狀態標籤：[{label, title}]（未發佈、開發中；兩個都有就兩個都列） */
+export function missionFlags(m) {
+  const out = []
+  if (isUnreleased(m)) out.push({ label: '未發佈', title: 'Wiki 標記為未發佈，遊戲裡不一定接得到' })
+  if (isWorkInProgress(m)) out.push({ label: '開發中', title: '上游標記為開發中，遊戲裡不一定接得到' })
+  return out
+}

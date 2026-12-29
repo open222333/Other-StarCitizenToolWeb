@@ -219,11 +219,10 @@ def auto_reason(dataset: str, doc: dict, ctx: Optional[dict] = None) -> Optional
     """自動判斷「不顯示」的原因（None = 顯示）。除了名稱，任務另外看上游的開發中旗標。
     ctx：物品用的整體資訊（items_context()），船專用版的判斷要用；沒給就不判斷船專用版。
 
-    任務的未發佈（Wiki released=false／not_for_release）不當作不顯示的理由：裡面有遊戲裡接得到的任務
-    （Headhunters／CFP 的派送、Foxwell 銷毀毒品…）。照樣顯示，玩家頁另外標紅色「未發佈」（frontend/src/utils/mission.js
-    isUnreleased）。真的沒做完的任務標題多半是佔位文字，由下面的名稱規則擋掉。"""
-    if dataset == 'missions' and doc.get('work_in_progress') is True:
-        return '上游標記開發中'
+    任務的未發佈（Wiki released=false／not_for_release）、開發中（work_in_progress）不當作不顯示的理由：
+    裡面有遊戲裡接得到的任務（Headhunters／CFP 的派送、Foxwell 銷毀毒品…）。照樣顯示，玩家頁另外標紅色
+    「未發佈」「開發中」（frontend/src/utils/mission.js missionFlags）。真的沒做完的任務標題多半是佔位文字，
+    由下面的名稱規則擋掉。"""
     reason = unfinished_reason(doc.get(DATASETS[dataset][2]))
     if reason:
         return reason
@@ -403,8 +402,9 @@ def hidden_ids(dataset: str) -> set:
 
 
 #: 自動判斷規則的版本：auto_reason 的規則改了就加 1，部署後啟動時（ensure_rules_current）整批重算一次，
-#: 不用等下一次同步。2：任務 Wiki 標記未發佈的不顯示；3：改回顯示（玩家頁標「未發佈」）。
-RULES_VERSION = 3
+#: 不用等下一次同步。2：任務 Wiki 標記未發佈的不顯示；3：改回顯示（玩家頁標「未發佈」）；
+#: 4：任務開發中也改成顯示（標「開發中」）。
+RULES_VERSION = 4
 _RULES_SETTING_ID = 'visibility_rules_version'
 
 
