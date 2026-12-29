@@ -33,6 +33,7 @@ export function useSheet(openRef, sheetElRef, { initialFocus = null } = {}) {
     }
   }
 
+  // immediate：一開始就是開著的（例如網址 ?open=data 直接打開的視窗）也要註冊 Esc、移焦點，不然 Esc 關不掉
   watch(openRef, async (isOpen) => {
     if (isOpen) {
       trigger = typeof document !== 'undefined' ? document.activeElement : null
@@ -50,7 +51,7 @@ export function useSheet(openRef, sheetElRef, { initialFocus = null } = {}) {
       trigger = null
       if (t && typeof t.focus === 'function' && document.contains(t)) t.focus({ preventScroll: true })
     }
-  })
+  }, { immediate: true })
 
   onBeforeUnmount(() => { document.removeEventListener('keydown', onKeydown); unstack() })
 

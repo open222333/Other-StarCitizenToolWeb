@@ -193,14 +193,31 @@ function clear() {
   emit('update:modelValue', [])
 }
 
+// Esc：面板開著時只關面板（preventDefault，外層視窗的 useSheet 就不會跟著關），焦點回到按鈕。
+// 面板 Teleport 到 body，不在 rootEl 底下，所以掛在 document 的捕獲階段（比 useSheet 先處理）
+function onKeydown(event) {
+  if (event.key !== 'Escape' || !open.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  open.value = false
+  query.value = ''
+  rootEl.value?.querySelector('.multi-select-filter__btn')?.focus({ preventScroll: true })
+}
+
 function onDocClick(event) {
   if (open.value && rootEl.value && !rootEl.value.contains(event.target) && !panelEl.value?.contains(event.target)) {
     open.value = false
     query.value = ''
   }
 }
-onMounted(() => document.addEventListener('click', onDocClick))
-onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
+onMounted(() => {
+  document.addEventListener('click', onDocClick)
+  document.addEventListener('keydown', onKeydown, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocClick)
+  document.removeEventListener('keydown', onKeydown, true)
+})
 </script>
 
 <style scoped>

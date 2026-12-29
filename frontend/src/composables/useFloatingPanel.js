@@ -4,7 +4,7 @@
 // 面板被裁掉或要在小區塊裡捲來捲去。改成 Teleport 到 <body>、position: fixed 對齊欄位：
 //  - 下面放不下而上面空間比較大時往上開；高度不超過該方向剩下的空間（maxHeight 為上限）
 //  - 左右不超出畫面；matchWidth＝至少跟欄位一樣寬（表單欄位樣式）
-//  - 捲動、縮放、面板內容變了（搜尋選項）就重新對齊；欄位捲出畫面就關掉（onAway）
+//  - 捲動、縮放、面板內容變了（搜尋選項）就重新對齊；欄位捲出畫面或被藏起來（外層視窗關掉、換分頁）就關掉（onAway）
 //  - 欄位在玩家頁（.scifi-page）裡時，外框也掛 .scifi-page 才吃得到主題色（見 scifi-theme.css「body > .scifi-page」）
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
@@ -47,6 +47,8 @@ export function useFloatingPanel(anchor, panel, open, { maxHeight = 384, gap = 4
     if (typeof ResizeObserver !== 'undefined' && panel.value) {
       observer = new ResizeObserver(onMove)
       observer.observe(panel.value)
+      // 欄位被藏起來（外層視窗 v-show 關掉、切到別的分頁）尺寸變 0 也會觸發，place() 就會關掉面板
+      if (anchor.value) observer.observe(anchor.value)
     }
   }
   function stop() {
