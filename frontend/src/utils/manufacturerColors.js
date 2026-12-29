@@ -37,8 +37,3 @@ export function hexLuminance(hex) {
     .map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
   return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
 }
-/** 兩個顏色的對比（1～21） */
-export function hexContrast(a, b) {
-  const [x, y] = [hexLuminance(a), hexLuminance(b)].sort((p, q) => q - p)
-  return (x + 0.05) / (y + 0.05)
-}

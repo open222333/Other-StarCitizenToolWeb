@@ -15,7 +15,3 @@ export function downloadBlob(blob, filename) {
 export function downloadJson(obj, filename) {
   downloadBlob(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }), filename)
 }
-
-export function downloadText(text, filename, type = 'text/plain;charset=utf-8') {
-  downloadBlob(new Blob([text], { type }), filename)
-}

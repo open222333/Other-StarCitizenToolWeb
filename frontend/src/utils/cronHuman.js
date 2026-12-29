@@ -12,7 +12,6 @@ export const WEEKDAYS = [
 export const HOUR_STEPS = [1, 2, 3, 4, 6, 8, 12]
 
 const INT = /^\d+$/
-const pad = n => String(n).padStart(2, '0')
 const inRange = (v, lo, hi) => INT.test(v) && +v >= lo && +v <= hi
 
 /** cron → { mode: 'hourly'|'daily'|'weekly'|'monthly'|'custom', minute, hour, every, days, dom } */
@@ -54,20 +53,5 @@ export function buildCron(s) {
     return `${m} ${h} * * ${(days.length ? days : [1]).join(',')}`
   }
   if (s.mode === 'monthly') return `${m} ${h} ${Math.min(31, Math.max(1, +s.dom || 1))} * *`
-  return null
-}
-
-/** cron → 中文說明，例如「每週一、四 04:30」；認不得的回 null */
-export function describeCron(cron) {
-  const s = parseCron(cron)
-  const time = `${pad(s.hour)}:${pad(s.minute)}`
-  if (s.mode === 'hourly') return s.every === 1 ? `每小時第 ${s.minute} 分` : `每 ${s.every} 小時（第 ${s.minute} 分）`
-  if (s.mode === 'daily') return `每天 ${time}`
-  if (s.mode === 'weekly') {
-    if (s.days.length === 7) return `每天 ${time}`
-    const labels = WEEKDAYS.filter(d => s.days.includes(d.value)).map(d => d.label)
-    return `每週${labels.join('、')} ${time}`
-  }
-  if (s.mode === 'monthly') return `每月 ${s.dom} 號 ${time}`
   return null
 }

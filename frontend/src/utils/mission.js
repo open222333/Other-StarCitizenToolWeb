@@ -27,11 +27,6 @@ export function fmtChance(v) {
 /** 沒有報酬金額時的顯示：上游（Star Citizen Wiki API）沒給金額，不代表遊戲裡是浮動的（遊戲內多數合約是固定報酬） */
 export const REWARD_NONE = '沒有資料'
 
-/** 有沒有固定報酬金額 */
-export function hasFixedReward(m) {
-  return !!(m?.reward_min || m?.reward_max)
-}
-
 /** 報酬文字；沒有金額顯示「沒有資料」（解包補上的任務，報酬是遊戲依情況計算的顯示「依情況計算」） */
 export function rewardLabel(m) {
   const min = m?.reward_min

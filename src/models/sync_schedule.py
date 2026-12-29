@@ -623,8 +623,3 @@ class SyncJobs:
             'last_cancelled': cancelled,
             'cancel_requested': False,
         }}, upsert=True)
-
-    @classmethod
-    def clear_running(cls):
-        """把殘留的 running 標記清掉（worker 被砍掉時不會自己清）。"""
-        cls._col().update_many({'running': True}, {'$set': {'running': False}})

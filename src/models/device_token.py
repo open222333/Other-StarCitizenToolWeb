@@ -42,12 +42,6 @@ class DeviceToken:
         return result.deleted_count > 0
 
     @classmethod
-    def unregister_by_username(cls, username: str) -> int:
-        """登出時移除該使用者所有裝置 token。"""
-        result = cls._col().delete_many({'username': username})
-        return result.deleted_count
-
-    @classmethod
     def find_by_username(cls, username: str) -> list:
         """取得使用者所有有效 token（用於發送推播）。"""
         return list(cls._col().find({'username': username}, {'_id': 0}))
