@@ -244,6 +244,57 @@ class UexCommodityPrice:
         return {'locations': locations, 'commodities': summary}
 
     @staticmethod
+    def terminal_goods(star_systems=None, planets=None, places=None) -> dict:
+        """反過來查：選的星系／行星／地點裡，每個交易終端買得到哪些商品（price_buy > 0）。
+
+        回傳 {locations: [{terminal, items: [{id, code, name, kind, is_illegal, price_buy, …}]}], commodity_count}；
+        地點依路徑排序、商品依名稱排序。三段都沒給丟 ValueError（整個宇宙的終端 × 商品太多，要先選範圍）。
+        後台設成「玩家頁面不顯示」的商品不列。"""
+        systems = {s for s in (star_systems or []) if s}
+        pls = {p for p in (planets or []) if p}
+        pcs = {p for p in (places or []) if p}
+        if not (systems or pls or pcs):
+            raise ValueError('請先選星系、行星或地點')
+        # 終端只有幾百個：先全部取出來用同一套「星系／行星／地點」規則（terminal_summary）篩，再查這些終端的價格
+        wanted = {}
+        for tid, t in _terminal_map().items():
+            term = terminal_summary(t)
+            if ((not systems or term['star_system'] in systems) and (not pls or term['planet'] in pls)
+                    and (not pcs or term['place'] in pcs)):
+                wanted[tid] = t
+        if not wanted:
+            return {'locations': [], 'commodity_count': 0}
+        from src.models.visibility import hidden_ids
+        hidden = {str(i) for i in hidden_ids('commodities')}
+        tvariants = [v for tid in wanted for v in _id_variants(tid)]
+        by_terminal: dict = {}
+        for row in get_db()[PRICES].find({'id_terminal': {'$in': tvariants}, 'price_buy': {'$gt': 0}}):
+            if row.get('id_commodity') in (None, ''):
+                continue
+            tid, cid = str(row['id_terminal']), str(row['id_commodity'])
+            if cid in hidden:
+                continue
+            slot = by_terminal.setdefault(tid, {})
+            slot[cid] = _newer(row, slot[cid]) if cid in slot else row
+        commodities = _commodity_map({cid for rows in by_terminal.values() for cid in rows})
+        locations = []
+        for tid, rows in by_terminal.items():
+            items = [{
+                **_commodity_summary(cid, commodities.get(cid), row),
+                'price_buy': _num(row.get('price_buy')),
+                'price_buy_avg': _num(row.get('price_buy_avg')),
+                'scu_buy': _num(row.get('scu_buy')),
+                'status_buy': row.get('status_buy'),
+                'date_modified': row.get('date_modified'),
+            } for cid, row in rows.items()]
+            items.sort(key=lambda r: ((r['name'] or '').lower(), r['code'] or ''))
+            locations.append({'terminal': terminal_summary(wanted.get(tid), next(iter(rows.values()))), 'items': items})
+        locations.sort(key=lambda r: ([(x or '').lower() for x in r['terminal']['location']],
+                                      (r['terminal']['name'] or '').lower()))
+        return {'locations': locations,
+                'commodity_count': len({i['id'] for loc in locations for i in loc['items']})}
+
+    @staticmethod
     def sell_locations(commodity_ids) -> dict:
         """玩家頁礦物卡片「售價」：每種商品能賣的終端（price_sell > 0），賣價高的在前。
 

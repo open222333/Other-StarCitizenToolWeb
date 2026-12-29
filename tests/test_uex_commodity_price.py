@@ -56,6 +56,27 @@ def test_buy_locations_requires_all_selected(app):
     assert {c['code']: c['terminal_count'] for c in data['commodities']} == {'AGRI': 3, 'MEDS': 2}
 
 
+def test_terminal_goods_by_area(client, app):
+    """反過來查：選的星系／行星／地點裡，每個終端買得到哪些商品（只收不賣的不算）；三段都沒選回 400。"""
+    _seed(get_db())
+    data = UexCommodityPrice.terminal_goods(['Stanton'])
+    assert [loc['terminal']['name'] for loc in data['locations']] == ['TDD - Area18', 'Admin - Port Tressler']
+    assert [i['code'] for i in data['locations'][1]['items']] == ['AGRI'], 'MEDS 只收不賣'
+    assert data['commodity_count'] == 2
+    place = UexCommodityPrice.terminal_goods(places=['Ruin Station'])
+    assert [i['code'] for i in place['locations'][0]['items']] == ['AGRI', 'MEDS', 'WIDO']
+    assert UexCommodityPrice.terminal_goods(planets=['Nope']) == {'locations': [], 'commodity_count': 0}
+    assert client.get('/player/commodities/terminal-goods').status_code == 400
+    body = client.get('/player/commodities/terminal-goods?planet=ArcCorp').get_json()
+    assert body['success'] and [loc['terminal']['name'] for loc in body['data']['locations']] == ['TDD - Area18']
+    # 玩家頁面不顯示的商品不列
+    get_db()['uex_commodities'].update_one({'_id': '3'}, {'$set': {'player_visible': False}})
+    from src.sync_version import clear_ttl_caches
+    clear_ttl_caches()
+    codes = [i['code'] for i in UexCommodityPrice.terminal_goods(places=['Ruin Station'])['locations'][0]['items']]
+    assert 'WIDO' not in codes
+
+
 def test_buy_locations_filters_and_limits(app):
     _seed(get_db())
     data = UexCommodityPrice.buy_locations(['1'], star_systems=['Stanton'])

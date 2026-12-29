@@ -550,6 +550,35 @@ def commodity_buy_locations():
     return jsonify({'success': True, 'data': data})
 
 
+@app_player.route('/commodities/terminal-goods', methods=['GET'])
+@public_api
+@limiter.limit('60 per minute')
+def commodity_terminal_goods():
+    """玩家頁「查詢 › 商品購買地點」反過來查：選的星系／行星／地點裡，每個交易終端買得到哪些商品。
+    ---
+    tags: [Player]
+    security:
+      - Bearer: []
+    parameters:
+      - {in: query, name: star_system, type: array, items: {type: string}, collectionFormat: multi}
+      - {in: query, name: planet, type: array, items: {type: string}, collectionFormat: multi}
+      - {in: query, name: place, type: array, items: {type: string}, collectionFormat: multi}
+    responses:
+      200:
+        description: "data: {locations: [{terminal, items: [{id, code, name, kind, price_buy, scu_buy, date_modified}]}], commodity_count}"
+      400:
+        description: 星系、行星、地點都沒選
+    """
+    from src.models.uex_commodity_price import UexCommodityPrice
+    args = request.args
+    try:
+        data = UexCommodityPrice.terminal_goods(args.getlist('star_system')[:20], args.getlist('planet')[:50],
+                                                args.getlist('place')[:50])
+    except ValueError as err:
+        return jsonify({'success': False, 'message': str(err)}), 400
+    return jsonify({'success': True, 'data': data})
+
+
 @app_player.route('/tool-links', methods=['GET'])
 @public_api
 def list_tool_links():

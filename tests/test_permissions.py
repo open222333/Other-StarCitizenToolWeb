@@ -276,6 +276,7 @@ UNGUARDED_ALLOWLIST = {
     'app_player.search_game_text',       # 遊戲文字代碼查詢（翻譯表）
     'app_player.list_buyable_commodities',   # 商品購買地點（UEX 價格）
     'app_player.commodity_buy_locations',
+    'app_player.commodity_terminal_goods',
     'app_player.list_tool_links',        # 工具網站連結（後台設為公開的）
     'app_player.list_software',          # 軟體下載清單（後台設為顯示的）
     'app_player.download_software',      # 軟體下載（不用登入，限流）

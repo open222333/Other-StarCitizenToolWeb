@@ -1,11 +1,13 @@
 <!--
-  玩家頁「查詢 › 商品購買地點」：勾選多種商品 → 列出「全部都買得到」的交易終端。
+  玩家頁「查詢 › 商品購買地點」：勾選多種商品 → 列出「全部都買得到」的交易終端；
+  也可以反過來（「依地點看商品」）：選星系／行星／地點 → 列出那裡每個交易終端買得到的商品。
 
   資料：UEX 商品價格表（uex_commodities_prices，見 src/models/uex_commodity_price.py），
   由後台「資料同步排程」的 UEX 項目同步。API：
     - GET /player/commodities/buyable：買得到的商品（附可購買的終端數）、有終端的星系、
       終端的「星系／行星／地點」分布（areas，給三段篩選的選項）
     - GET /player/commodities/buy-locations?id=…&id=…&star_system=…：同時買得到的終端
+    - GET /player/commodities/terminal-goods?star_system=…&planet=…&place=…：反過來查，那裡的終端各賣哪些商品
   商品清單一次載入（兩三百筆），名稱／類別篩選在前端；勾選或星系改了才打後端查地點，
   行星／地點在前端篩查回來的終端（terminal.planet／terminal.place）。
 
@@ -24,6 +26,7 @@
             清除全部
           </button>
         </div>
+        <SfChoice :id="`${uid}-mode`" v-model="mode" :options="MODE_OPTIONS" label="查詢方式" required class="mb-2" />
         <div class="row g-2 align-items-end">
           <div class="col col-md-8">
             <label class="form-label small mb-1" :for="`${uid}-q`">商品名稱</label>
@@ -55,6 +58,7 @@
           </SfFilterSheet>
         </div>
 
+        <template v-if="mode === 'buy'">
         <div v-if="selected.length" class="cbf-picked mt-2">
           <span class="small text-muted me-1">已選 {{ selected.length }} / {{ maxSelected }}</span>
           <!-- 已勾選的商品：取消勾選＋願望清單（登入才有，只放圖示） -->
@@ -96,11 +100,52 @@
           </label>
         </div>
         </SfState>
+        </template>
       </div>
     </div>
 
+    <!-- ── 依地點看商品：那裡每個交易終端買得到的商品 ──────────────── -->
+    <template v-if="mode === 'area'">
+      <div v-if="!areaPicked.length" class="cbf-empty">選擇星系、行星或地點</div>
+      <SfState v-else-if="goodsLoading || goodsFailed" :loading="goodsLoading" :error="goodsFailed"
+        loading-text="查詢中…" @retry="loadGoods" />
+      <div v-else-if="!goodsShown.length" class="cbf-empty">這裡沒有符合的商品</div>
+      <template v-else>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <span class="small text-muted">{{ goodsShown.length }} 個地點、{{ goodsCommodityCount }} 種商品</span>
+          <button type="button" class="btn btn-sm btn-info" @click="toggleAllGoods">
+            {{ allGoodsOpen ? '全部收起' : '全部展開' }}
+          </button>
+        </div>
+        <div v-for="loc in goodsShown" :key="loc.terminal.id" class="cbf-terminal">
+          <button type="button" class="sf-tree-row sf-tree-row--ship"
+            :aria-expanded="openIds.has(loc.terminal.id) ? 'true' : 'false'" @click="toggleOpen(loc.terminal.id)">
+            <i class="bi" :class="openIds.has(loc.terminal.id) ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+            <span class="sf-tree-title">{{ locationLabel(loc.terminal.name) }}</span>
+            <span class="sf-tree-chip">{{ loc.items.length }} 種</span>
+            <span class="sf-tree-meta cbf-meta">{{ locationPathFull(loc.terminal.location.slice(1)) }}</span>
+          </button>
+          <div v-if="openIds.has(loc.terminal.id)" class="sf-tree-level">
+            <div class="sf-tree-info">
+              {{ locationPathFull(loc.terminal.location) }}
+              <template v-if="loc.terminal.max_container_size"> · 最大貨櫃 {{ loc.terminal.max_container_size }} SCU</template>
+            </div>
+            <div v-for="item in loc.items" :key="item.id" class="sf-tree-leaf">
+              <span class="sf-tree-title">{{ commodityLabel(item) }}</span>
+              <span v-if="item.code" class="sf-tree-chip">{{ item.code }}</span>
+              <span v-if="item.is_illegal" class="sf-tree-chip cbf-illegal">違禁</span>
+              <span>{{ fmtAuec(item.price_buy) }} / SCU</span>
+              <span class="text-muted">庫存 {{ fmtScu(item.scu_buy) }}<template v-if="uexStatusLabel(item.status_buy)">（{{ uexStatusLabel(item.status_buy) }}）</template></span>
+              <span class="sf-tree-meta">更新 {{ fmtUexTime(item.date_modified) }}</span>
+              <WishlistButton kind="commodity" :ref-id="item.id" :name="commodityZh(item.name) || item.name" icon />
+            </div>
+          </div>
+        </div>
+      </template>
+    </template>
+
     <!-- ── 結果 ───────────────────────────────────────────── -->
-    <template v-if="selected.length">
+    <template v-if="mode === 'buy' && selected.length">
       <SfState v-if="resultsLoading || resultsFailed" :loading="resultsLoading" :error="resultsFailed"
         loading-text="查詢中…" @retry="loadLocations" />
       <div v-else-if="!locations.length" class="cbf-empty">
@@ -151,6 +196,7 @@ import { getJson } from '@/utils/getJson'
 import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
+import SfChoice from '@/components/SfChoice.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SfState from '@/components/SfState.vue'
 import WishlistButton from '@/components/WishlistButton.vue'
@@ -178,6 +224,9 @@ const starSystems = ref([])
 const loading = ref(false)
 const loadFailed = ref(false)
 
+// 查詢方式：buy＝勾選商品找同時買得到的地點；area＝選星系／行星／地點看那裡賣哪些商品
+const MODE_OPTIONS = [{ value: 'buy', label: '依商品找地點' }, { value: 'area', label: '依地點看商品' }]
+const mode = ref('buy')
 const nameQuery = ref('')
 const kinds = ref([])
 // 「星系／行星／地點」三段：星系送後端篩，行星／地點在前端篩查回來的終端
@@ -191,6 +240,12 @@ const selected = ref([])
 const selectedSet = computed(() => new Set(selected.value))
 const hasAnyFilter = computed(() => !!(nameQuery.value.trim() || kinds.value.length || areaPicked.value.length
   || selected.value.length))
+/** 名稱／類別條件（依地點看商品時篩每個終端的商品） */
+function matchesCommodity(c) {
+  const q = nameQuery.value.trim().toLowerCase()
+  return (!kinds.value.length || kinds.value.includes(c.kind))
+    && (!q || [c.name, c.code, commodityZh(c.name)].some(t => (t || '').toLowerCase().includes(q)))
+}
 const areaPicked = computed(() => [...systems.value, ...planets.value, ...places.value])
 
 const byId = computed(() => new Map(commodities.value.map(c => [c.id, c])))
@@ -220,12 +275,7 @@ function setPlanets(v) {
   places.value = places.value.filter(p => ok.has(p))
 }
 
-const filteredCommodities = computed(() => {
-  const q = nameQuery.value.trim().toLowerCase()
-  return commodities.value.filter(c =>
-    (!kinds.value.length || kinds.value.includes(c.kind))
-    && (!q || [c.name, c.code, commodityZh(c.name)].some(t => (t || '').toLowerCase().includes(q))))
-})
+const filteredCommodities = computed(() => commodities.value.filter(matchesCommodity))
 
 // 細節區塊黏在頂端時要讓出的高度（工具列＋主分頁列＋下層分頁列）由 MyPlayerView 量好放在 --sf-sticky-top
 
@@ -323,6 +373,55 @@ watch([selected, systems], () => {
 })
 onBeforeUnmount(() => clearTimeout(timer))
 
+// ── 依地點看商品 ─────────────────────────────────────────────
+const goods = ref([])
+const goodsLoading = ref(false)
+const goodsFailed = ref('')
+/** 套上名稱／類別條件後的終端（沒有符合商品的終端不列） */
+const goodsShown = computed(() => goods.value
+  .map(loc => ({ ...loc, items: loc.items.filter(matchesCommodity) }))
+  .filter(loc => loc.items.length))
+const goodsCommodityCount = computed(() => new Set(goodsShown.value.flatMap(l => l.items.map(i => i.id))).size)
+const allGoodsOpen = computed(() => goodsShown.value.length > 0 && goodsShown.value.every(l => openIds.value.has(l.terminal.id)))
+let goodsSeq = 0
+let goodsTimer = null
+
+async function loadGoods() {
+  const mine = ++goodsSeq
+  if (mode.value !== 'area' || !areaPicked.value.length) {
+    goods.value = []
+    goodsLoading.value = false
+    return
+  }
+  goodsLoading.value = true
+  goodsFailed.value = ''
+  const params = new URLSearchParams()
+  systems.value.forEach(s => params.append('star_system', s))
+  planets.value.forEach(p => params.append('planet', p))
+  places.value.forEach(p => params.append('place', p))
+  const r = await getJson(props.fetcher, `/player/commodities/terminal-goods?${params.toString()}`, undefined, '查詢失敗，請稍後再試')
+  if (mine !== goodsSeq) return
+  goodsLoading.value = false
+  if (!r.ok) {
+    goodsFailed.value = r.message
+    return
+  }
+  goods.value = r.data?.locations || []
+  // 結果少的時候直接展開
+  openIds.value = new Set(goods.value.length <= 3 ? goods.value.map(l => l.terminal.id) : [])
+  loadCommodityZh(goods.value.flatMap(l => l.items.map(i => i.name)))
+  loadLocationZh(goods.value.flatMap(l => [...(l.terminal.location || []), l.terminal.name]))
+}
+watch([mode, systems, planets, places], () => {
+  clearTimeout(goodsTimer)
+  goodsTimer = setTimeout(loadGoods, 250)
+})
+onBeforeUnmount(() => clearTimeout(goodsTimer))
+
+function toggleAllGoods() {
+  openIds.value = new Set(allGoodsOpen.value ? [] : goodsShown.value.map(l => l.terminal.id))
+}
+
 function toggleOpen(id) {
   const next = new Set(openIds.value)
   if (next.has(id)) next.delete(id)
@@ -341,12 +440,13 @@ watch(() => props.active, (v) => {
   loadCommodities()
 }, { immediate: true })
 
-defineExpose({ refresh: () => { loadCommodities(); loadLocations() } })
+defineExpose({ refresh: () => { loadCommodities(); loadLocations(); loadGoods() } })
 
 // 資料庫的分享連結（composables/useUrlSync.js）：勾選的商品（照勾選順序）、名稱、種類、星系／行星／地點
 useUrlSync(props.urlPrefix, {
   active: () => props.active,
   read(q) {
+    mode.value = urlStr(q.m) === 'area' ? 'area' : 'buy'
     nameQuery.value = urlStr(q.q)
     kinds.value = urlArr(q.k)
     systems.value = urlArr(q.sys)
@@ -354,7 +454,7 @@ useUrlSync(props.urlPrefix, {
     places.value = urlArr(q.pc)
     selected.value = urlArr(q.c).slice(0, maxSelected)
   },
-  write: () => ({ q: nameQuery.value.trim(), k: kinds.value, sys: systems.value, pl: planets.value, pc: places.value,
+  write: () => ({ m: mode.value === 'area' ? 'area' : '', q: nameQuery.value.trim(), k: kinds.value, sys: systems.value, pl: planets.value, pc: places.value,
     c: selected.value }),
 })
 </script>
