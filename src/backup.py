@@ -31,7 +31,7 @@ BACKUP_SETS = [
     {'key': 'player_data', 'label': '會員資料（倉庫、藍圖、艦隊、戰術小隊分配表、願望清單）',
      'collections': ['inventory', 'blueprints', 'fleet', 'squad_boards', 'wishlist'],
      'default': True},
-    {'key': 'settings', 'label': '系統設定（分頁設定、物品類型分組、同步排程、玩家頁面顯示、礦物手動關聯、UEX token、AI 問答設定、Discord 機器人與新聞通知設定）',
+    {'key': 'settings', 'label': '系統設定（分頁設定、物品類型分組、同步排程、玩家頁面顯示、礦物手動關聯、UEX token、AI 問答設定、Discord 機器人與新聞通知設定；不含雲端備份的密鑰與加密密碼）',
      'collections': ['app_settings', 'sync_schedule', 'player_visibility', 'mineral_uex_links'], 'default': True},
     # 軟體下載只備份清單（名稱、版本、網址）；上傳的檔案在 data/software 資料夾，要另外備份
     {'key': 'tool_links', 'label': '工具網站與軟體下載清單（檔案本身不含）', 'collections': ['tool_links', 'tool_link_tags', 'software'], 'default': True},
@@ -45,6 +45,10 @@ BACKUP_SETS = [
     {'key': 'logs', 'label': '紀錄（操作日誌、庫存異動紀錄、AI 問答紀錄）', 'collections': ['logs', 'inventory_log', 'ai_logs'],
      'default': False},
 ]
+#: 不寫進備份檔的機密欄位 {資料表: {_id: (欄位…)}}：雲端備份的 Google 用戶端密鑰／授權、備份檔加密密碼。
+#: 備份檔外流時不能連雲端硬碟的權限、解開加密備份的密碼一起外流；還原時沿用主機上目前的（_keep_secrets）。
+SECRET_FIELDS = {'app_settings': {'cloud_backup': ('google.client_secret', 'google.refresh_token', 'encrypt_password',
+                                                    'oauth_state')}}
 SETS_BY_KEY = {s['key']: s for s in BACKUP_SETS}
 
 
@@ -79,6 +83,52 @@ def export_stream(keys):
     return _stream(sets)
 
 
+def _get_path(doc: dict, path: str):
+    for key in path.split('.'):
+        doc = doc.get(key) if isinstance(doc, dict) else None
+    return doc
+
+
+def _strip_secrets(name: str, doc: dict) -> dict:
+    """拿掉 SECRET_FIELDS 的欄位（不改原本的 doc）。"""
+    paths = SECRET_FIELDS.get(name, {}).get(doc.get('_id')) if name in SECRET_FIELDS else None
+    if not paths:
+        return doc
+    doc = dict(doc)
+    for path in paths:
+        parent, _, key = path.rpartition('.')
+        if not parent:
+            doc.pop(key, None)
+        elif isinstance(doc.get(parent), dict):
+            doc[parent] = {k: v for k, v in doc[parent].items() if k != key}
+    return doc
+
+
+def _keep_secrets(db, name: str, docs: list) -> list:
+    """還原時：備份檔沒有的機密欄位沿用主機上目前的（舊備份檔裡有的照檔案）。
+    Google 用戶端 ID 跟目前的不一樣時不沿用密鑰與授權（那是另一個用戶端的，配在一起不能用）。"""
+    if name not in SECRET_FIELDS:
+        return docs
+    out = []
+    for doc in docs:
+        paths = SECRET_FIELDS[name].get(doc.get('_id'))
+        cur = db[name].find_one({'_id': doc['_id']}) if paths else None
+        if cur:
+            doc = dict(doc)
+            same_client = _get_path(cur, 'google.client_id') == _get_path(doc, 'google.client_id')
+            for path in paths:
+                value = _get_path(cur, path)
+                parent, _, key = path.rpartition('.')
+                if value is None or path == 'oauth_state' or _get_path(doc, path) is not None or (parent and not same_client):
+                    continue
+                if parent:
+                    doc[parent] = {**(doc.get(parent) or {}), key: value}
+                else:
+                    doc[key] = value
+        out.append(doc)
+    return out
+
+
 def _stream(sets):
     db = get_db()
     z = zlib.compressobj(6, zlib.DEFLATED, 16 + zlib.MAX_WBITS)      # 16+：gzip 格式
@@ -106,7 +156,7 @@ def _stream(sets):
     for i, name in enumerate(names):
         put(('' if i == 0 else ', ') + json.dumps(name) + ': [')
         for j, doc in enumerate(db[name].find({}).batch_size(500)):
-            put(('' if j == 0 else ', ') + dumps(doc))
+            put(('' if j == 0 else ', ') + dumps(_strip_secrets(name, doc)))
             if size > 256 * 1024:
                 chunk = flush()
                 if chunk:
@@ -190,7 +240,7 @@ def restore(data: dict, keys, keep_username: str = '') -> dict:
         for name in names:
             temp = f'{name}__restore'
             db[temp].drop()
-            docs = cols.get(name) or []
+            docs = _keep_secrets(db, name, cols.get(name) or [])
             if docs:
                 db[temp].insert_many(docs, ordered=True)
             temps[name] = temp

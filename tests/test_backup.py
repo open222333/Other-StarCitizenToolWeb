@@ -87,3 +87,27 @@ def test_export_stream_chunks_match(client, auth_headers):
     assert r.status_code == 200 and len(backup.load_file(r.data)['collections']['players']) == 300
     with pytest.raises(backup.BackupError):
         backup.export_stream(['nope'])
+
+
+def test_cloud_backup_secrets_not_exported(app):
+    """雲端備份的密鑰、授權、加密密碼不進匯出檔；還原時沿用主機上目前的，舊備份檔裡有的照檔案。"""
+    col = get_db()['app_settings']
+    full = {'_id': 'cloud_backup', 'keep': 5, 'encrypt_password': 'pw-secret',
+            'google': {'client_id': 'cid', 'client_secret': 'cs-secret', 'refresh_token': 'rt-secret', 'email': 'a@b'}}
+    col.insert_many([dict(full), {'_id': 'uex_api_token', 'token': 't'}])
+    raw = backup.export_gzip(['settings'])
+    text = gzip.decompress(raw).decode()
+    assert 'secret"' not in text.replace('client_secret"', '') and 'cs-secret' not in text and 'uex_api_token' in text
+    data = backup.load_file(raw)
+    col.update_one({'_id': 'cloud_backup'}, {'$set': {'keep': 9}})
+    backup.restore(data, ['settings'])
+    assert col.find_one({'_id': 'cloud_backup'}) == full, '設定還原、機密沿用目前的'
+    # 換了 Google 用戶端：不把另一個用戶端的密鑰配上去，加密密碼照樣沿用
+    col.update_one({'_id': 'cloud_backup'}, {'$set': {'google.client_id': 'other'}})
+    backup.restore(data, ['settings'])
+    doc = col.find_one({'_id': 'cloud_backup'})
+    assert doc['google'] == {'client_id': 'cid', 'email': 'a@b'} and doc['encrypt_password'] == 'pw-secret'
+    # 舊備份檔（還有機密）：照檔案
+    data['collections']['app_settings'] = [{**full, 'encrypt_password': 'old-pw'}]
+    backup.restore(data, ['settings'])
+    assert col.find_one({'_id': 'cloud_backup'})['encrypt_password'] == 'old-pw'
