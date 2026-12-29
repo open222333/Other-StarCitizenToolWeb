@@ -48,3 +48,72 @@ def test_auto_sources_from_commodities(client):
     a = body['auto'][0]
     assert a['methods'] == ['unplaced'] and a['description_en'] == 'A rare mineral'
     assert body['methods_label']['unplaced'] == '需特殊取得'
+
+
+CARINITE_WIKITEXT = """{{Entity
+|uuid = d7d39082
+|name = Carinite
+}}
+
+'''Carinite''' is a deep-red-colored harvestable mineral found only on [[Aberdeen]] and [[Daymar]].<ref name=":0">{{Cite game|build=4.2}}</ref>
+
+== Description ==
+{{Entity/Description}}
+
+== Acquisition ==
+{{Entity/Availability}}
+
+== Harvest locations ==
+{| class="wikitable sortable"
+!Locations
+|-
+!System
+!Planet/ Moon
+|-
+|[[Stanton system|Stanton]]
+|[[Aberdeen]] and [[Daymar]], caves exposed by the hathor orbital laser platforms
+|-
+|}
+
+== References ==
+<references/>
+"""
+
+
+def test_wiki_note_parse():
+    from src import mineral_wiki as W
+    note = W.parse_note(CARINITE_WIKITEXT)
+    assert note['lead'] == 'Carinite is a deep-red-colored harvestable mineral found only on Aberdeen and Daymar.'
+    assert note['locations'] == ['Stanton：Aberdeen and Daymar, caves exposed by the hathor orbital laser platforms']
+    assert W.page_titles('Jaclium (Ore)') == ['Jaclium (Ore)', 'Jaclium']
+    assert W.parse_note('{{Entity}}\n== Acquisition ==\n{{Entity/Availability}}') == {'lead': '', 'locations': []}
+
+
+def test_wiki_note_refresh_and_api(client):
+    """同步「商品」後抓特殊礦物的 Wiki 頁面（頁名去掉括號再試），存起來給 /mining/sources；抓不到的保留舊的。"""
+    import httpx
+    from src import mineral_wiki as W
+    from src.mongo import get_db
+    get_db()['commodity_master'].insert_many([
+        {'_id': 'c1', 'key': 'Carinite', 'name': 'Carinite', 'is_mineable': True, 'is_current': True,
+         'methods': [], 'location_count': 0},
+        {'_id': 'c2', 'key': 'Jaclium', 'name': 'Jaclium (Ore)', 'is_mineable': True, 'is_current': True,
+         'methods': [], 'location_count': 0},
+    ])
+
+    def handler(request):
+        page = request.url.params.get('page')
+        if page == 'Carinite':
+            return httpx.Response(200, json={'parse': {'title': 'Carinite', 'wikitext': CARINITE_WIKITEXT}})
+        return httpx.Response(200, json={'error': {'code': 'missingtitle'}})
+    out = W.refresh(httpx.Client(transport=httpx.MockTransport(handler)))
+    assert out == {'saved': 1, 'missing': 1, 'failed': 0}
+    auto = {a['key']: a for a in client.get('/mining/sources').get_json()['auto']}
+    note = auto['Carinite']['wiki_note']
+    assert note['url'] == 'https://starcitizen.tools/Carinite' and note['locations'][0].startswith('Stanton：')
+    assert auto['Jaclium']['wiki_note'] is None
+
+    def boom(request):
+        raise httpx.ConnectError('down', request=request)
+    assert W.refresh(httpx.Client(transport=httpx.MockTransport(boom)))['failed'] == 2
+    assert get_db()['mineral_wiki_notes'].find_one({'_id': 'Carinite'})['lead'], '失敗時保留上次抓到的'

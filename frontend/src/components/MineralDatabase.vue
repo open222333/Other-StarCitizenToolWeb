@@ -133,13 +133,22 @@
                           <p v-if="sources[m.key].description_zh || sources[m.key].description_en" class="small mb-1">
                             {{ sources[m.key].description_zh || sources[m.key].description_en }}</p>
                           <p class="small text-muted mb-1">遊戲資料沒有標出產地（來源：{{ sources[m.key].source }}）</p>
+                          <!-- Wiki 網站頁面上手寫的說明與產地（社群編輯，英文原文） -->
+                          <div v-if="sources[m.key].wiki_note" class="mdb-wiki small mb-1">
+                            <div class="text-muted mb-1">Wiki 說明（英文，社群編輯）</div>
+                            <p v-if="sources[m.key].wiki_note.lead" class="mb-1">{{ sources[m.key].wiki_note.lead }}</p>
+                            <ul v-if="sources[m.key].wiki_note.locations.length" class="mb-1 ps-3">
+                              <li v-for="(l, i) in sources[m.key].wiki_note.locations" :key="i">{{ l }}</li>
+                            </ul>
+                          </div>
                         </template>
                         <!-- eslint-disable-next-line vue/no-v-html -- renderMarkdown 先跳脫整段 HTML，只產生白名單標籤 -->
                         <div v-else-if="sources[m.key].description" class="mdb-md small" v-html="renderMarkdown(sources[m.key].description)"></div>
                         <div v-if="sources[m.key].locations?.length" class="small mb-1">
                           <span class="text-muted me-1">相關地點</span>{{ sources[m.key].locations.map(locText).join('、') }}
                         </div>
-                        <a v-if="sources[m.key].source_url || sources[m.key].web_url" :href="sources[m.key].source_url || sources[m.key].web_url"
+                        <a v-if="sources[m.key].source_url || sources[m.key].wiki_note?.url || sources[m.key].web_url"
+                          :href="sources[m.key].source_url || sources[m.key].wiki_note?.url || sources[m.key].web_url"
                           target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary"><i class="bi bi-box-arrow-up-right me-1"></i>參考資料</a>
                         <div class="mb-3"></div>
                       </template>
@@ -611,4 +620,6 @@ watch(rows, (list) => {
 .mdb-md :deep(p) { margin-bottom: .4rem; }
 .mdb-sec { font-weight: 700; font-size: var(--sf-fs-sm); color: var(--sf-accent-text, var(--sf-accent)); margin-bottom: .35rem; }
 .mdb-bpq { max-width: 20rem; }
+/* Wiki 說明：跟遊戲說明分開，左邊一條線標出是外部來源 */
+.mdb-wiki { border-left: 2px solid var(--sf-border-hi); padding-left: .6rem; }
 </style>

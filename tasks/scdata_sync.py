@@ -1003,6 +1003,15 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
             except Exception:
                 logger.exception('scdata_sync: 地點 UEX 終端屬性更新失敗')
 
+    if key == 'commodities' and not errors:
+        # 需特殊取得的礦物：抓 Wiki 網站頁面上手寫的說明與產地表（src/mineral_wiki.py；失敗不影響同步結果）
+        try:
+            _report(force=True, phase='讀取特殊礦物的 Wiki 說明')
+            from src import mineral_wiki
+            logger.info('scdata_sync: 特殊礦物 Wiki 說明 %s', mineral_wiki.refresh())
+        except Exception:
+            logger.exception('scdata_sync: 特殊礦物 Wiki 說明讀取失敗')
+
     if key in source_merge.MERGE_AFTER_JOBS:
         # 多來源合併（艦船美金價、基本數值、物品基本資料＋補上缺少的物品），依後台設定的來源優先順序（src/source_merge.py）
         try:

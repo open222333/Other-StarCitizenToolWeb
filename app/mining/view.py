@@ -282,11 +282,17 @@ def list_mineral_sources():
     tags: [Mining]
     responses:
       200:
-        description: "data：後台手填 [{key（礦物 resource_key）, resource_name, methods, description（Markdown）, locations, source_url, updated_at}]；auto：自動判斷（Star Citizen Wiki API 標成可開採、卻沒有產地的礦物）[{key, methods: [unplaced], description_en, description_zh, web_url, source, synced_at}]；methods_label：{代碼: 顯示文字}"
+        description: "data：後台手填 [{key（礦物 resource_key）, resource_name, methods, description（Markdown）, locations, source_url, updated_at}]；auto：自動判斷（Star Citizen Wiki API 標成可開採、卻沒有產地的礦物）[{key, methods: [unplaced], description_en, description_zh, web_url, source, synced_at, wiki_note: {lead, locations, page, url, fetched_at} | null（Wiki 網站頁面上手寫的說明，英文）}]；methods_label：{代碼: 顯示文字}"
     """
     auto = mineral_source.auto_sources()
-    for a in auto.values():
+    # Wiki 網站頁面上手寫的說明與產地（src/mineral_wiki.py，同步「商品」後抓）
+    from src import mineral_wiki
+    notes = mineral_wiki.notes_map(list(auto))
+    for key, a in auto.items():
         a['synced_at'] = iso_utc(a.get('synced_at'))
+        n = notes.get(key)
+        a['wiki_note'] = {'lead': n.get('lead') or '', 'locations': n.get('locations') or [], 'page': n.get('page'),
+                          'url': n.get('url'), 'fetched_at': iso_utc(n.get('fetched_at'))} if n else None
     return jsonify({'success': True, 'data': [_source_out(d) for d in mineral_source.list_all()],
                     'auto': list(auto.values()), 'methods_label': mineral_source.METHOD_LABELS})
 
