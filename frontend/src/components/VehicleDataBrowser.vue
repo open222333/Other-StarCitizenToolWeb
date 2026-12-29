@@ -96,6 +96,8 @@
                 <span v-if="v.is_concept" class="sf-chip sf-chip--accent ms-1"
                   :title="v.concept_status === 'production' ? 'RSI 商店標示製作中，遊戲裡還沒有' : 'RSI 商店標示概念階段，遊戲裡還沒有'">
                   {{ v.concept_status === 'production' ? '製作中' : '概念船' }}</span>
+                <span v-if="v.production_status === 'in-concept' && !v.is_concept" class="sf-chip sf-chip--accent ms-1"
+                  title="Wiki 標示概念階段，遊戲裡可能還開不了">概念階段</span>
                 <span v-if="v.name_zh" class="sf-name__en">{{ v.name }}</span>
               </span>
               <!-- 概念船：RSI 官方借用船清單（買了先借這些船飛，src/models/ship_loaner.py） -->
@@ -174,6 +176,8 @@
           <template #badges>
             <span v-if="isRegistered(v)" class="sf-chip sf-chip--ok ms-1">已登記</span>
             <span v-if="v.is_concept" class="sf-chip sf-chip--accent ms-1">{{ v.concept_status === 'production' ? '製作中' : '概念船' }}</span>
+            <span v-if="v.production_status === 'in-concept' && !v.is_concept" class="sf-chip sf-chip--accent ms-1"
+              title="Wiki 標示概念階段，遊戲裡可能還開不了">概念階段</span>
           </template>
           <template #extra>
             <div v-if="v.loaner?.loaners?.length" class="vdb-loaner">

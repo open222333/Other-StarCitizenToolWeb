@@ -602,6 +602,8 @@ def map_item(doc: dict) -> Optional[dict]:
         'is_lootable': doc.get('is_lootable'),
         'is_craftable': doc.get('is_craftable'),
         'is_base_variant': doc.get('is_base_variant'),
+        # 限定取得的來源（活動、訂閱者、IAE…）：照樣顯示，玩家頁標「限定取得」
+        'event_source': [str(e) for e in doc.get('event_source') or [] if e],
         'tags': doc.get('tags') or [],
         'game_version': doc.get('version'),
         'source_updated_at': doc.get('updated_at'),
@@ -656,6 +658,13 @@ def _quantum_drive_fields(qd) -> dict:
     }
 
 
+def _en_text(value) -> Optional[str]:
+    """Wiki 的多語系欄位（{en_EN: …, de_DE: …}）取英文；本來就是字串的照用。"""
+    if isinstance(value, dict):
+        value = value.get('en_EN')
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
 def map_vehicle(doc: dict) -> Optional[dict]:
     if not doc.get('uuid'):
         return None
@@ -688,6 +697,8 @@ def map_vehicle(doc: dict) -> Optional[dict]:
         'is_spaceship': doc.get('is_spaceship'),
         'is_gravlev': doc.get('is_gravlev'),
         'msrp': doc.get('msrp'),
+        # 開發狀態（flight-ready／in-concept…，Wiki 給多語系物件，存英文）：in-concept 的玩家頁標「概念階段」
+        'production_status': _en_text(doc.get('production_status')),
         'game_version': doc.get('version'),
         'source_updated_at': doc.get('updated_at'),
         'web_url': doc.get('web_url'),

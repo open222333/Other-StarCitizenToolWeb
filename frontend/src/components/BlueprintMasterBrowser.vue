@@ -192,6 +192,7 @@
                               </button>
                               <RouterLink v-else :to="{ path: adminPath('/missions'), query: { id: m._id } }" class="bp-mission__title fw-semibold">{{ zhPair(m.title, m.title_zh) }}</RouterLink>
                               <div class="bp-mission__meta">
+                                <span v-if="isUnreleased(m)" :class="player ? 'sf-chip sf-chip--warn mb-0' : 'badge bg-danger'" title="Wiki 標記為未發佈">未發佈</span>
                                 <span v-if="m.chance !== null && m.chance !== undefined" class="bp-mission__chance">機率 {{ fmtChance(m.chance) }}</span>
                                 <span v-if="m.faction_name || m.mission_giver">{{ factionLabel(m) }}</span>
                                 <span v-if="m.star_systems?.length">{{ m.star_systems.map(systemLabel).join('、') }}</span>
@@ -275,7 +276,7 @@ import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { adminPath } from '@/router'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { blueprintTypeLabel, blueprintTypeOptions } from '@/utils/blueprintOutputType'
-import { factionLabel, fmtChance, missionSystemLabel, missionTypeLabel, zhPair } from '@/utils/mission'
+import { factionLabel, fmtChance, isUnreleased, missionSystemLabel, missionTypeLabel, zhPair } from '@/utils/mission'
 import { craftDuration } from '@/utils/craftCalc'
 import { loadMaterialZh, materialLabel } from '@/utils/blueprintMaterial'
 

@@ -201,7 +201,7 @@ class ItemMaster(_MasterBase):
     #: 「物品資料」列表（後台、玩家頁）多帶的欄位
     LIST_PROJECTION = {
         **PROJECTION, 'manufacturer_name': 1, 'classification': 1, 'mass': 1, 'item_class': 1, '_source': 1,
-        'is_craftable': 1, 'is_lootable': 1, **VISIBILITY_PROJECTION,
+        'is_craftable': 1, 'is_lootable': 1, 'event_source': 1, **VISIBILITY_PROJECTION,
     }
     #: 依拆解回收量排序時一次最多撈幾筆在記憶體裡排（可拆解的物品約一千多種）
     DISMANTLE_SORT_MAX = 5000
@@ -547,7 +547,7 @@ class VehicleMaster(_MasterBase):
         'name': 1, 'class_name': 1, 'game_name': 1, 'cargo_capacity_scu': 1,
         'vehicle_inventory_uscu': 1, 'manufacturer_code': 1, 'manufacturer_name': 1,
         'size_class': 1, 'career': 1, 'role': 1, 'crew_min': 1, 'crew_max': 1,
-        'mass_hull': 1, 'msrp': 1, 'is_current': 1,
+        'mass_hull': 1, 'msrp': 1, 'is_current': 1, 'production_status': 1,
         'is_spaceship': 1, 'is_gravlev': 1,
         'note': 1, 'system_note': 1, 'display_name': 1,
         **VISIBILITY_PROJECTION,

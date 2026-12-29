@@ -55,6 +55,8 @@
                       <i class="bi me-1 small text-muted" :class="openId === it._id ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
                       <span class="sf-name">
                         <span class="fw-semibold">{{ it.name_zh || it.name }}</span>
+                        <span v-if="it.event_source?.length" class="sf-chip sf-chip--accent ms-1"
+                          :title="`取得來源：${it.event_source.join('、')}`">限定取得</span>
                         <span v-if="it.name_zh" class="sf-name__en">{{ it.name }}</span>
                         <!-- 同名的物品不只一筆（例如不同尺寸、某船專用版）：列出差異分辨，只有同名時才顯示 -->
                         <span v-if="it.same_name > 1" class="sf-name__en idb-same">{{ sameNameHint(it) }}</span>

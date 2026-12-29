@@ -498,3 +498,17 @@ def test_map_fps_item():
     assert doc['grade'] == 'B' and doc['manufacturer'] == 'BEHR' and doc['manufacturer_name'] == 'Behring' and doc['mass'] == 4.5
     assert map_fps_item({**row, 'name': '<= PLACEHOLDER =>', 'stdItem': {'UUID': 'u2', 'Name': '<= PLACEHOLDER =>'}}) is None
     assert map_fps_item({**row, 'className': 'test_Gadget'}) is None
+
+
+def test_status_flags_kept_for_labels():
+    """上游的狀態旗標要存下來，玩家頁照樣顯示、另外標籤：物品的限定取得來源、艦船的開發狀態、任務的未發佈。"""
+    from src.models.mission import is_unreleased
+    from src.scdata import map_item, map_vehicle
+    item = map_item({'uuid': 'i1', 'name': 'Red Livery', 'event_source': ['Red Festival', None]})
+    assert item['event_source'] == ['Red Festival'] and map_item({'uuid': 'i2', 'name': 'X'})['event_source'] == []
+    v = map_vehicle({'uuid': 'v1', 'name': 'Javelin', 'production_status': {'en_EN': 'in-concept', 'de_DE': 'Im Konzept'}})
+    assert v['production_status'] == 'in-concept'
+    assert map_vehicle({'uuid': 'v2', 'name': 'X', 'production_status': 'flight-ready'})['production_status'] == 'flight-ready'
+    assert map_vehicle({'uuid': 'v3', 'name': 'Y'})['production_status'] is None
+    assert is_unreleased({'released': False}) and is_unreleased({'not_for_release': True})
+    assert not is_unreleased({'released': True, 'not_for_release': True}) and not is_unreleased({})

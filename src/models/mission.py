@@ -36,6 +36,11 @@ def _in(values: list):
     return values[0] if len(values) == 1 else {'$in': values}
 
 
+def is_unreleased(doc: dict) -> bool:
+    """Wiki 標記未發佈（released=false；補充任務沒有 released 時看 not_for_release）。照樣顯示，只是標「未發佈」
+    （前端同一套規則：frontend/src/utils/mission.js isUnreleased）。"""
+    return doc.get('released') is False or (doc.get('released') is None and doc.get('not_for_release') is True)
+
 class Mission:
     COLLECTION = MISSION_COLLECTION
 
