@@ -244,8 +244,14 @@ class Fleet:
         rows = [cls._serialize(r) for r in
                 cls._col().find(query).sort('name', 1).limit(PLAYER_MAX)]
         masters = VehicleMaster.by_ids(r.get('vehicle_uuid') for r in rows)
+        # 補充船被 Wiki 用另一個 uuid 收錄（source_merge 記 superseded_by），而這位玩家兩筆都有：舊的那筆標「舊版資料」
+        mine = {r.get('vehicle_uuid') for r in rows}
+        superseded = {d['_id']: d['superseded_by'] for d in VehicleMaster._col().find(
+            {'_id': {'$in': list(mine)}, 'superseded_by': {'$nin': [None, '']}}, {'superseded_by': 1})}
         for row in rows:
             row['vehicle'] = _vehicle_summary(masters.get(row.get('vehicle_uuid')))
+            target = superseded.get(row.get('vehicle_uuid'))
+            row['superseded_by'] = target if target in mine else None
             row['unit_loadouts'] = unit_loadouts_of(row)   # 每艘各自的配件網址（舊資料算第 1 艘的）
             # 每艘的標籤（只回給本人）；匯入把數量改少時可能還留著多的，這裡照數量截
             row['unit_tags'] = (row.get('unit_tags') or [])[:clamp_quantity(row.get('quantity'))]

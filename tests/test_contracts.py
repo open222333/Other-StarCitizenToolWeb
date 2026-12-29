@@ -117,6 +117,18 @@ def test_supplement_missions_groups_and_skips_wiki():
     assert db['blueprint_master'].find_one({'_id': 'bp-pr'})['unlocking_missions_count'] == 0
 
 
+def test_systems_from_starmap():
+    """星系：備援清單，或星圖資料庫實際有的星系（新星系不用改程式）"""
+    assert C.systems_in('HH_Pyro_x_stanton') == ['Pyro', 'Stanton']
+    assert C.systems_in('Odin_Hauling_1', ['Stanton', 'Odin']) == ['Odin']
+    assert C.systems_in('', ['Odin']) == [] and C.systems_in('Pyronix_1') == []
+    db = get_db()
+    db['starmap_master'].insert_many([{'_id': 's1', 'system_name': 'Stanton'}, {'_id': 's2', 'system_name': 'Odin'}])
+    _seed_contracts([_contract('n-9', 'New Frontier', debug='Odin_Bounty_Pyro_1')])
+    sm.run(['missions'])
+    assert db['mission_master'].find_one({'_id': 'n-9'})['star_systems'] == ['Odin'], '星圖沒有的 Pyro 不算'
+
+
 def test_supplement_mission_usable_in_api(client, seed_translations):
     """補上的任務（沒有 raw、web_url、明細）：列表、明細、藍圖的解鎖任務、勢力聲望都能用；中文名稱照查。"""
     seed_translations({'Headhunters_name': ('Headhunters', '獵頭者')})

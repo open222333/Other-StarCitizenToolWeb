@@ -21,8 +21,26 @@ CONTRACTS_PATH = 'contracts.jsonl.xz'
 LOCAL_CONTRACTS_PATH = 'contracts.jsonl'
 
 _TOKEN_RE = re.compile(r'^~mission\(([^)]*)\)$')
-_SYSTEMS = ('Stanton', 'Pyro', 'Nyx', 'Castra')
-_SYSTEM_RE = re.compile(r'(?:^|_)(' + '|'.join(_SYSTEMS) + r')(?:_|$)', re.I)
+#: 星系名稱的備援清單：補任務時改用星圖資料庫（starmap_master.system_name）實際有的星系（systems_in 的 known），
+#: 星圖還沒同步過才用這份
+FALLBACK_SYSTEMS = ('Stanton', 'Pyro', 'Nyx', 'Castra')
+
+
+def systems_in(debug: str, known=None) -> list:
+    """從合約的 debug 名稱（例如 Pyro_Hauling_…）找出星系；known 是可以比對的星系英文名稱（沒給用備援清單）。
+    回傳照出現順序、用 known 的寫法。"""
+    names = [n for n in (known or FALLBACK_SYSTEMS) if isinstance(n, str) and n.strip()]
+    if not debug or not names:
+        return []
+    by_lower = {n.strip().lower(): n.strip() for n in names}
+    pattern = re.compile(r'(?:^|_)(' + '|'.join(re.escape(n) for n in sorted(by_lower, key=len, reverse=True))
+                         + r')(?:_|$)', re.I)
+    out: list = []
+    for m in pattern.finditer(debug):
+        s = by_lower[m.group(1).lower()]
+        if s not in out:
+            out.append(s)
+    return out
 _TEXT_MAX = 6000
 
 
@@ -163,11 +181,7 @@ def map_contract(row: dict) -> Optional[dict]:
     pools, uuids = _pools(row.get('Blueprints'))
     cooldown = row.get('Cooldown') if isinstance(row.get('Cooldown'), dict) else {}
     debug = row.get('DebugName') or ''
-    systems = []
-    for m in _SYSTEM_RE.finditer(debug):
-        s = next(x for x in _SYSTEMS if x.lower() == m.group(1).lower())
-        if s not in systems:
-            systems.append(s)
+    systems = systems_in(debug)
     reputation = [{'faction': r.get('Faction'), 'faction_uuid': r.get('FactionUUID'), 'scope': r.get('Scope'),
                    'tier': r.get('Tier'), 'amount': r.get('Amount')}
                   for r in row.get('ReputationGained') or [] if isinstance(r, dict)]

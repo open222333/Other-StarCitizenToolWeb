@@ -150,12 +150,8 @@ def _tag_key(tag: str) -> str:
     return t[:-3] if t.endswith('_pu') else t
 
 
-#: 多來源合併補進物品主檔的來源（src/source_merge.py SUPPLEMENT_SOURCES；這裡不 import 避免循環）
-SUPPLEMENT_SOURCES = ('scunpacked', 'uex')
-
-
-def _norm_name(name) -> str:
-    return (name or '').strip().lower() if isinstance(name, str) else ''
+#: 多來源合併補進物品主檔的來源、同名比對的正規化（src/name_norm.py，跟 src/source_merge.py 共用）
+from src.name_norm import SUPPLEMENT_SOURCES, norm_name as _norm_name  # noqa: E402
 
 
 def items_context(docs, vehicles=None, manual: Optional[dict] = None) -> dict:
@@ -189,7 +185,7 @@ def items_context(docs, vehicles=None, manual: Optional[dict] = None) -> dict:
         cls = d.get('class_name') or ''
         if _PDC_RE.search(cls) or ship_only(d, ctx):
             continue
-        generic.add((d.get('name') or '').strip().lower())
+        generic.add(_norm_name(d.get('name')))
     ctx['generic_names'] = generic
 
     # 補充物品（scunpacked／uex 補進來的）跟玩家看得到的 Wiki 物品同名：以 Wiki 為主（見 auto_reason）。
@@ -247,7 +243,7 @@ def auto_reason(dataset: str, doc: dict, ctx: Optional[dict] = None) -> Optional
         if doc.get('type') in _INTERIOR_NAME_TYPES and _INTERIOR_NAME_RE.search(doc.get('name') or ''):
             return f'船上內裝（{doc.get("name")}）'
         ship = ship_only(doc, ctx)
-        if ship and (doc.get('name') or '').strip().lower() in (ctx or {}).get('generic_names', ()):
+        if ship and _norm_name(doc.get('name')) in (ctx or {}).get('generic_names', ()):
             return f'{ship} 專用（{cls or "、".join(doc.get("tags") or [])}）'
         # 補充物品（scunpacked／uex）跟玩家看得到的 Wiki 物品同名（砲塔版、測試版…）：以 Wiki 為主；
         # 只有它有 UEX 售價的留著。其他來源的資料在 Wiki 那筆的「其他來源資料」看得到
@@ -362,6 +358,7 @@ def set_override(dataset: str, doc_id: str, value, username: str = '') -> Option
         # 船專用版、與 Wiki 同名的判斷要看同名（不分大小寫）的其他物品；改了這筆可能影響同名的補充物品，一起重算
         name = _norm_name(doc.get(name_field))
         siblings = [r for r in get_db()[collection].find(
+            # 用 name 比對（不靠 name_lower：舊資料、手動補的不一定有）；後台改單筆才跑，不在意索引
             {'name': {'$regex': f'^\\s*{re.escape(name)}\\s*$', '$options': 'i'}},
             {name_field: 1, **_EXTRA_FIELDS, **{f: 1 for f in STATE_FIELDS}})] if name else [doc]
         manual = {k: v for k, v in overrides(dataset).items() if k in {r['_id'] for r in siblings}}

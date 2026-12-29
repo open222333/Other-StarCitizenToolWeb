@@ -27,14 +27,14 @@ import re
 from datetime import datetime
 from typing import Callable, Optional
 
-from pymongo import UpdateOne
+from pymongo import InsertOne, UpdateOne
 
 from src.mongo import get_db
+from src.name_norm import SUPPLEMENT_SOURCES, name_lower_variants, norm_name
 
 logger = logging.getLogger(__name__)
 
 SETTING_ID = 'source_priority'
-SUPPLEMENT_SOURCES = ('scunpacked', 'uex')
 
 SOURCE_LABELS = {
     'wiki': 'Star Citizen Wiki',
@@ -102,13 +102,10 @@ class SourcePriority:
     @staticmethod
     def get() -> dict:
         doc = get_db()['app_settings'].find_one({'_id': SETTING_ID}) or {}
-        saved = doc.get('groups') or {}
         out = {}
         newer = SourcePriority.scunpacked_first()
-        for key, group in FIELD_GROUPS.items():
-            order = [s for s in saved.get(key) or [] if s in group['default']]
-            # 新增的來源（設定裡沒有的）接在最後
-            order = order + [s for s in group['default'] if s not in order]
+        for key in FIELD_GROUPS:
+            order = SourcePriority._order_of(doc, key)
             # 遊戲解包比 Wiki 新（Wiki 還沒跟上改版）：解包排到 Wiki 前面（後台可關，src/scunpacked_source.py）
             if newer and 'scunpacked' in order and 'wiki' in order and order.index('scunpacked') > order.index('wiki'):
                 order.remove('scunpacked')
@@ -129,10 +126,14 @@ class SourcePriority:
     @staticmethod
     def saved_order(group: str) -> list:
         """後台設定的順序（沒套「新版本優先」）。"""
-        doc = get_db()['app_settings'].find_one({'_id': SETTING_ID}) or {}
-        g = FIELD_GROUPS[group]
-        order = [s for s in (doc.get('groups') or {}).get(group) or [] if s in g['default']]
-        return order + [s for s in g['default'] if s not in order]
+        return SourcePriority._order_of(get_db()['app_settings'].find_one({'_id': SETTING_ID}) or {}, group)
+
+    @staticmethod
+    def _order_of(doc: dict, group: str) -> list:
+        """設定文件裡某個群組的順序：不認得的來源丟掉，新增的來源（設定裡沒有的）接在最後。"""
+        default = FIELD_GROUPS[group]['default']
+        order = [s for s in (doc.get('groups') or {}).get(group) or [] if s in default]
+        return order + [s for s in default if s not in order]
 
     @staticmethod
     def describe() -> list:
@@ -255,6 +256,12 @@ def _merge_docs(col, docs: list, groups: dict, wiki_of: Callable, extra: Callabl
     return len(ops)
 
 
+def _flush(col, ops: list) -> None:
+    """補充資料的寫入一次送（InsertOne／UpdateOne），每批 1000 筆。"""
+    for i in range(0, len(ops), 1000):
+        col.bulk_write(ops[i:i + 1000], ordered=False)
+
+
 def strip_manufacturer(name: str, code: str = '', manufacturer_name: str = '') -> str:
     """解包的船名開頭帶廠商（'Anvil HM6 Auxilia'、'MISC Raptor'、'RSI Galaxy'），Wiki 的不帶：去掉跟廠商代碼或
     廠商名稱第一個字相同的開頭字。只有一個字的不動。"""
@@ -274,8 +281,8 @@ def _supplement_vehicles(db, stamp: datetime) -> dict:
       名稱（去掉開頭廠商）跟 Wiki 艦船相同的不補，以 Wiki 為主。
     - _id＝遊戲 uuid、_source='scunpacked'、game_version 留空（不影響「Wiki 主檔版本」的判斷）；數值欄位由後面的
       欄位合併從解包帶入。Wiki 之後用同一個 uuid 收錄時，Wiki 同步整筆覆蓋成 Wiki 的（_source 變 vehicles）。
-    - 解包資料裡不見了、或 Wiki 用不同 uuid 收錄了同一艘（class_name 相同）→ 下架；後者把玩家的艦隊登記、
-      願望清單一起轉到 Wiki 那筆（_move_vehicle_refs）。再出現時恢復。
+    - 解包資料裡不見了、或 Wiki 用不同 uuid 收錄了同一艘（class_name 相同；不同的話名稱只對到一艘也算）→ 下架；
+      後者記 superseded_by＝Wiki 那筆，把玩家的艦隊登記、願望清單一起轉過去（_move_vehicle_refs）。再出現時恢復。
     """
     from src.models.loadout import one_per_name
     from src.models.nav import _VARIANT_RE
@@ -283,43 +290,55 @@ def _supplement_vehicles(db, stamp: datetime) -> dict:
     wiki = list(col.find({'_source': {'$ne': 'scunpacked'}}, {'class_name': 1, 'name': 1, 'game_name': 1, 'is_current': 1}))
     wiki_ids = {d['_id'] for d in wiki}
     wiki_cls = {(d.get('class_name') or '').lower(): d['_id'] for d in wiki if d.get('class_name')}
-    wiki_names = {(n or '').strip().lower() for d in wiki if d.get('is_current') is not False
+    wiki_names = {norm_name(n) for d in wiki if d.get('is_current') is not False
                   for n in (d.get('name'), d.get('game_name')) if n}
+    # 名稱 → Wiki 艦船（只對到一艘的才拿來轉移登記）
+    by_name: dict = {}
+    for d in wiki:
+        if d.get('is_current') is False:
+            continue
+        for n in {norm_name(d.get('name')), norm_name(d.get('game_name'))} - {''}:
+            by_name.setdefault(n, set()).add(d['_id'])
+    wiki_by_name = {n: next(iter(ids)) for n, ids in by_name.items() if len(ids) == 1}
     rows = [r for r in db['ship_loadout_master'].find(
         {'is_current': {'$ne': False}},
         {'name': 1, 'class_name': 1, 'manufacturer': 1, 'manufacturer_name': 1, 'career': 1, 'role': 1,
          'is_spaceship': 1, 'size': 1})
         if r['_id'] not in wiki_ids and (r.get('class_name') or '').lower() not in wiki_cls
         and not _VARIANT_RE.search(r.get('class_name') or '')]
-    existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'}, {'is_current': 1, 'class_name': 1})}
+    existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'},
+                                               {'is_current': 1, 'class_name': 1, 'name': 1, 'game_name': 1})}
     inserted = revived = 0
     present = set()
+    ops: list = []
     for r in one_per_name(rows):
         short = strip_manufacturer(r.get('name'), r.get('manufacturer'), r.get('manufacturer_name'))
-        if not short or short.lower() in wiki_names or (r.get('name') or '').strip().lower() in wiki_names:
+        if not short or norm_name(short) in wiki_names or norm_name(r.get('name')) in wiki_names:
             continue
         present.add(r['_id'])
         doc = {'class_name': r.get('class_name'), 'name': short, 'name_lower': short.lower(), 'game_name': r.get('name'),
                'manufacturer_code': r.get('manufacturer'), 'manufacturer_name': r.get('manufacturer_name'),
                'career': r.get('career'), 'role': r.get('role'), 'is_spaceship': r.get('is_spaceship'),
-               'is_current': True, 'retired_at': None}
+               'is_current': True, 'retired_at': None, 'superseded_by': None}
         old = existing.get(r['_id'])
         if old is None:
-            col.insert_one({'_id': r['_id'], '_source': 'scunpacked', 'game_version': None, 'first_seen_at': stamp,
-                            '_supplement_at': stamp, **doc})
+            ops.append(InsertOne({'_id': r['_id'], '_source': 'scunpacked', 'game_version': None, 'first_seen_at': stamp,
+                                  '_supplement_at': stamp, **doc}))
             inserted += 1
         else:
             if old.get('is_current') is False:
                 revived += 1
-            col.update_one({'_id': r['_id']}, {'$set': doc})
+            ops.append(UpdateOne({'_id': r['_id']}, {'$set': doc}))
+    _flush(col, ops)
     moved = 0
     retired = 0
     for sid, old in existing.items():
         if sid in present or old.get('is_current') is False:
             continue
-        col.update_one({'_id': sid}, {'$set': {'is_current': False, 'retired_at': stamp}})
+        target = wiki_cls.get((old.get('class_name') or '').lower()) \
+            or wiki_by_name.get(norm_name(old.get('name'))) or wiki_by_name.get(norm_name(old.get('game_name')))
+        col.update_one({'_id': sid}, {'$set': {'is_current': False, 'retired_at': stamp, 'superseded_by': target}})
         retired += 1
-        target = wiki_cls.get((old.get('class_name') or '').lower())
         if target:
             moved += _move_vehicle_refs(db, sid, target)
     return {'supplement_added': inserted, 'supplement_revived': revived, 'supplement_retired': retired,
@@ -328,13 +347,14 @@ def _supplement_vehicles(db, stamp: datetime) -> dict:
 
 def _move_vehicle_refs(db, old_id: str, new_id: str) -> int:
     """補充船被 Wiki 用不同 uuid 收錄：玩家的艦隊登記、願望清單轉到 Wiki 那筆。
-    同一位玩家已經有 Wiki 那筆的就不動（留著舊的，後台看得到；不自動合併數量與每艘設定）。回傳轉了幾筆。"""
+    同一位玩家已經有 Wiki 那筆的就不動（兩筆都留著，玩家頁那筆舊的標「舊版資料」；不自動合併數量與每艘設定）。
+    回傳轉了幾筆。"""
     moved = 0
     fleet = db['fleet']
+    new = db['vehicle_master'].find_one({'_id': new_id}, {'name': 1}) or {}
     for d in fleet.find({'vehicle_uuid': old_id, 'deleted_at': None}, {'player_id': 1}):
         if fleet.find_one({'player_id': d.get('player_id'), 'vehicle_uuid': new_id, 'deleted_at': None}, {'_id': 1}):
-            continue
-        new = db['vehicle_master'].find_one({'_id': new_id}, {'name': 1}) or {}
+            continue   # 已經有 Wiki 那筆：兩筆都留著，玩家頁標「舊版資料」（Fleet.find_for_player 的 superseded_by）
         sets = {'vehicle_uuid': new_id}
         if new.get('name'):
             sets.update(name=new['name'], name_lower=new['name'].lower())
@@ -344,7 +364,6 @@ def _move_vehicle_refs(db, old_id: str, new_id: str) -> int:
     for d in wl.find({'kind': 'vehicle', 'ref_id': old_id}, {'player_id': 1}):
         if wl.find_one({'player_id': d.get('player_id'), 'kind': 'vehicle', 'ref_id': new_id}, {'_id': 1}):
             continue
-        new = db['vehicle_master'].find_one({'_id': new_id}, {'name': 1}) or {}
         wl.update_one({'_id': d['_id']}, {'$set': {'ref_id': new_id, **({'name': new['name']} if new.get('name') else {})}})
         moved += 1
     if moved:
@@ -446,6 +465,7 @@ def supplement_blueprints(stamp: Optional[datetime] = None) -> dict:
     existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'}, {'is_current': 1})}
     inserted = revived = 0
     present = set()
+    ops: list = []
     for q in db['blueprint_quality_master'].find({'is_current': {'$ne': False}}):
         name = (q.get('output_name') or '').strip()
         if q['_id'] in wiki_ids or not name or '<=' in name:
@@ -468,12 +488,13 @@ def supplement_blueprints(stamp: Optional[datetime] = None) -> dict:
                'is_current': True, 'retired_at': None}
         old = existing.get(q['_id'])
         if old is None:
-            col.insert_one({'_id': q['_id'], '_source': 'scunpacked', 'game_version': None, 'dismantle_returns': [],
-                            'first_seen_at': stamp, '_supplement_at': stamp, **doc})
+            ops.append(InsertOne({'_id': q['_id'], '_source': 'scunpacked', 'game_version': None, 'dismantle_returns': [],
+                                  'first_seen_at': stamp, '_supplement_at': stamp, **doc}))
             inserted += 1
         else:
             revived += old.get('is_current') is False
-            col.update_one({'_id': q['_id']}, {'$set': doc})
+            ops.append(UpdateOne({'_id': q['_id']}, {'$set': doc}))
+    _flush(col, ops)
     retired = col.update_many({'_source': 'scunpacked', '_id': {'$nin': list(present)}, 'is_current': {'$ne': False}},
                               {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
     return {'supplement_added': inserted, 'supplement_revived': int(revived), 'supplement_retired': retired,
@@ -524,6 +545,7 @@ def supplement_missions(stamp: Optional[datetime] = None) -> dict:
     真的是新的任務。藍圖池照搬（藍圖 uuid 已經在合約裡），任務列表的藍圖欄、藍圖的解鎖任務數因此一起連動。
     Wiki 之後收錄同一個 uuid 時整筆換成 Wiki 的；合約裡不見了、或 Wiki 收錄了同標題的，補充任務下架。"""
     from src.sc_zh import faction_name_zh, mission_giver_zh, mission_text_zh
+    from src.scdata_contracts import systems_in
     stamp = stamp or datetime.utcnow()
     db = get_db()
     col = db['mission_master']
@@ -531,13 +553,20 @@ def supplement_missions(stamp: Optional[datetime] = None) -> dict:
     wiki_ids = {d['_id'] for d in wiki}
     wiki_debug = {d['debug_name'] for d in wiki if d.get('debug_name')}
     wiki_titles = {d['title_lower'] for d in wiki if d.get('title_lower')}
+    # 星系用星圖資料庫實際有的星系重新比對 debug 名稱（新星系不用改程式）；星圖還沒同步過用備援清單
+    known = [n for n in db['starmap_master'].distinct('system_name') if n] or None
     groups: dict = {}
     for c in db['contract_master'].find({'is_current': {'$ne': False}}):
+        if known and c.get('debug_name'):
+            c['star_systems'] = systems_in(c['debug_name'], known)
         key = (c.get('title_lower'), c.get('faction_uuid') or (c.get('mission_giver') or '').lower())
         groups.setdefault(key, []).append(c)
-    existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'}, {'is_current': 1})}
+    existing = {d['_id']: d for d in col.find({'_source': 'scunpacked'}, {'player_visible': 0, 'player_visible_auto': 0,
+                                                                         'player_hidden_reason': 0,
+                                                                         'player_visible_override': 0})}
     inserted = revived = 0
     present = set()
+    ops: list = []
     for (title_lower, _), group in groups.items():
         if not title_lower or title_lower in wiki_titles or any(
                 c['_id'] in wiki_ids or (c.get('debug_name') and c['debug_name'] in wiki_debug) for c in group):
@@ -551,12 +580,14 @@ def supplement_missions(stamp: Optional[datetime] = None) -> dict:
         present.add(mid)
         old = existing.get(mid)
         if old is None:
-            col.insert_one({'_id': mid, '_source': 'scunpacked', 'game_version': None, 'first_seen_at': stamp,
-                            '_supplement_at': stamp, **doc})
+            ops.append(InsertOne({'_id': mid, '_source': 'scunpacked', 'game_version': None, 'first_seen_at': stamp,
+                                  '_supplement_at': stamp, **doc}))
             inserted += 1
         else:
             revived += old.get('is_current') is False
-            col.update_one({'_id': mid}, {'$set': doc})
+            if any(old.get(k) != v for k, v in doc.items()):   # 沒變的不寫
+                ops.append(UpdateOne({'_id': mid}, {'$set': doc}))
+    _flush(col, ops)
     retired = col.update_many({'_source': 'scunpacked', '_id': {'$nin': list(present)}, 'is_current': {'$ne': False}},
                               {'$set': {'is_current': False, 'retired_at': stamp}}).modified_count
     return {'supplement_added': inserted, 'supplement_revived': int(revived), 'supplement_retired': retired,
@@ -570,13 +601,10 @@ def supplement_blueprint_mission_counts() -> int:
     col = get_db()['blueprint_master']
     docs = list(col.find({'_source': 'scunpacked'}, {'unlocking_missions_count': 1}))
     counts = Mission.counts_for_blueprints([d['_id'] for d in docs]) if docs else {}
-    changed = 0
-    for d in docs:
-        n = counts.get(d['_id'], 0)
-        if d.get('unlocking_missions_count') != n:
-            col.update_one({'_id': d['_id']}, {'$set': {'unlocking_missions_count': n}})
-            changed += 1
-    return changed
+    ops = [UpdateOne({'_id': d['_id']}, {'$set': {'unlocking_missions_count': counts.get(d['_id'], 0)}})
+           for d in docs if d.get('unlocking_missions_count') != counts.get(d['_id'], 0)]
+    _flush(col, ops)
+    return len(ops)
 
 
 #: 哪些同步項目跑完要重新合併哪些資料
@@ -667,16 +695,20 @@ def _differs(per: dict) -> bool:
 
 def _same_name_supplements(names, exclude=()) -> list:
     """跟這些名稱（小寫、去空白）同名、因為「與 Wiki 同名」被藏起來的補充物品。"""
-    names = [n for n in {(x or '').strip().lower() for x in names} if n]
+    names = name_lower_variants(names)
     if not names:
         return []
-    import re
-    pattern = '^\\s*(' + '|'.join(re.escape(n) for n in names) + ')\\s*$'
-    return list(get_db()['item_master'].find(
+    # name_lower 有索引（is_current, name_lower）；補充物品合併時也會寫 name_lower
+    rows = list(get_db()['item_master'].find(
         {'_source': {'$in': list(SUPPLEMENT_SOURCES)}, '_id': {'$nin': list(exclude)}, 'is_current': {'$ne': False},
-         'player_hidden_reason': {'$regex': f'^{SAME_NAME_REASON}'}, 'name': {'$regex': pattern, '$options': 'i'}},
-        {'name': 1, 'class_name': 1, '_source': 1, 'type': 1, 'sub_type': 1, 'size': 1, 'grade': 1,
+         'player_hidden_reason': {'$regex': f'^{SAME_NAME_REASON}'}, 'name_lower': {'$in': names}},
+        {'name': 1, 'name_zh': 1, 'class_name': 1, '_source': 1, 'type': 1, 'sub_type': 1, 'size': 1, 'grade': 1,
          'manufacturer_name': 1, 'manufacturer_code': 1, 'mass': 1}))
+    from src.sc_zh import item_name_zh
+    for r in rows:
+        if not r.get('name_zh') and r.get('name'):
+            r['name_zh'] = item_name_zh(r['name'], r.get('class_name') or '') or None
+    return rows
 
 
 def _new_same_name_cache():
@@ -689,11 +721,11 @@ _same_name_cache = _new_same_name_cache()
 
 def _same_name_index() -> frozenset:
     """所有「與 Wiki 同名」被藏起來的補充物品名稱（小寫、去空白）。列表每次請求都要判斷 has_alt，
-    先用這份（同步版本＋最多 60 秒的快取；後台改顯示會清）篩，對得到才真的查資料庫。"""
+    先用這份（同步版本＋最多 60 秒的快取，後台改顯示最多 60 秒後反映）篩，對得到才真的查資料庫。"""
     from src.sync_version import run_ids
 
     def load():
-        return frozenset((d.get('name') or '').strip().lower() for d in get_db()['item_master'].find(
+        return frozenset(norm_name(d.get('name')) for d in get_db()['item_master'].find(
             {'_source': {'$in': list(SUPPLEMENT_SOURCES)}, 'is_current': {'$ne': False},
              'player_hidden_reason': {'$regex': f'^{SAME_NAME_REASON}'}}, {'name': 1}))
     return _same_name_cache.get('items', run_ids('items', 'loadout', 'uex'), load)
@@ -714,9 +746,9 @@ def attach_alt_flags(kind: str, rows: list) -> list:
             alt.add(d['_id'])
     if kind == 'item':
         hidden_names = _same_name_index()
-        by_name = {n: r['_id'] for r in rows if (n := (r.get('name') or '').strip().lower()) in hidden_names}
+        by_name = {n: r['_id'] for r in rows if (n := norm_name(r.get('name'))) in hidden_names}
         for s in _same_name_supplements(by_name, exclude=ids):
-            hit = by_name.get((s.get('name') or '').strip().lower())
+            hit = by_name.get(norm_name(s.get('name')))
             if hit:
                 alt.add(hit)
     for r in rows:

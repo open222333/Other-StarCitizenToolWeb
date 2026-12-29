@@ -180,6 +180,36 @@ def test_supplement_vehicle_taken_over_by_wiki():
     assert db['fleet'].count_documents({'player_id': p2, 'vehicle_uuid': 'n2'}) == 1, '已經有 Wiki 那筆的玩家不動'
     assert db['wishlist'].find_one({'player_id': p1})['ref_id'] == 'wiki-raptor'
     assert res['refs_moved'] == 2
+    # 兩筆都有的玩家：補充那筆記 superseded_by，艦隊列表標「舊版資料」；只有一筆的不標
+    from src.models.fleet import Fleet
+    assert col.find_one({'_id': 'n2'})['superseded_by'] == 'wiki-raptor'
+    rows = {r['vehicle_uuid']: r for r in Fleet.find_for_player(str(p2))}
+    assert rows['n2']['superseded_by'] == 'wiki-raptor' and rows['wiki-raptor']['superseded_by'] is None
+    assert all(r['superseded_by'] is None for r in Fleet.find_for_player(str(p1)))
+
+
+def test_supplement_vehicle_taken_over_by_name():
+    """Wiki 用不同 uuid、不同 class_name 收錄，但名稱只對得到一艘 → 也算同一艘（登記轉過去）；同名多艘不猜。"""
+    from bson import ObjectId
+    db = get_db()
+    col = db['vehicle_master']
+    db['ship_loadout_master'].insert_many([_loadout_ship('n2', 'MISC Raptor', 'MISC_Raptor_Pre', mfr='MISC'),
+                                           _loadout_ship('n3', 'MISC Hull X', 'MISC_HullX_Pre', mfr='MISC')])
+    sm.merge_vehicles()
+    p1 = ObjectId()
+    db['fleet'].insert_many([{'player_id': p1, 'vehicle_uuid': 'n2', 'name': 'Raptor', 'quantity': 1, 'deleted_at': None},
+                             {'player_id': p1, 'vehicle_uuid': 'n3', 'name': 'Hull X', 'quantity': 1, 'deleted_at': None}])
+    col.insert_many([
+        {'_id': 'wiki-raptor', 'name': 'Raptor', 'class_name': 'MISC_Raptor', 'is_current': True, '_source': 'vehicles',
+         'raw': {'crew': {}}},
+        {'_id': 'wx1', 'name': 'Hull X', 'class_name': 'MISC_HullX_A', 'is_current': True, '_source': 'vehicles', 'raw': {'crew': {}}},
+        {'_id': 'wx2', 'name': 'Hull X', 'class_name': 'MISC_HullX_B', 'is_current': True, '_source': 'vehicles', 'raw': {'crew': {}}},
+    ])
+    sm.merge_vehicles()
+    assert col.find_one({'_id': 'n2'})['superseded_by'] == 'wiki-raptor'
+    assert db['fleet'].find_one({'vehicle_uuid': 'wiki-raptor'}) is not None, '名稱唯一 → 登記轉過去'
+    assert col.find_one({'_id': 'n3'}).get('superseded_by') is None, '同名兩艘不猜'
+    assert db['fleet'].find_one({'vehicle_uuid': 'n3'}) is not None
 
 
 def test_wiki_vehicle_sync_keeps_supplements():
