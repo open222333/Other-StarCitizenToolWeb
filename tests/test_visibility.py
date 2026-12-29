@@ -346,3 +346,13 @@ def test_rules_version_reapplies_once():
     assert col.find_one({'_id': 'm1'})['player_visible'] is True and col.find_one({'_id': 'm1'})['player_hidden_reason'] is None
     assert col.find_one({'_id': 'm2'})['player_visible'] is False
     assert V.ensure_rules_current() == {}, '同一版本不重算'
+
+
+def test_rules_version_only_changed_datasets_and_claim():
+    """沒記過版本：只重算各版動到的資料庫（任務），物品不動；已經是最新版就不重算。"""
+    col = get_db()['item_master']
+    col.insert_one({'_id': 'i1', 'name': '<= PLACEHOLDER =>', 'player_visible': True, 'player_visible_auto': True})
+    out = V.ensure_rules_current()
+    assert set(out) == {'missions'} and col.find_one({'_id': 'i1'})['player_visible'] is True
+    assert get_db()['app_settings'].find_one({'_id': V._RULES_SETTING_ID})['version'] == V.RULES_VERSION
+    assert V.ensure_rules_current() == {}

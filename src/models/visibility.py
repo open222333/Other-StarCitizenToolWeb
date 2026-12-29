@@ -122,6 +122,14 @@ def unfinished_reason(name) -> Optional[str]:
     return None
 
 
+def option_visible(*names, hidden=frozenset(), doc_id=None) -> bool:
+    """玩家頁篩選選項能不能列：名稱（可給好幾個，例如廠商名稱與代碼）都不是佔位文字，
+    給了 doc_id 時也不在 hidden（呼叫端先取一次 hidden_ids(資料庫)）裡。艦船、物品的廠商、任務的勢力選項共用。"""
+    if any(unfinished_reason(n) for n in names):
+        return False
+    return doc_id is None or doc_id not in hidden
+
+
 def ship_only(doc: dict, ctx: Optional[dict]) -> Optional[str]:
     """這個物品是不是某艘船專用的版本 → 船名（看不出來回 None）。
 
@@ -296,10 +304,9 @@ def _state(dataset: str, doc: dict, override, ctx: Optional[dict] = None) -> dic
     }
 
 
-#: auto_reason() 會讀到的其他欄位
 #: auto_reason() 會讀到的欄位（apply()／set_override() 只取這些）。auto_reason 新規則用到新欄位時要加在這裡，
 #: 否則讀到的永遠是 None、規則不會生效（tests/test_visibility.py 的 test_apply_items_uses_all_rule_fields 會抓）
-_EXTRA_FIELDS = {'work_in_progress': 1, 'not_for_release': 1, 'released': 1, 'key': 1, 'debug_name': 1, 'class_name': 1,
+_EXTRA_FIELDS = {'key': 1, 'debug_name': 1, 'class_name': 1,
                  'type': 1, 'size': 1, 'tags': 1, 'is_current': 1, '_source': 1}
 
 STATE_FIELDS = ('player_visible_auto', 'player_hidden_reason', 'player_visible_override', 'player_visible')
@@ -401,10 +408,14 @@ def hidden_ids(dataset: str) -> set:
         d['_id'] for d in get_db()[collection].find({'player_visible': False}, {'_id': 1})))
 
 
-#: 自動判斷規則的版本：auto_reason 的規則改了就加 1，部署後啟動時（ensure_rules_current）整批重算一次，
-#: 不用等下一次同步。2：任務 Wiki 標記未發佈的不顯示；3：改回顯示（玩家頁標「未發佈」）；
-#: 4：任務開發中也改成顯示（標「開發中」）。
-RULES_VERSION = 4
+#: 自動判斷規則的版本與每一版動到的資料庫：auto_reason 的規則改了就加一版、寫上改了哪些資料庫，
+#: 部署後啟動時（ensure_rules_current，背景執行）只重算這幾個，不用等下一次同步。
+RULES_CHANGES = {
+    2: ('missions',),   # 任務 Wiki 標記未發佈的不顯示
+    3: ('missions',),   # 改回顯示（玩家頁標「未發佈」）
+    4: ('missions',),   # 任務開發中也改成顯示（標「開發中」）
+}
+RULES_VERSION = max(RULES_CHANGES)
 _RULES_SETTING_ID = 'visibility_rules_version'
 
 
@@ -419,13 +430,36 @@ def ensure_applied(*datasets) -> dict:
 
 
 def ensure_rules_current() -> dict:
-    """規則版本跟上次算的不一樣：所有資料庫整批重算顯示欄位、記下版本（run.py 啟動時呼叫）。回傳 {資料庫: 變動筆數}。"""
+    """規則版本比上次算的新：只重算上次之後各版動到的資料庫、記下版本。回傳 {資料庫: 變動筆數}。
+
+    好幾個 process 同時啟動時，先用條件更新「搶」版本號，搶到的才重算（其他的直接回 {}）。
+    run.py 在背景執行緒呼叫（ensure_rules_current_async），不拖慢啟動。"""
     col = get_db()['app_settings']
-    if (col.find_one({'_id': _RULES_SETTING_ID}) or {}).get('version') == RULES_VERSION:
+    doc = col.find_one({'_id': _RULES_SETTING_ID}) or {}
+    old = doc.get('version') if isinstance(doc.get('version'), int) else 1
+    if old >= RULES_VERSION:
         return {}
-    out = {ds: apply(ds) for ds, (_, collection, _) in DATASETS.items() if collection}
-    col.update_one({'_id': _RULES_SETTING_ID}, {'$set': {'version': RULES_VERSION}}, upsert=True)
-    return out
+    claimed = col.update_one({'_id': _RULES_SETTING_ID, 'version': doc.get('version')},
+                             {'$set': {'version': RULES_VERSION}}, upsert=not doc)
+    if not (claimed.modified_count or claimed.upserted_id):
+        return {}
+    datasets = sorted({ds for v, sets in RULES_CHANGES.items() if v > old for ds in sets})
+    return {ds: apply(ds) for ds in datasets if DATASETS.get(ds, (None, None))[1]}
+
+
+def ensure_rules_current_async() -> None:
+    """啟動時用：背景執行緒跑 ensure_rules_current，失敗只記 log。"""
+    import logging
+    import threading
+
+    def run():
+        try:
+            out = ensure_rules_current()
+            if out:
+                logging.getLogger(__name__).info('玩家頁面顯示規則更新，重算：%s', out)
+        except Exception:  # noqa: BLE001 — 不影響服務
+            logging.getLogger(__name__).exception('玩家頁面顯示規則重算失敗')
+    threading.Thread(target=run, name='visibility-rules', daemon=True).start()
 
 
 # ── 礦物（從礦床成分彙整，沒有自己的文件）──────────────────────────

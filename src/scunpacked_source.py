@@ -10,7 +10,9 @@
   官方沒有這個檔，版本當成跟 Wiki 主檔一樣（game_version.data_version()，標 inferred）。
 - 自己解包（'self'）：後台上傳的 ScDataDumper 輸出（src/scdump.py），base 是 LOCAL_BASE，讀伺服器上的檔案；
   自動模式下跟其他鏡像一樣新（同一個 patch）時優先用自己的。還沒上傳就當成讀不到版本（不會被選到）。
-- 選擇結果在同一個 process 快取（後台改設定、上傳自己解包、按「重新檢查版本」時，其他 process 下一次讀就換） CHECK_SECONDS 秒（同步一輪內所有檔案用同一個鏡像），也記在設定裡給後台看。
+- 選擇結果在每個 process 快取 CHECK_SECONDS 秒（同步一輪內所有檔案用同一個鏡像），也記在設定裡給後台看。
+  choose() 每次都讀一次設定文件與自己解包的上傳時間：後台改設定、上傳自己解包時，其他 process 下一次讀就重選；
+  別的 process 按「重新檢查版本」寫進設定的較新結果直接沿用。
 """
 import logging
 import re
