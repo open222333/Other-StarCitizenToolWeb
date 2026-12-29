@@ -15,14 +15,13 @@
       <button v-if="canWrite && info?.uploaded" type="button" class="btn btn-sm btn-outline-danger" :disabled="deleting" @click="remove">
         <i class="bi bi-trash me-1" aria-hidden="true"></i>刪除這份</button>
     </div>
-    <div v-if="loading" class="text-muted small" role="status"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>載入中…</div>
-    <div v-else-if="loadError" class="small text-warning" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ loadError }}</div>
-    <template v-else-if="info">
+    <SfState :loading="loading" :error="loadError" @retry="load">
+    <template v-if="info">
       <div v-if="!info.uploaded" class="small text-muted">還沒上傳</div>
       <template v-else>
         <div class="small mb-1">
           遊戲版本：<strong>{{ info.version }}</strong><span v-if="info.branch" class="text-muted">（{{ info.branch }}）</span>
-          · 上傳：{{ fmtTime(info.uploaded_at) }}<span v-if="info.uploaded_by" class="text-muted">（{{ info.uploaded_by }}）</span>
+          · 上傳：{{ dateTime(info.uploaded_at, { empty: '—' }) }}<span v-if="info.uploaded_by" class="text-muted">（{{ info.uploaded_by }}）</span>
           · {{ info.files.length }} / {{ info.needed.length }} 個檔案
         </div>
         <div v-if="info.missing.length" class="small text-warning">
@@ -30,6 +29,7 @@
         </div>
       </template>
     </template>
+    </SfState>
     <ConfirmModal ref="confirmRef" />
   </div>
 </template>
@@ -43,6 +43,8 @@ import { toast } from '@/utils/toast'
 import { downloadBlob } from '@/utils/download'
 import { escapeHtml } from '@/utils/html'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import SfState from '@/components/SfState.vue'
+import { dateTime } from '@/utils/format'
 
 const props = defineProps({ canWrite: { type: Boolean, default: false } })
 const emit = defineEmits(['changed'])
@@ -55,12 +57,6 @@ const info = ref(null)
 const downloading = ref(false)
 const deleting = ref(false)
 const confirmRef = ref(null)
-
-function fmtTime(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('zh-TW', { hour12: false })
-}
 
 async function load() {
   loading.value = true

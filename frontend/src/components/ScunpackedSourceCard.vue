@@ -9,12 +9,8 @@
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body p-3">
       <h6 class="fw-semibold mb-3">解包資料來源（scunpacked）</h6>
-      <div v-if="loading" class="text-muted small" role="status"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>載入中…</div>
-      <div v-else-if="loadError" class="small" role="alert">
-        <span class="text-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ loadError }}</span>
-        <button type="button" class="btn btn-sm btn-link p-0 ms-1" @click="load">重試</button>
-      </div>
-      <template v-else-if="info">
+      <SfState :loading="loading" :error="loadError" @retry="load">
+      <template v-if="info">
         <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
           <div>
             <span class="form-label small fw-semibold d-block mb-1">來源</span>
@@ -52,6 +48,7 @@
           </tbody>
         </table>
       </template>
+      </SfState>
       <ScdumpPanel :can-write="canWrite" @changed="onDumpChanged" />
     </div>
   </div>
@@ -64,6 +61,7 @@ import { toast } from '@/utils/toast'
 import SfChoice from '@/components/SfChoice.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import ScdumpPanel from '@/components/ScdumpPanel.vue'
+import SfState from '@/components/SfState.vue'
 
 const props = defineProps({ canWrite: { type: Boolean, default: false } })
 // 選擇或版本變了：通知排程頁重新讀上游 API 表（「資料版本」欄）

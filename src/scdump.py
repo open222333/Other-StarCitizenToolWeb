@@ -69,22 +69,23 @@ def _clean_name(name: str) -> Optional[str]:
     return '/'.join(parts)
 
 
+#: _version.json 最多讀多大（只有幾行；比這大就當格式不對，不整份解壓進記憶體）
+VERSION_MAX_BYTES = 64 * 1024
+
+
 def _parse_version(raw: bytes) -> dict:
-    from src.scunpacked_source import patch_tuple
+    """JSON 解碼＋「沒有版本就丟錯」；欄位規則跟鏡像共用（scunpacked_source.parse_version_doc）。"""
+    from src.scunpacked_source import parse_version_doc
     try:
         body = json.loads(raw.decode('utf-8-sig'))
     except (ValueError, UnicodeDecodeError):
         raise ScdumpError(f'{VERSION_FILE} 不是 JSON')
     if not isinstance(body, dict):
         raise ScdumpError(f'{VERSION_FILE} 格式不對')
-    game = body.get('jeu') if isinstance(body.get('jeu'), dict) else body
-    version = str(game.get('version') or '').strip()[:60]
-    t = patch_tuple(game.get('patch') or version)
-    if not version or not t:
+    info = parse_version_doc(body)
+    if not info['version'] or not info['patch']:
         raise ScdumpError(f'{VERSION_FILE} 沒有遊戲版本（例如 {{"version": "5.0.1"}}）')
-    return {'version': version, 'patch': f'{t[0]}.{t[1]}',
-            'branch': str(game.get('branch') or game.get('branche') or '')[:80] or None,
-            'generated_at': str(body.get('generated_at') or body.get('genere_le') or '')[:40] or None}
+    return info
 
 
 def save_upload(stream, uploaded_by: str = '') -> dict:
@@ -118,7 +119,10 @@ def save_upload(stream, uploaded_by: str = '') -> dict:
                     continue
                 name = _clean_name(info.filename)
                 if name == VERSION_FILE:
-                    version = _parse_version(zf.read(info)[:65536])
+                    if info.file_size > VERSION_MAX_BYTES:
+                        raise ScdumpError(f'{VERSION_FILE} 太大')
+                    with zf.open(info) as fh:
+                        version = _parse_version(fh.read(VERSION_MAX_BYTES + 1)[:VERSION_MAX_BYTES])
                     continue
                 if name not in wanted:
                     skipped += 1

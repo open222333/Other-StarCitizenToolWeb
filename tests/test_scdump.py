@@ -177,3 +177,11 @@ def test_delete_and_helper(client, auth_headers, dump_dir):
     assert "'ship-items.json'" in text and "'resources/resources.json'" in text and '\r\n' in text
     assert client.get("/item/scdump/helper?server=https://x.com/';calc", headers=auth_headers).status_code == 400
     assert client.get('/item/scdump/helper').status_code == 401
+
+
+def test_upload_rejects_huge_version_file(client, auth_headers):
+    """_version.json 只有幾行：太大的當格式不對，不整份解壓進記憶體。"""
+    key = _key(client, auth_headers)
+    huge = {'version': '5.0.1', 'pad': 'x' * (scdump.VERSION_MAX_BYTES + 10)}
+    r = _upload(client, key, {'_version.json': huge, 'ships.json': SHIPS})
+    assert r.status_code == 400 and '太大' in r.get_json()['message']

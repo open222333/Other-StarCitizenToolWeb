@@ -10,7 +10,7 @@
   官方沒有這個檔，版本當成跟 Wiki 主檔一樣（game_version.data_version()，標 inferred）。
 - 自己解包（'self'）：後台上傳的 ScDataDumper 輸出（src/scdump.py），base 是 LOCAL_BASE，讀伺服器上的檔案；
   自動模式下跟其他鏡像一樣新（同一個 patch）時優先用自己的。還沒上傳就當成讀不到版本（不會被選到）。
-- 選擇結果在同一個 process 快取 CHECK_SECONDS 秒（同步一輪內所有檔案用同一個鏡像），也記在設定裡給後台看。
+- 選擇結果在同一個 process 快取（後台改設定、上傳自己解包、按「重新檢查版本」時，其他 process 下一次讀就換） CHECK_SECONDS 秒（同步一輪內所有檔案用同一個鏡像），也記在設定裡給後台看。
 """
 import logging
 import re
@@ -91,6 +91,20 @@ def _wiki_version() -> Optional[str]:
     return game_version.data_version()
 
 
+def parse_version_doc(body) -> dict:
+    """版本檔（`_version.json`）的內容 → {version, patch, branch, generated_at}（讀不到的是 None）。
+    格式：Azharran 的 {jeu: {version, patch, branche}, genere_le}，或一般的 {version, patch, branch, generated_at}；
+    沒有 patch 就從 version 推（'5.0.205.33738' → '5.0'）。鏡像（probe）與自己上傳（src/scdump.py）共用。"""
+    if not isinstance(body, dict):
+        return {'version': None, 'patch': None, 'branch': None, 'generated_at': None}
+    game = body.get('jeu') if isinstance(body.get('jeu'), dict) else body
+    version = str(game.get('version') or game.get('game_version') or '').strip()[:60] or None
+    t = patch_tuple(game.get('patch') or version)
+    return {'version': version, 'patch': f'{t[0]}.{t[1]}' if t else None,
+            'branch': str(game.get('branch') or game.get('branche') or '').strip()[:80] or None,
+            'generated_at': str(body.get('generated_at') or body.get('genere_le') or '').strip()[:40] or None}
+
+
 def probe(client: httpx.Client, key: str) -> dict:
     """讀某個鏡像的版本：{key, label, base, version, patch, generated_at, inferred, error}。"""
     m = MIRRORS[key]
@@ -124,10 +138,8 @@ def probe(client: httpx.Client, key: str) -> dict:
         except ValueError:
             out['error'] = f'{VERSION_FILE} 不是 JSON'
     if isinstance(body, dict):
-        game = body.get('jeu') if isinstance(body.get('jeu'), dict) else body
-        out['version'] = str(game.get('version') or game.get('game_version') or '') or None
-        out['patch'] = str(game.get('patch') or '') or None
-        out['generated_at'] = body.get('genere_le') or body.get('generated_at')
+        info = parse_version_doc(body)
+        out.update(version=info['version'], patch=info['patch'], generated_at=info['generated_at'])
     if not out['version'] and key == 'official' and not out['error']:
         # 官方沒有版本檔：跟 Wiki API 同一批資料，版本當成跟主檔一樣
         out['version'] = _wiki_version()
@@ -142,10 +154,19 @@ def choose(client: httpx.Client, force: bool = False) -> dict:
     """這次同步要用的鏡像：{key, base, label, version, patch, reason, mirrors: [probe…]}（快取 CHECK_SECONDS 秒）。"""
     now = time.monotonic()
     from src import scdump
-    # 上傳了新的一份（可能是另一個 process 收的）就不用等快取過期
-    stamp = scdump.stamp()
-    if not force and _cache['choice'] and now - _cache['at'] < CHECK_SECONDS and _cache['stamp'] == stamp:
-        return _cache['choice']
+    # 快取每個 process 各一份（api、Celery worker）：上傳了新的自己解包、後台改了來源設定（updated_at），
+    # 不論是哪個 process 收的都馬上重選；後台按「重新檢查版本」寫進資料庫的較新選擇，直接沿用
+    doc = _doc()
+    stamp = (scdump.stamp(), str(doc.get('updated_at') or ''))
+    cached = _cache['choice']
+    if not force and cached and _cache['stamp'] == stamp:
+        newer = doc.get('last_choice') or {}
+        if isinstance(newer.get('checked_at'), datetime) and isinstance(cached.get('checked_at'), datetime) \
+                and newer['checked_at'] > cached['checked_at'] and newer.get('base'):
+            _cache.update(at=now, choice=newer)
+            return newer
+        if now - _cache['at'] < CHECK_SECONDS:
+            return cached
     cfg = settings()
     mirrors = [probe(client, key) for key in MIRRORS]
     by_key = {m['key']: m for m in mirrors}
@@ -157,8 +178,11 @@ def choose(client: httpx.Client, force: bool = False) -> dict:
         usable.sort(key=lambda m: m['key'] != SELF_KEY)
         pick = max(usable, key=lambda m: patch_tuple(m['patch'])) if usable else by_key['official']
         reason = '自動（遊戲版本最新）' if usable else '自動（都讀不到版本，用官方）'
+    # 毫秒精度（跟存進 MongoDB 的一樣），別的 process 比「資料庫那份比較新」才不會誤判
+    stamp_dt = datetime.utcnow()
+    checked = stamp_dt.replace(microsecond=stamp_dt.microsecond // 1000 * 1000)
     choice = {**{k: pick[k] for k in ('key', 'base', 'label', 'version', 'patch')}, 'reason': reason,
-              'mirrors': mirrors, 'checked_at': datetime.utcnow()}
+              'mirrors': mirrors, 'checked_at': checked}
     _cache.update(at=now, choice=choice, stamp=stamp)
     try:
         get_db()['app_settings'].update_one({'_id': SETTING_ID}, {'$set': {'last_choice': choice}}, upsert=True)
@@ -176,6 +200,30 @@ def base(client: httpx.Client) -> str:
     except Exception:  # noqa: BLE001
         logger.exception('scunpacked_source: 選擇鏡像失敗，用官方')
         return MIRRORS['official']['base']
+
+
+def fallback_bases(client: httpx.Client, exclude=()) -> list:
+    """選到的來源缺某個檔時，依序要試的其他鏡像網址：讀得到版本的依 patch 新到舊（一樣新照清單順序），
+    再來是讀不到版本的；不含自己解包（LOCAL_BASE）與 exclude。最後一定有官方。"""
+    try:
+        mirrors = choose(client)['mirrors']
+    except Exception:  # noqa: BLE001
+        logger.exception('scunpacked_source: 讀鏡像版本失敗，缺檔時只試官方')
+        mirrors = []
+    order = list(MIRRORS)
+    usable = sorted((m for m in mirrors if m['patch'] and not m['error']),
+                    key=lambda m: (tuple(-x for x in patch_tuple(m['patch'])), order.index(m['key'])))
+    rest = [m for m in mirrors if m not in usable]
+    out = []
+    for m in usable + rest + [{'base': MIRRORS['official']['base']}]:
+        b = m['base']
+        if b != LOCAL_BASE and b not in exclude and b not in out:
+            out.append(b)
+    return out
+
+
+def label_of(base_url: str) -> str:
+    return next((m['label'] for m in MIRRORS.values() if m['base'] == base_url), base_url)
 
 
 def last_choice() -> Optional[dict]:

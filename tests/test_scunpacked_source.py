@@ -55,6 +55,35 @@ def test_auto_same_patch_keeps_official_and_errors_fall_back(app):
     assert S.choose(_client({'official': 'boom', 'azharran': 'boom'}), force=True)['key'] == 'official'
 
 
+def test_other_process_settings_and_choice_adopted(app):
+    """每個 process（api、Celery worker）各一份快取：別的 process 改了設定（updated_at 變）就重選；
+    別的 process 重新檢查寫進資料庫的較新選擇直接沿用。"""
+    from datetime import datetime, timedelta
+    _wiki(app)
+    assert S.choose(_client({'official': None, 'azharran': AZ_50}), force=True)['key'] == 'azharran'
+    col = get_db()['app_settings']
+    # 另一個 process 改成固定官方（不經過這個 process 的 clear_cache）
+    col.update_one({'_id': S.SETTING_ID}, {'$set': {'mode': 'official', 'updated_at': datetime.utcnow()}})
+    assert S.choose(_client({'official': None, 'azharran': AZ_50}))['key'] == 'official'
+    # 另一個 process 寫了較新的選擇 → 沿用，不重查
+    newer = dict(S.last_choice(), key='azharran', base=S.MIRRORS['azharran']['base'],
+                 checked_at=S.last_choice()['checked_at'] + timedelta(seconds=5))
+    col.update_one({'_id': S.SETTING_ID}, {'$set': {'last_choice': newer}})
+    assert S.choose(_client({}))['key'] == 'azharran'
+
+
+def test_fallback_bases_order(app):
+    """缺檔時要試的其他鏡像：讀得到版本的新到舊，讀不到的接後面；不含自己解包、排除的。"""
+    _wiki(app)
+    client = _client({'official': None, 'azharran': AZ_50})
+    S.choose(client, force=True)
+    bases = S.fallback_bases(client)
+    assert bases[0] == S.MIRRORS['azharran']['base'] and S.MIRRORS['official']['base'] in bases
+    assert S.LOCAL_BASE not in bases
+    assert S.MIRRORS['azharran']['base'] not in S.fallback_bases(client, exclude=(S.MIRRORS['azharran']['base'],))
+    assert S.label_of(S.MIRRORS['azharran']['base']) == S.MIRRORS['azharran']['label']
+
+
 def test_fixed_mode_and_settings(app):
     _wiki(app)
     S.save_settings({'mode': 'official', 'prefer_newer': False}, 'admin')
@@ -113,7 +142,8 @@ def test_other_sources_api(client, app):
         {'_id': 'w1', 'name': 'Deadbolt', 'is_current': True, 'size': 3,
          '_merge': {'fields': {'size': 'wiki', 'name': 'wiki'},
                     'values': {'size': {'wiki': 3, 'scunpacked': 4}, 'name': {'wiki': 'Deadbolt', 'uex': 'Deadbolt'}}}},
-        {'_id': 's1', 'name': 'Deadbolt', 'class_name': 'DB_Turret', '_source': 'scunpacked', 'is_current': True},
+        {'_id': 's1', 'name': 'Deadbolt', 'name_lower': 'deadbolt', 'class_name': 'DB_Turret', '_source': 'scunpacked',
+         'is_current': True},
         {'_id': 'w2', 'name': 'Plain', 'is_current': True, '_merge': {'fields': {'name': 'wiki'}, 'values': {'name': {'wiki': 'Plain'}}}},
     ])
     visibility.apply('items')

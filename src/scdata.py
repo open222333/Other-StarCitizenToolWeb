@@ -497,29 +497,27 @@ def fetch_scunpacked_rows(client: httpx.Client, path: str, expect: type = list):
         return fetch_contract_rows(client, path)
     base = scunpacked_source.base(client)
     if base == scunpacked_source.LOCAL_BASE:
-        # 自己解包（後台上傳）的資料：讀伺服器上的檔案；這份沒有這個檔就改抓官方
+        # 自己解包（後台上傳）的資料：讀伺服器上的檔案；這份沒有這個檔就改抓其他鏡像裡版本最新的
         rows = scdump.fetch_local(path, expect)
         if rows is not None:
             return rows
-        logger.warning('scdata: 自己解包的資料沒有 %s，改抓官方', path)
-        base = scunpacked_source.MIRRORS['official']['base']
+        base = scunpacked_source.fallback_bases(client)[0]
+        logger.warning('scdata: 自己解包的資料沒有 %s，改抓 %s', path, scunpacked_source.label_of(base))
     return fetch_json_url(client, f'{base}/{path}', expect, label=f'scunpacked {path}')
 
 
 def fetch_contract_rows(client: httpx.Client, path: str):
     """合約（JSON Lines，src/scdata_contracts.py）→ slim 後的 JsonRows；哪個來源都沒有這個檔回 None（呼叫端跳過）。
-    先用這次選到的解包來源；它沒有（官方 scunpacked-data 沒放合約）就依序試其他鏡像。"""
+    先用這次選到的解包來源；它沒有（官方 scunpacked-data 沒放合約）就依版本新到舊試其他鏡像（fallback_bases）。"""
     from src import scdata_contracts as C, scdump, scunpacked_source
     base = scunpacked_source.base(client)
     if base == scunpacked_source.LOCAL_BASE:
         rows = scdump.fetch_local(C.LOCAL_CONTRACTS_PATH, list)
         if rows is not None:
             return rows
-    bases = [base] + [m['base'] for m in scunpacked_source.MIRRORS.values()
-                      if m['base'] not in (base, scunpacked_source.LOCAL_BASE)]
+    # 選到的來源先試，沒有這個檔就照「其他鏡像版本新到舊」逐一試（跟一般檔缺檔時同一套順序）
+    bases = ([] if base == scunpacked_source.LOCAL_BASE else [base]) + scunpacked_source.fallback_bases(client, exclude=(base,))
     for b in bases:
-        if b == scunpacked_source.LOCAL_BASE:
-            continue
         rows = _fetch_contracts_url(client, f'{b}/{path}')
         if rows is not None:
             return rows
