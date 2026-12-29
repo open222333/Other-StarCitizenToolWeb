@@ -205,43 +205,55 @@ class Starmap:
 
     @classmethod
     def facets(cls) -> dict:
-        """篩選下拉用：類型、星系、管轄、設施（含筆數，只算有名稱的）。"""
+        """篩選下拉用：類型、星系、管轄、設施（含筆數，只算有名稱的）。
+
+        只掃一次有名稱的地點（只取用到的欄位）在 Python 彙整；原本每個設施屬性各打一次 count_documents（三十幾次）。"""
         col = cls._col()
         base = {'is_current': True, 'is_named': True}
-
-        def count_by(field, label_field=None):
-            out = {}
-            for row in col.find({**base, field: {'$nin': [None, '']}},
-                                {field: 1, **({label_field: 1} if label_field else {})}):
-                key = row.get(field)
-                item = out.setdefault(key, {'value': key, 'label_zh': row.get(label_field) if label_field else None,
-                                            'count': 0})
-                item['count'] += 1
-            return sorted(out.values(), key=lambda x: str(x['value']).lower())
-
+        feature_keys = [k for k, _ in FEATURES] + [k for k, _, _ in UEX_FEATURES]
+        group_fields = (('type', 'type_zh'), ('system_name', 'system_name_zh'), ('jurisdiction', 'jurisdiction_zh'))
+        proj = {f: 1 for pair in group_fields for f in pair}
+        proj.update({k: 1 for k in feature_keys})
+        proj.update({'amenities': 1, 'can_store': 1, 'can_store_override': 1, 'is_home': 1, 'home_override': 1, '_id': 0})
+        groups = {field: {} for field, _ in group_fields}
+        feature_count = dict.fromkeys(feature_keys, 0)
         amen = {}
-        for row in col.find({**base, 'amenity_count': {'$gt': 0}}, {'amenities': 1}):
+        store = {'yes': 0, 'no': 0, 'override': 0}
+        home = {'yes': 0, 'no': 0, 'override': 0}
+        for row in col.find(base, proj):
+            for field, label_field in group_fields:
+                key = row.get(field)
+                if key in (None, ''):
+                    continue
+                item = groups[field].setdefault(key, {'value': key, 'label_zh': row.get(label_field), 'count': 0})
+                item['count'] += 1
+            for k in feature_keys:
+                if row.get(k) is True:
+                    feature_count[k] += 1
             for a in row.get('amenities') or []:
                 item = amen.setdefault(a['name'], {'value': a['name'], 'label_zh': a.get('name_zh'), 'count': 0})
                 item['count'] += 1
+            store['yes' if row.get('can_store') is True else 'no'] += 1
+            store['override'] += row.get('can_store_override') in (True, False)
+            home['yes' if row.get('is_home') is True else 'no'] += 1
+            home['override'] += row.get('home_override') in (True, False)
+
+        def count_by(field, _label_field=None):
+            return sorted(groups[field].values(), key=lambda x: str(x['value']).lower())
+
         from src.sc_zh import starmap_feature_zh
         features = []
         for key, names in FEATURES:
             features.append({'value': key, 'label': names[0] if len(names) == 1 else _feature_label(key, names),
                              'label_zh': starmap_feature_zh(key, names),
-                             'storage': key in STORAGE_FEATURES,
-                             'count': col.count_documents({**base, key: True})})
+                             'storage': key in STORAGE_FEATURES, 'count': feature_count[key]})
         for key, _, label in UEX_FEATURES:
             features.append({'value': key, 'label': label, 'label_zh': starmap_feature_zh(key), 'storage': False,
-                             'uex': True, 'count': col.count_documents({**base, key: True})})
+                             'uex': True, 'count': feature_count[key]})
         return {
             'features': features,
-            'can_store': {'yes': col.count_documents({**base, 'can_store': True}),
-                          'no': col.count_documents({**base, 'can_store': {'$ne': True}}),
-                          'override': col.count_documents({**base, 'can_store_override': {'$in': [True, False]}})},
-            'home': {'yes': col.count_documents({**base, 'is_home': True}),
-                     'no': col.count_documents({**base, 'is_home': {'$ne': True}}),
-                     'override': col.count_documents({**base, 'home_override': {'$in': [True, False]}})},
+            'can_store': store,
+            'home': home,
             'types': count_by('type', 'type_zh'),
             'systems': count_by('system_name', 'system_name_zh'),
             'jurisdictions': count_by('jurisdiction', 'jurisdiction_zh'),
