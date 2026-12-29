@@ -127,6 +127,7 @@
                           <ul v-else class="list-unstyled mb-0 mission-list">
                             <li v-for="m in detail.missions" :key="m._id">
                               <RouterLink :to="{ path: adminPath('/missions'), query: { id: m._id } }">{{ zhPair(m.title, m.title_zh) }}</RouterLink>
+                              <span v-if="isUnreleased(m)" class="badge bg-danger ms-1" title="Wiki 標記為未發佈">未發佈</span>
                               <span v-if="m.blueprint_count" class="badge text-bg-primary ms-1">{{ m.blueprint_count }}</span>
                               <RepGainList :gains="m.reputation_gained" :faction-id="f._id" :faction-name="f.name" admin inline class="small" />
                             </li>
@@ -164,7 +165,7 @@ import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { matchVisible, VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
-import { fmtInt, zhPair } from '@/utils/mission'
+import { fmtInt, isUnreleased, zhPair } from '@/utils/mission'
 import RepGainList from '@/components/RepGainList.vue'
 import { loadTranslations } from '@/utils/translations'
 import { repFactions } from '@/utils/repLabel'

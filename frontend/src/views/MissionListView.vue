@@ -92,6 +92,7 @@
                     <td class="text-nowrap">
                       <span v-if="m.title_zh">{{ m.title_zh }}</span>
                       <span v-else class="text-muted">—</span>
+                      <span v-if="isUnreleased(m)" class="badge bg-danger ms-1" title="Wiki 標記為未發佈">未發佈</span>
                     </td>
                     <td>{{ m.reward_scope ? missionTypePair(m.reward_scope) : '—' }}</td>
                     <td>
@@ -189,7 +190,7 @@ import { useTableSort } from '@/composables/useTableSort'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 import { adminPath } from '@/router'
-import { cooldownLabel, fmtChance, fmtInt, missionSystemPair, missionTypePair, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
+import { cooldownLabel, fmtChance, fmtInt, isUnreleased, missionSystemPair, missionTypePair, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
 import { repFactions } from '@/utils/repLabel'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
 

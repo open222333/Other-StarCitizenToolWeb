@@ -28,12 +28,9 @@ def test_auto_reason_uses_codes_and_flags():
     assert V.auto_reason('items', {**low, 'class_name': 'BEHR_LaserCannon_S7'}) == '主力艦武器（S7）'
     assert V.auto_reason('items', {**low, 'class_name': 'BEHR_LaserCannon_S6', 'size': 6}) is None
     assert V.auto_reason('items', {**low, 'class_name': 'KLWE_Shield_S7', 'type': 'Shield'}) is None
-    # Wiki 標記未發佈（released=false）的不顯示；補充任務沒有 released 時看 not_for_release
-    assert V.auto_reason('missions', {'title': 'Bounty', 'released': False, 'not_for_release': True}) == 'Wiki 標記未發佈'
-    assert V.auto_reason('missions', {'title': 'Bounty', 'not_for_release': True}) == 'Wiki 標記未發佈'
-    assert V.auto_reason('missions', {'title': 'Bounty', 'released': True, 'not_for_release': False}) is None
-    assert V.auto_reason('missions', {'title': 'Bounty', 'released': True, 'not_for_release': True}) is None, \
-        'Wiki 說已發佈就以 Wiki 為主'
+    # 未發佈（released=false／not_for_release）照樣顯示（玩家頁標「未發佈」）；佔位標題照樣擋
+    assert V.auto_reason('missions', {'title': 'Bounty', 'released': False, 'not_for_release': True}) is None
+    assert V.auto_reason('missions', {'title': '<= UNINITIALIZED =>', 'not_for_release': True}) == '佔位文字'
 
 
 def _seed_blueprints():
@@ -338,14 +335,14 @@ def test_supplement_same_name_as_wiki_hidden(app):
 
 
 def test_rules_version_reapplies_once():
-    """規則改版：啟動時整批重算一次（例如任務未發佈改成不顯示），同一版本不重算；手動設定照樣優先。"""
+    """規則改版：啟動時整批重算一次（例如上一版把未發佈的任務藏起來，這版改回顯示），同一版本不重算。"""
     col = get_db()['mission_master']
+    get_db()['app_settings'].insert_one({'_id': V._RULES_SETTING_ID, 'version': V.RULES_VERSION - 1})
     col.insert_many([{'_id': 'm1', 'title': 'Old Event', 'released': False, 'not_for_release': True,
-                      'player_visible': True, 'player_visible_auto': True},
-                     {'_id': 'm2', 'title': 'Live One', 'released': True, 'player_visible': True, 'player_visible_auto': True}])
+                      'player_visible': False, 'player_visible_auto': False, 'player_hidden_reason': 'Wiki 標記未發佈'},
+                     {'_id': 'm2', 'title': '<= PLACEHOLDER =>', 'player_visible': True, 'player_visible_auto': True}])
     out = V.ensure_rules_current()
-    assert out['missions'] >= 1 and col.find_one({'_id': 'm1'})['player_visible'] is False
-    assert col.find_one({'_id': 'm1'})['player_hidden_reason'] == 'Wiki 標記未發佈'
-    assert col.find_one({'_id': 'm2'})['player_visible'] is True
+    assert out['missions'] == 2
+    assert col.find_one({'_id': 'm1'})['player_visible'] is True and col.find_one({'_id': 'm1'})['player_hidden_reason'] is None
+    assert col.find_one({'_id': 'm2'})['player_visible'] is False
     assert V.ensure_rules_current() == {}, '同一版本不重算'
-    assert V.set_override('missions', 'm1', True, 'admin')['player_visible'] is True, '確定接得到的可以手動顯示'

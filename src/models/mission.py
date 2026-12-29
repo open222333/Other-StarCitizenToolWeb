@@ -50,7 +50,7 @@ class Mission:
         'reward_scope': 1, 'illegal': 1, 'shareable': 1, 'once_only': 1,
         'reward_min': 1, 'reward_max': 1, 'reward_currency': 1, 'reward_calculated': 1, 'time_to_complete_minutes': 1,
         'reputation_gained': 1, 'cooldown_label': 1, 'cooldown_seconds': 1, 'star_systems': 1,
-        'blueprint_pools': 1,
+        'blueprint_pools': 1, 'released': 1, 'not_for_release': 1,   # 玩家頁標「未發佈」
     }
 
     @classmethod
@@ -662,7 +662,7 @@ class Faction:
         doc['missions'] = list(get_db()[MISSION_COLLECTION].find(
             add_visibility_filter({'is_current': True, 'faction_uuid': faction_id}, visible_only=visible_only),
             {'title': 1, 'title_zh': 1, 'reward_scope': 1, 'has_blueprints': 1,
-             'blueprint_uuids': 1, 'illegal': 1, 'reputation_gained': 1},
+             'blueprint_uuids': 1, 'illegal': 1, 'reputation_gained': 1, 'released': 1, 'not_for_release': 1},
         ).sort('title_lower', ASCENDING))
         for m in doc['missions']:
             m['blueprint_count'] = len(m.pop('blueprint_uuids', None) or [])

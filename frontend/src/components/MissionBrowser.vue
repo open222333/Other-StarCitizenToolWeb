@@ -53,6 +53,7 @@
                       <i class="bi me-1 small text-muted" :class="expandedId === m._id ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
                       <span class="sf-name">
                         <span class="fw-semibold">{{ m.title_zh || m.title }}</span>
+                        <span v-if="isUnreleased(m)" class="sf-chip sf-chip--warn ms-1" title="Wiki 標記為未發佈">未發佈</span>
                         <span v-if="m.illegal" class="sf-chip sf-chip--warn ms-1">違法</span>
                         <span v-if="m.title_zh" class="sf-name__en">{{ m.title }}</span>
                       </span>
@@ -110,7 +111,7 @@ import SfPager from '@/components/SfPager.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { useListUrl } from '@/composables/useUrlSync'
-import { factionLabel, rewardLabel } from '@/utils/mission'
+import { factionLabel, isUnreleased, rewardLabel } from '@/utils/mission'
 import MissionDetail from '@/components/MissionDetail.vue'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
 import { loadTranslations } from '@/utils/translations'

@@ -245,7 +245,7 @@
                 <thead><tr><th>任務</th><th class="text-end">運送量</th><th class="text-end">報酬</th><th></th></tr></thead>
                 <tbody>
                   <tr v-for="ms in msOf(rel).rows.slice(0, MS_PAGE)" :key="ms._id">
-                    <td data-label="任務" class="fw-semibold">{{ ms.title_zh || ms.title }}</td>
+                    <td data-label="任務" class="fw-semibold">{{ ms.title_zh || ms.title }}<span v-if="isUnreleased(ms)" class="sf-chip sf-chip--warn ms-1" title="Wiki 標記為未發佈">未發佈</span></td>
                     <td data-label="運送量" class="text-end text-nowrap">{{ fmtHaul(ms.haul) }}</td>
                     <td data-label="報酬" class="text-end text-nowrap">{{ rewardLabel(ms) }}</td>
                     <td class="text-end">
@@ -285,7 +285,7 @@ import MineralSellPanel from '@/components/MineralSellPanel.vue'
 import MineralRefinePanel from '@/components/MineralRefinePanel.vue'
 import SfModal from '@/components/SfModal.vue'
 import { useMineralMarket } from '@/composables/useMineralMarket'
-import { rewardLabel } from '@/utils/mission'
+import { isUnreleased, rewardLabel } from '@/utils/mission'
 import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'

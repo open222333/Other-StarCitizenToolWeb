@@ -104,3 +104,9 @@ export function missionConditions(m) {
   if (m.max_players_per_instance > 1) parts.push(`最多 ${m.max_players_per_instance} 人`)
   return parts.join(' · ')
 }
+
+/** Wiki 標記未發佈的任務（released=false；補充任務沒有 released 時看 not_for_release）：照樣顯示，標紅色「未發佈」 */
+export function isUnreleased(m) {
+  if (!m) return false
+  return m.released === false || (m.released == null && m.not_for_release === true)
+}
