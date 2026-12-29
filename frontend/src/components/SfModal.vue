@@ -1,6 +1,6 @@
 <!--
   玩家頁的跳出視窗（定居點、登記藍圖資料、勢力聲望、登記船艦資料…；新增／異動有自己的三步驟視窗 StockWizard.vue）。
-  v-model:open 控制開關；右上角 ✕、Esc、點視窗外面都會關閉，開啟時焦點移進視窗、關閉後回到原本的按鈕（useSheet）。
+  v-model:open 控制開關；右上角 ✕、Esc、點視窗外面都會關閉（closable=false 時暫時不關，例如上傳中），開啟時焦點移進視窗、關閉後回到原本的按鈕（useSheet）。
   用 v-show 一直掛著：裡面的元件（例如用 Teleport 移進來的搜尋卡）不會每次開關都重建。手機上是全螢幕。
 -->
 <template>
@@ -10,7 +10,7 @@
       <div class="sfm-head">
         <h3 :id="`${id}-title`" class="sfm-title"><i v-if="icon" :class="icon" class="me-1"></i>{{ title }}</h3>
         <slot name="head" />
-        <button type="button" class="btn btn-sm btn-secondary ms-auto" aria-label="關閉" @click="close">
+        <button type="button" class="btn btn-sm btn-secondary ms-auto" aria-label="關閉" :disabled="!closable" @click="close">
           <i class="bi bi-x-lg"></i></button>
       </div>
       <div class="sfm-body"><slot /></div>
@@ -29,10 +29,12 @@ const props = defineProps({
   icon: { type: String, default: '' },
   /** 視窗最大寬度 */
   width: { type: String, default: '720px' },
+  /** false＝暫時不能關（例如上傳中）：✕ 停用，Esc、點視窗外面不關 */
+  closable: { type: Boolean, default: true },
 })
 const emit = defineEmits(['update:open'])
 
-const openRef = computed({ get: () => props.open, set: v => emit('update:open', v) })
+const openRef = computed({ get: () => props.open, set: (v) => { if (v || props.closable) emit('update:open', v) } })
 const dialogEl = ref(null)
 const { close } = useSheet(openRef, dialogEl)
 </script>

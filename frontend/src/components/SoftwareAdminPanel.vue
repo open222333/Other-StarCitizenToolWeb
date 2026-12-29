@@ -96,7 +96,7 @@
     </SfModal>
 
     <!-- 新增／編輯版本：新增時上傳檔案或外部網址擇一；編輯只改平台、版本、更新說明（檔案／網址不能換，要換請新增版本） -->
-    <SfModal id="rel-edit" v-model:open="relOpen" :title="relTitle" icon="bi bi-upload" width="720px">
+    <SfModal id="rel-edit" v-model:open="relOpen" :title="relTitle" icon="bi bi-upload" width="720px" :closable="!rel.busy">
       <form v-if="rel.sw" class="row g-2" @submit.prevent="saveRelease">
         <div class="col-6 col-md-3">
           <label class="form-label small fw-semibold" for="rel-pf">平台</label>

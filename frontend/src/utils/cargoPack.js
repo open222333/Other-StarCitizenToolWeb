@@ -7,6 +7,8 @@
 // 由左往右），可以水平轉 90 度；不是放在地板上就要整個底面都有東西撐著。
 
 /** 貨櫃尺寸（SCU → 寬 x、高 y、長 z） */
+import { GRID_SIZES } from '@/utils/crateCombos'
+
 export const CONTAINERS = {
   1: { w: 1, h: 1, l: 1 },
   2: { w: 1, h: 1, l: 2 },
@@ -15,8 +17,8 @@ export const CONTAINERS = {
   16: { w: 2, h: 2, l: 4 },
   32: { w: 2, h: 2, l: 8 },
 }
-// 24 SCU 先不列（遊戲裡少見，玩家要求拿掉）
-export const SIZES = [1, 2, 4, 8, 16, 32]
+// 擺放用的尺寸（不含 24，見 utils/crateCombos.js 的 GRID_SIZES）
+export const SIZES = GRID_SIZES
 const DESC = [...SIZES].reverse()
 
 function makeSpace(g) {

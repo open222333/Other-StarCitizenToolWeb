@@ -5,6 +5,11 @@
 //  - combos：剛好湊成某個量、而且貨櫃數不超過「最少＋slack」的所有組合（大貨櫃多的排前面）
 //  - plan：剛好湊得出來就給組合；湊不出來（例如 106 只用 16／8／4）就給最接近的下限、上限各自的組合
 
+/** 遊戲裡的標準貨櫃尺寸（SCU）：貨櫃試算全部列（含 24） */
+export const CRATE_SIZES = [1, 2, 4, 8, 16, 24, 32]
+/** 貨艙網格擺放、航線拆貨櫃用的尺寸：24 SCU 先不列（遊戲裡少見，玩家要求拿掉） */
+export const GRID_SIZES = [1, 2, 4, 8, 16, 32]
+
 /** v＝0..max 各自最少要幾個貨櫃；湊不出來是 Infinity */
 export function minCounts(max, sizes) {
   const dp = new Array(max + 1).fill(Infinity)
@@ -84,7 +89,7 @@ export function plan(total, sizes, { slack = 2, maxShown = 10 } = {}) {
  * 標準貨櫃 1／2／4／8／16／32 都是 2 的次方，大的先放（貪心）就是最少；
  * sizes 給的不是這種組合時改用動態規劃（plan）。
  */
-export function splitCrates(total, maxSize = 32, sizes = [1, 2, 4, 8, 16, 32]) {
+export function splitCrates(total, maxSize = 32, sizes = GRID_SIZES) {
   const n = Math.max(0, Math.round(Number(total) || 0))
   const use = sizes.filter(s => s <= maxSize).sort((a, b) => b - a)
   if (!n || !use.length) return {}
