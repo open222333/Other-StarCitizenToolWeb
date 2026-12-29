@@ -18,10 +18,11 @@
         <i class="bi bi-filetype-json me-1"></i><span class="sf-btn-text">JSON 匯入</span>
       </button>
       <button class="btn btn-sm btn-primary" @click="loadFleet" aria-label="重新整理"><i class="bi bi-arrow-clockwise me-1"></i><span class="sf-btn-text">重新整理</span></button>
-      <!-- 勾選設定標籤：列表每款前面出現勾選框，上方出現操作列（components/FleetTagBatchBar.vue） -->
-      <button v-if="fleet.length" type="button" class="btn btn-sm btn-info" aria-label="勾選設定標籤"
+      <!-- 勾選：列表每款前面出現勾選框，上方出現設定標籤的操作列（components/FleetTagBatchBar.vue），
+           下方操作列顯示勾選的總價 -->
+      <button v-if="fleet.length" type="button" class="btn btn-sm btn-info" aria-label="勾選（設定標籤、看勾選的總價）"
         :aria-pressed="fleetPicking ? 'true' : 'false'" @click="fleetPicking ? stopFleetPicking() : startFleetPicking()">
-        <i class="bi bi-tags me-1"></i><span class="sf-btn-text">{{ fleetPicking ? '結束勾選' : '勾選設定標籤' }}</span>
+        <i class="bi bi-check2-square me-1"></i><span class="sf-btn-text">{{ fleetPicking ? '結束勾選' : '勾選' }}</span>
       </button>
       <!-- 顯示方式：資料列／卡片（Y6；全站艦船列表共用一個設定，composables/useShipView.js） -->
       <ViewModeToggle v-model="shipView" class="ms-auto" />
@@ -130,6 +131,11 @@
             共 {{ fleet.length }} 款、{{ fleetShipCount }} 艘、載貨 {{ scuLabel(fleetScuOf(fleet)) }}、{{ fleetUsdLabel(fleet) }}
           </span>
           <button v-if="myFleetHasFilter && !isPhone" type="button" class="btn btn-sm btn-warning ms-auto" @click="clearMyFleetFilters">清除篩選</button>
+        </div>
+        <!-- 依標籤分開的總價（現金＝官網價、遊戲幣＝目前最低買價）；有篩選時算符合的 -->
+        <div v-if="fleet.length && !itemsVehActive && fleetTotals.length" class="small mt-2">
+          <span class="text-muted me-2">{{ myFleetHasFilter ? '符合的總價' : '總價' }}</span>
+          <FleetPriceTotals :items="fleetTotals" />
         </div>
       </div>
     </div>
@@ -303,11 +309,13 @@
     </div>
     </div>
     </div>
-    <!-- 勾選設定標籤：已勾選幾款＋加上／移除＋完成（sf-sticky-bar：手機固定在底部；桌機黏在列表下緣） -->
+    <!-- 勾選：已勾選幾款、勾選的總價＋加上／移除標籤＋完成（sf-sticky-bar：手機固定在底部；桌機黏在列表下緣） -->
     <div v-if="fleetPicking" class="card scifi-card sf-search mt-3 myfleet-tagbar sf-sticky-bar">
       <div class="card-body">
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="fw-semibold">已勾選 {{ fleetPickedRows.length }} 款、{{ fleetPickedShips }} 艘</span>
+          <FleetPriceTotals v-if="pickedTotals.length" :items="pickedTotals" class="small" />
+          <span v-else-if="fleetPickedRows.length" class="small">{{ fleetUsdLabel(fleetPickedRows) }}</span>
           <span v-if="batchTag" class="sf-chip mb-0">{{ batchTag }}</span>
           <span class="flex-grow-1"></span>
           <button type="button" class="btn btn-sm btn-success" :disabled="!batchReady" @click="applyBatchTag('add')">
@@ -345,6 +353,7 @@
 </template>
 
 <script setup>
+import FleetPriceTotals from '@/components/FleetPriceTotals.vue'
 import { computed, inject, ref } from 'vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
@@ -385,13 +394,17 @@ const {
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
   fleetInfoFields, fleetPicking, fleetPicked, fleetPickedRows, fleetPickedShips, fleetTagBusy, fleetTagMaxLen,
-  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag,
+  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals,
 } = inject('myFleet')
 const {
   fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
   scuLabel, isPhone, MY_FLEET_SORT_OPTIONS, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd,
   fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, confirmDeleteKey, deletingKey, isGuest, activePane,
 } = inject('myPlayerPage')
+
+// 依標籤分開的總價：整個艦隊（有篩選時算符合的）、勾選的
+const fleetTotals = computed(() => fleetPriceTotals(myFleetHasFilter.value ? filteredFleet.value : fleet.value))
+const pickedTotals = computed(() => fleetPriceTotals(fleetPickedRows.value))
 
 // 標籤快速篩選：有用到的標籤＋幾艘有（照標籤選項的順序：內建在前、用得多的在前）
 const usedTags = computed(() => fleetTagOptions.value.filter(o => o.count).map(o => ({ tag: o.value, n: o.count })))

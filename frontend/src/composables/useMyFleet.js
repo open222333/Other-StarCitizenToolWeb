@@ -153,6 +153,41 @@ export function useMyFleet($p) {
     return `官網價 ${fmtUsd(total)}${missing ? `（${missing} 款無官網價）` : ''}`
   }
 
+  /**
+   * 依每艘的標籤分開算總價（標籤預設「遊戲幣」「現金」，見 src/models/fleet.py TAG_PRESETS）：
+   * 現金＝官網價（msrp）合計、遊戲幣＝UEX 目前最低買價合計（不是當初買的價錢）；兩個都標的兩邊都算。
+   * 回傳 [{key, label, ships, text, missing}]，沒標的艘數另列 untagged；一艘都沒標這兩個標籤時回傳空陣列。
+   */
+  function fleetPriceTotals(rows) {
+    const [gameTag, cashTag] = fleetTagPresets.value
+    const cash = { ships: 0, total: 0, missing: 0 }
+    const game = { ships: 0, total: 0, missing: 0 }
+    let untagged = 0
+    for (const r of rows) {
+      const usd = Number(r.vehicle?.msrp) || 0
+      const auec = Number(r.vehicle?.uex_price?.buy_min) || 0
+      for (let i = 0; i < (Number(r.quantity) || 0); i += 1) {
+        const tags = r.unit_tags?.[i] || []
+        const isCash = tags.includes(cashTag), isGame = tags.includes(gameTag)
+        if (isCash) { cash.ships += 1; if (usd > 0) cash.total += usd; else cash.missing += 1 }
+        if (isGame) { game.ships += 1; if (auec > 0) game.total += auec; else game.missing += 1 }
+        if (!isCash && !isGame) untagged += 1
+      }
+    }
+    if (!cash.ships && !game.ships) return []
+    const out = []
+    if (cash.ships) {
+      out.push({ key: 'cash', label: cashTag, ships: cash.ships, text: fmtUsd(cash.total),
+        missing: cash.missing ? `${cash.missing} 艘無官網價` : '' })
+    }
+    if (game.ships) {
+      out.push({ key: 'game', label: gameTag, ships: game.ships, text: game.total ? fmtAuec(game.total) : '—',
+        missing: game.missing ? `${game.missing} 艘無遊戲幣價` : '', note: '以目前最低買價計算' })
+    }
+    if (untagged) out.push({ key: 'none', label: '未標', ships: untagged, text: '', missing: '' })
+    return out
+  }
+
   // keepOwned：資料庫 › 艦船／艦隊之間切換時換條件用（「持有」本來就各記各的，不清）；按「清除篩選」才清成不限
   function clearMyFleetFilters({ keepOwned = false } = {}) {
     myFleetQuery.value = ''
@@ -489,6 +524,7 @@ export function useMyFleet($p) {
     fleetTagMaxLen,
     fleetTagsPerUnit,
     fleetPicking,
+    fleetPriceTotals,
     fleetPicked,
     fleetPickedRows,
     fleetPickedShips,
