@@ -243,7 +243,8 @@
           <td class="d-none d-lg-table-cell" data-label="角色">{{ vehicleRoleLabel(row.vehicle?.role, row.vehicle?.role_zh) || '—' }}</td>
           <td class="text-end text-nowrap" data-label="載貨">{{ scuLabel(row.vehicle?.cargo_capacity_scu) }}</td>
           <td class="text-end text-nowrap" data-label="美金">{{ fmtUsd(row.vehicle?.msrp) }}</td>
-          <td class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(row.vehicle?.uex_price?.buy_min) }}</td>
+          <td class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(fleetAuecPrice(row)) }}<i v-if="row.auec_price"
+            class="bi bi-geo-alt ms-1 small" title="用編輯裡選的購買地點價格" aria-label="用選的購買地點價格"></i></td>
           <td class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(row.vehicle?.uex_price?.rent_min) }}</td>
           <td class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(row.vehicle)) }}</td>
           <td class="text-end" data-label="數量">{{ row.quantity }}</td>
@@ -394,7 +395,7 @@ const {
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
   fleetInfoFields, fleetPicking, fleetPicked, fleetPickedRows, fleetPickedShips, fleetTagBusy, fleetTagMaxLen,
-  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals,
+  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals, fleetAuecPrice,
 } = inject('myFleet')
 const {
   fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,

@@ -261,6 +261,19 @@
             @click="setFleetQuantity(row, row.quantity + 1)"><i class="bi bi-plus-lg"></i></button>
         </div>
       </div>
+      <!-- 遊戲幣總價用哪個購買地點的價格（有好幾個地點、價格不同時才出現；預設最低價） -->
+      <div v-if="auecOptions[row.vehicle_uuid]" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <label class="mb-0" :for="`fleet-auec-${row._id}`">遊戲幣價格</label>
+        <span v-if="auecOptions[row.vehicle_uuid] === 'loading'" class="small text-muted">載入中…</span>
+        <select v-else :id="`fleet-auec-${row._id}`" class="form-select form-select-sm w-auto mw-100"
+          :value="row.auec_terminal || ''" :disabled="savingFleetId === row._id"
+          @change="setAuecTerminal(row, $event.target.value)">
+          <option value="">最低價{{ row.vehicle?.uex_price?.buy_min ? `（${fmtAuec(row.vehicle.uex_price.buy_min)}）` : '' }}</option>
+          <option v-for="o in auecOptions[row.vehicle_uuid]" :key="o.value" :value="o.value">{{ o.label }}</option>
+          <option v-if="row.auec_terminal && !auecOptions[row.vehicle_uuid].some(o => o.value === row.auec_terminal)"
+            :value="row.auec_terminal" disabled>之前選的地點已經不賣（改用最低價）</option>
+        </select>
+      </div>
       <!-- 每一艘一列：識別名稱公開在「查詢持有資訊」（玩家 · 識別名稱 · 配件碼），後台列表不放；
            配件網址設在每一艘上（「設置配件網址」），一樣公開給其他玩家 -->
       <template v-for="n in row.quantity" :key="n">
@@ -810,7 +823,7 @@ const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQua
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
 const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get fleetDataOpen() { return fleetDataOpen }, get isGuest() { return isGuest }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, fleetLoaded, fleetTagsPerUnit, fleetTagMaxLen, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+  fleet, fleetLoaded, fleetTagsPerUnit, fleetTagMaxLen, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, auecOptions, setAuecTerminal, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
 } = myFleetState
 
 

@@ -100,6 +100,17 @@ def test_player_fleet_has_prices(client, app):
     rows = client.get('/player/fleet', headers=headers).get_json()['data']
     assert rows[0]['vehicle']['uex_price']['rent_min'] == 90_000
     assert rows[0]['vehicle']['msrp'] == 110
+    assert rows[0]['auec_price'] is None, '沒選地點：前端用最低價'
+    # 遊戲幣總價改用選的購買地點（New Deal 2,100,000，不是最低的 1,950,000）
+    fid = rows[0]['_id']
+    assert client.put(f'/player/fleet/{fid}', json={'auec_terminal': '10'}, headers=headers).status_code == 200
+    row = client.get('/player/fleet', headers=headers).get_json()['data'][0]
+    assert row['auec_terminal'] == '10' and row['auec_price'] == 2_100_000
+    # 選的地點不賣了 → None（前端退回最低價）；空字串清掉
+    get_db()['uex_vehicles_purchases'].delete_one({'_id': '1:10'})
+    assert client.get('/player/fleet', headers=headers).get_json()['data'][0]['auec_price'] is None
+    assert client.put(f'/player/fleet/{fid}', json={'auec_terminal': ''}, headers=headers).status_code == 200
+    assert client.get('/player/fleet', headers=headers).get_json()['data'][0]['auec_terminal'] is None
 
 
 def test_acquire_filter(client, auth_headers, app):

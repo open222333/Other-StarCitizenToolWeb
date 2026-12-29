@@ -47,6 +47,11 @@ def list_my_fleet():
     rows = Fleet.find_for_player(player['_id'])
     # 每艘船附遊戲內最低購買價／租船價（vehicle.uex_price；官網美金價是 vehicle.msrp）
     uex_vehicle_price.attach_summaries(rows, key='vehicle_uuid', target='vehicle')
+    # 遊戲幣總價用自己選的購買地點（auec_terminal）：auec_price＝那裡目前的價格；那裡不再賣了就是 None（前端退回最低價）
+    chosen = uex_vehicle_price.buy_prices_at({r['vehicle_uuid']: r['auec_terminal'] for r in rows
+                                              if r.get('auec_terminal') and r.get('vehicle_uuid')})
+    for r in rows:
+        r['auec_price'] = chosen.get(r.get('vehicle_uuid')) if r.get('auec_terminal') else None
     # 維克洛可換、官網商店販售中、有借用船、有貨物網格／配裝資料（vehicle.features，跟資料庫 › 艦船同一套條件）
     from src.models import vehicle_features
     vehicle_features.attach(rows)
@@ -182,6 +187,7 @@ def update_my_fleet(fleet_id):
               properties:
                 unit:  {type: integer, description: "第幾艘（1 起算）"}
                 links: {type: array, items: {type: object}, description: "同 loadout_links 的格式，空陣列 = 清掉這艘的"}
+            auec_terminal: {type: string, description: "遊戲幣總價用哪個購買地點的價格（GET /item/vehicles/<uuid>/prices 的 terminal.id），空字串＝用最低價"}
             unit_tags:
               type: array
               description: "每艘的標籤（第 i 個對應第 i 艘，[] = 沒有），整份取代；內建「遊戲幣」「現金」，也可以自訂（每個最多 20 字、每艘最多 8 個），只有自己看得到"
@@ -196,7 +202,8 @@ def update_my_fleet(fleet_id):
     """
     player = _self_player_doc()
     data = request.get_json(silent=True) or {}
-    if not any(k in data for k in ('quantity', 'notes', 'loadout_links', 'unit_names', 'unit_loadout', 'unit_tags')):
+    if not any(k in data for k in ('quantity', 'notes', 'loadout_links', 'unit_names', 'unit_loadout', 'unit_tags',
+                                   'auec_terminal')):
         raise StockError('沒有要更新的欄位。')
     try:
         ok = Fleet.update_for_player(
@@ -206,7 +213,8 @@ def update_my_fleet(fleet_id):
             loadout_links=data.get('loadout_links') if 'loadout_links' in data else None,
             unit_names=data.get('unit_names') if 'unit_names' in data else None,
             unit_loadout=data.get('unit_loadout') if 'unit_loadout' in data else None,
-            unit_tags=data.get('unit_tags') if 'unit_tags' in data else None)
+            unit_tags=data.get('unit_tags') if 'unit_tags' in data else None,
+            auec_terminal=(data.get('auec_terminal') or '') if 'auec_terminal' in data else None)
     except ValueError as exc:
         raise StockError(str(exc))
     if not ok:

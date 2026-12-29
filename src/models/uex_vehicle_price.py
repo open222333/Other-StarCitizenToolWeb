@@ -153,6 +153,27 @@ def attach_summaries(rows: list, key: str = '_id', target: Optional[str] = None)
     return rows
 
 
+def buy_prices_at(choices: dict) -> dict:
+    """艦隊「遊戲幣總價用哪個價格」：{vehicle_uuid: 終端 id} → {vehicle_uuid: 那個終端目前的購買價}
+    （終端不再賣這艘的不列，呼叫端退回最低價）。一次查完。"""
+    choices = {u: str(t) for u, t in (choices or {}).items() if u and t}
+    if not choices:
+        return {}
+    inv = _uex_ids_by_vehicle(vehicle_links())
+    by_variant = {v: u for u in choices for i in inv.get(u) or [] for v in _id_variants(i)}
+    if not by_variant:
+        return {}
+    collection, field = KINDS['purchase']
+    out: dict = {}
+    for r in get_db()[collection].find({'id_vehicle': {'$in': list(by_variant)}, field: {'$gt': 0}},
+                                       {'id_vehicle': 1, 'id_terminal': 1, field: 1}):
+        uuid = by_variant.get(r.get('id_vehicle'))
+        price = _num(r.get(field))
+        if uuid and price and str(r.get('id_terminal')) == choices[uuid]:
+            out[uuid] = price
+    return out
+
+
 def prices_for(vehicle_uuid: str) -> dict:
     """某載具的遊戲內購買／租船地點：{purchase: [...], rental: [...]}，各自依價格由低到高。"""
     inv = _uex_ids_by_vehicle(vehicle_links())

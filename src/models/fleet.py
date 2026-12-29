@@ -401,7 +401,7 @@ class Fleet:
     @classmethod
     def update_for_player(cls, fleet_id: str, player_id: str, *,
                           quantity=None, notes=None, loadout_links=None,
-                          unit_names=None, unit_loadout=None, unit_tags=None) -> bool:
+                          unit_names=None, unit_loadout=None, unit_tags=None, auec_terminal=None) -> bool:
         """改自己名下某筆登記的數量／備註／配件連結／每艘的區別名稱（只能改自己的）。
 
         unit_loadout＝{unit: 第幾艘（1 起算）, links: [...]}：只改那一艘的配件網址
@@ -409,6 +409,7 @@ class Fleet:
         loadout_links、unit_names 格式不對丟 ValueError（見 clean_loadout_links、
         clean_unit_names）。數量改少時，多出來那幾艘的區別名稱、配件網址、標籤一起截掉。
         unit_tags＝每艘的標籤（整份取代，見 clean_unit_tags）。
+        auec_terminal＝遊戲幣總價用哪個購買地點的價格（UEX 終端 id；'' ＝用最低價）。
         """
         try:
             query = {'_id': ObjectId(fleet_id), 'player_id': ObjectId(player_id),
@@ -427,6 +428,8 @@ class Fleet:
             set_fields['quantity'] = clamp_quantity(quantity)
         if notes is not None:
             set_fields['notes'] = str(notes)[:500]
+        if auec_terminal is not None:
+            set_fields['auec_terminal'] = str(auec_terminal).strip()[:40] or None
         if loadout_links is not None:
             set_fields['loadout_links'] = clean_loadout_links(loadout_links, current.get('loadout_links'))
         if current is not None:

@@ -1,4 +1,4 @@
-import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CURRENCIES, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
+import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, loadLocationZh, locationLabel, PRICE_CURRENCIES, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
 import { computed, reactive, ref } from 'vue'
 import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 import { toast } from '@/utils/toast'
@@ -133,7 +133,7 @@ export function useMyFleet($p) {
     loadouts: r => r.loadout_links?.length || 0,
     cargo: r => r.vehicle?.cargo_capacity_scu || 0,
     usd: r => r.vehicle?.msrp || null,
-    auec: r => r.vehicle?.uex_price?.buy_min || null,
+    auec: r => fleetAuecPrice(r),
     rent: r => r.vehicle?.uex_price?.rent_min || null,
     ratio: r => auecPerUsd(r.vehicle),
   } })
@@ -153,6 +153,9 @@ export function useMyFleet($p) {
     return `官網價 ${fmtUsd(total)}${missing ? `（${missing} 款無官網價）` : ''}`
   }
 
+  /** 這款算遊戲幣總價用的單價：自己選的購買地點（auec_price，後端照 auec_terminal 查）優先，否則最低價 */
+  const fleetAuecPrice = r => Number(r.auec_price) || Number(r.vehicle?.uex_price?.buy_min) || null
+
   /**
    * 依每艘的標籤分開算總價（標籤預設「遊戲幣」「現金」，見 src/models/fleet.py TAG_PRESETS）：
    * 現金＝官網價（msrp）合計、遊戲幣＝UEX 目前最低買價合計（不是當初買的價錢）；兩個都標的兩邊都算。
@@ -165,7 +168,7 @@ export function useMyFleet($p) {
     let untagged = 0
     for (const r of rows) {
       const usd = Number(r.vehicle?.msrp) || 0
-      const auec = Number(r.vehicle?.uex_price?.buy_min) || 0
+      const auec = fleetAuecPrice(r) || 0
       for (let i = 0; i < (Number(r.quantity) || 0); i += 1) {
         const tags = r.unit_tags?.[i] || []
         const isCash = tags.includes(cashTag), isGame = tags.includes(gameTag)
@@ -413,6 +416,38 @@ export function useMyFleet($p) {
     loadoutEditId.value = ''
     $p.confirmDeleteKey.value = ''
     fleetEditId.value = row._id
+    if ((row.vehicle?.uex_price?.buy_count || 0) > 1 || row.auec_terminal) loadAuecOptions(row)
+  }
+
+  // ── 遊戲幣總價用哪個購買地點的價格（有好幾個地點賣、價格不同時在「編輯」選；存在 auec_terminal）──
+  const auecOptions = reactive({})   // {vehicle_uuid: [{value: 終端 id, label, price}] | 'loading'}
+  async function loadAuecOptions(row) {
+    const uuid = row.vehicle_uuid
+    if (!uuid || auecOptions[uuid]) return
+    auecOptions[uuid] = 'loading'
+    const res = await $p.playerAuth.playerFetch(`/item/vehicles/${encodeURIComponent(uuid)}/prices`)
+    const data = res?.ok ? await res.json().catch(() => null) : null
+    const rows = (data?.data?.purchase || []).filter(p => p.price > 0 && p.terminal?.id)
+    await loadLocationZh(rows.map(p => p.terminal.name))
+    auecOptions[uuid] = rows.map(p => ({ value: String(p.terminal.id), price: p.price,
+      label: `${locationLabel(p.terminal.name)} · ${fmtAuec(p.price)}` }))
+  }
+  async function setAuecTerminal(row, value) {
+    const id = value || ''
+    savingFleetId.value = row._id
+    const res = await $p.playerAuth.playerFetch(`/player/fleet/${row._id}`, {
+      method: 'PUT', body: JSON.stringify({ auec_terminal: id }),
+    })
+    savingFleetId.value = ''
+    const data = res ? await res.json().catch(() => null) : null
+    if (res?.ok && data?.success) {
+      const opts = Array.isArray(auecOptions[row.vehicle_uuid]) ? auecOptions[row.vehicle_uuid] : []
+      row.auec_terminal = id || null
+      row.auec_price = id ? (opts.find(o => o.value === id)?.price ?? null) : null
+      toast(id ? '遊戲幣總價改用這個地點的價格' : '遊戲幣總價改用最低價', 'success')
+    } else {
+      showFleetError(data?.message || '儲存失敗，請稍後再試')
+    }
   }
 
   // 「詳細」展開的列（船艦資訊）
@@ -570,6 +605,9 @@ export function useMyFleet($p) {
     fleetEditRow,
     fleetEditOpen,
     openFleetEdit,
+    auecOptions,
+    setAuecTerminal,
+    fleetAuecPrice,
     openMyFleet,
     toggleMyFleet,
     saveUnitNameFromInput,
