@@ -251,8 +251,7 @@ def _merge_docs(col, docs: list, groups: dict, wiki_of: Callable, extra: Callabl
             sets.update(extra(doc, sets))
         if sets:
             ops.append(UpdateOne({'_id': doc['_id']}, {'$set': sets}))
-    for i in range(0, len(ops), 1000):
-        col.bulk_write(ops[i:i + 1000], ordered=False)
+    _flush(col, ops)
     return len(ops)
 
 
@@ -401,6 +400,7 @@ def merge_items(stamp: Optional[datetime] = None) -> dict:
     inserted = revived = 0
     present = set()
     supplement_order = [s for s in order if s in SUPPLEMENT_SOURCES]
+    ops: list = []
     for src in supplement_order:
         for uuid, vals in sources[src].items():
             if not vals.get('name') or uuid in present:
@@ -409,14 +409,16 @@ def merge_items(stamp: Optional[datetime] = None) -> dict:
             old = existing.get(uuid)
             if old is None:
                 # name_zh 一起寫：中文關鍵字搜尋比對的是這個欄位（讀取時 _fill_zh 只補顯示）
-                col.insert_one({'_id': uuid, '_source': src, 'is_current': True, 'class_name': vals.get('_class_name'),
-                                'name': vals['name'], 'name_lower': vals['name'].lower(), 'tags': [],
-                                'name_zh': item_name_zh(vals['name'], vals.get('_class_name') or '') or None,
-                                'first_seen_at': stamp, '_supplement_at': stamp})
+                ops.append(InsertOne({'_id': uuid, '_source': src, 'is_current': True,
+                                      'class_name': vals.get('_class_name'),
+                                      'name': vals['name'], 'name_lower': vals['name'].lower(), 'tags': [],
+                                      'name_zh': item_name_zh(vals['name'], vals.get('_class_name') or '') or None,
+                                      'first_seen_at': stamp, '_supplement_at': stamp}))
                 inserted += 1
             elif old.get('_source') in SUPPLEMENT_SOURCES and (old.get('_source') != src or not old.get('is_current')):
-                col.update_one({'_id': uuid}, {'$set': {'_source': src, 'is_current': True, 'retired_at': None}})
+                ops.append(UpdateOne({'_id': uuid}, {'$set': {'_source': src, 'is_current': True, 'retired_at': None}}))
                 revived += 1
+    _flush(col, ops)   # 第一次補會有幾千筆：批次寫入
     # 來源裡都不見了的補充物品 → 下架
     retired = col.update_many({'_source': {'$in': list(SUPPLEMENT_SOURCES)}, '_id': {'$nin': list(present)},
                                'is_current': {'$ne': False}},
