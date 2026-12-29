@@ -234,13 +234,11 @@ class Mission:
         systems = sorted(v for v in col.distinct('star_systems', cur) if v)
         factions = {}
         # 玩家端：後台設成不顯示的勢力、名稱是佔位文字的（<= PLACEHOLDER =>）不列進「勢力」選項
-        hidden = frozenset()
-        if visible_only:
-            from src.models.visibility import hidden_ids, unfinished_reason
-            hidden = hidden_ids('factions')
+        from src.models.visibility import hidden_ids, option_visible
+        hidden = hidden_ids('factions') if visible_only else frozenset()
         for row in col.find({**cur, 'faction_uuid': {'$nin': [None, '']}},
                             {'faction_uuid': 1, 'faction_name': 1, 'faction_name_zh': 1}):
-            if visible_only and (row['faction_uuid'] in hidden or unfinished_reason(row.get('faction_name'))):
+            if visible_only and not option_visible(row.get('faction_name'), hidden=hidden, doc_id=row['faction_uuid']):
                 continue
             f = factions.setdefault(row['faction_uuid'], {
                 'uuid': row['faction_uuid'], 'name': row.get('faction_name') or '',

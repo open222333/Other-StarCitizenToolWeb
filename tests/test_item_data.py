@@ -226,3 +226,15 @@ def test_name_search_relevance_order(client, auth_headers, items):
     ])
     assert _ids(client, auth_headers, 'q=arrow&type=X') == ['x2', 'x1', 'x3']
     assert _ids(client, auth_headers, 'q=arrow&type=X&sort_by=name&sort_dir=desc') == ['x3', 'x1', 'x2']
+
+
+def test_player_item_facets_skip_placeholder_manufacturer(client, auth_headers, player_headers):
+    """玩家頁物品「廠商」選項：名稱是佔位文字的廠商不列（跟艦船一樣），後台照列。"""
+    get_db()['item_master'].insert_many([
+        {'_id': 'a', 'name': 'Bracer', 'name_lower': 'bracer', 'type': 'Cooler', 'is_current': True,
+         'manufacturer_code': 'ACOM', 'manufacturer_name': 'ACOM', 'player_visible': True},
+        {'_id': 'b', 'name': 'Odd', 'name_lower': 'odd', 'type': 'Cooler', 'is_current': True,
+         'manufacturer_code': 'PH', 'manufacturer_name': '<= PLACEHOLDER =>', 'player_visible': True},
+    ])
+    codes = lambda h: {m['value'] for m in client.get('/item/facets', headers=h).get_json()['data']['manufacturers']}  # noqa: E731
+    assert codes(player_headers) == {'ACOM'} and codes(auth_headers) == {'ACOM', 'PH'}

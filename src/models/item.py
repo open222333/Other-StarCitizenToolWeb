@@ -304,6 +304,10 @@ class ItemMaster(_MasterBase):
                 grades_num.add(grade)
             elif isinstance(grade, str) and grade:
                 grades_str.add(grade)
+        if visible_only:
+            # 玩家端：名稱或代碼是佔位文字（<= PLACEHOLDER =>）的廠商不列（跟艦船、任務勢力同一個規則）
+            from src.models.visibility import option_visible
+            manufacturers = {c: n for c, n in manufacturers.items() if option_visible(n, c)}
         return {
             'types': sorted(types),
             'sub_types': sorted(sub_types),
@@ -820,8 +824,8 @@ class VehicleMaster(_MasterBase):
     def _facets(cls, visible_only: bool = False) -> dict:
         mfrs = cls.manufacturers(visible_only)
         if visible_only:
-            from src.models.visibility import unfinished_reason
-            mfrs = [m for m in mfrs if not unfinished_reason(m['label']) and not unfinished_reason(m['value'])]
+            from src.models.visibility import option_visible
+            mfrs = [m for m in mfrs if option_visible(m['label'], m['value'])]
         return {
             'types': cls.types(visible_only),
             'size_classes': cls.size_classes(visible_only),
