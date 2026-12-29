@@ -346,7 +346,7 @@
     <SfModal id="fleet-data" v-model:open="fleetDataOpen" title="登記船艦資料" icon="bi bi-info-circle" width="1440px">
       <div id="fleet-modal-filters"></div>
       <VehicleDataBrowser v-if="fleetDataOnce('open')" :fetcher="playerAuth.playerFetch" :filters="fleetFilters"
-        :registered-uuids="fleetVehicleUuids" :active="activePane === 'fleet' && fleetDataOpen" :tag-options="fleetTagOptions"
+        :registered-uuids="fleetVehicleUuids" :active="activePane === 'fleet' && fleetDataOpen" :tag-options="fleetTagOptions" :tag-limit="fleetTagsPerUnit" :tag-max-len="fleetTagMaxLen"
         @registered="loadFleet" />
     </SfModal>
 
@@ -473,7 +473,7 @@
     <div v-show="itemsVehActive" id="panel-items-vehicles" class="sf-split">
       <div id="items-veh-filters" class="sf-split__side"></div>
       <VehicleDataBrowser v-if="paneOnce('vehicles')" url-prefix="dv_" :fetcher="playerAuth.playerFetch" :filters="fleetFilters" :can-register="!isGuest"
-        :registered-uuids="fleetVehicleUuids" :active="itemsVehActive" :tag-options="fleetTagOptions" @registered="loadFleet" />
+        :registered-uuids="fleetVehicleUuids" :active="itemsVehActive" :tag-options="fleetTagOptions" :tag-limit="fleetTagsPerUnit" :tag-max-len="fleetTagMaxLen" @registered="loadFleet" />
     </div>
 
     <!-- ══════════ 資料庫 › 勢力：全部勢力（聲望種類、任務類型、任務數），展開看聲望階級與任務（見 components/FactionDatabase.vue）══════════ -->
@@ -810,7 +810,7 @@ const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQua
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
 const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get fleetDataOpen() { return fleetDataOpen }, get isGuest() { return isGuest }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, fleetLoaded, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+  fleet, fleetLoaded, fleetTagsPerUnit, fleetTagMaxLen, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
 } = myFleetState
 
 
@@ -1197,10 +1197,7 @@ function loadForTab(tab, sub) {
     inventoryLoaded.value = true
     loadMyInventory()
   }
-  if (pane === 'warehouse' && !locationsLoaded) {
-    locationsLoaded = true
-    loadLocations()
-  }
+  if (pane === 'warehouse') ensureLocations()
   // 倉庫搜尋卡的「物品類型」「拆解材料」選項
   if (pane === 'warehouse' && !itemTypes.value.length) loadItemTypes()
   if (pane === 'warehouse' && !dismantleMaterials.value.length) loadDismantleMaterials()

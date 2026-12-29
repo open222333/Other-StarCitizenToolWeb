@@ -184,6 +184,7 @@
 </template>
 
 <script setup>
+import { lastStockLocation, rememberStockLocation } from '@/utils/stockLocation'
 import { toast } from '@/utils/toast'
 import { computed, reactive, ref, watch } from 'vue'
 import InventoryFilterBar from '@/components/InventoryFilterBar.vue'
@@ -213,7 +214,6 @@ const dialogEl = ref(null)
 const { close } = useSheet(open, dialogEl)
 
 // ── 1. 地點（上次送出的地點記在這台瀏覽器）──
-const LOC_KEY = 'sc_stock_last_location_v1'
 const location = ref('')
 const area = reactive({ system: '', planet: '' })
 const areaOpts = computed(() => areaOptions(props.locations,
@@ -237,13 +237,6 @@ function pickLocation(loc) {
   const a = areaOf(loc)
   area.system = a.system || ''
   area.planet = a.planet || ''
-}
-function readLastLocation() {
-  try {
-    return localStorage.getItem(LOC_KEY) || ''
-  } catch {
-    return ''
-  }
 }
 
 // ── 2. 物品：類型預設只開這六種飛船組件，其他要自己勾（記在這台瀏覽器；全部取消＝回到預設）──
@@ -395,9 +388,7 @@ async function submit() {
     }
   }
   if (bad) return
-  try {
-    localStorage.setItem(LOC_KEY, loc)
-  } catch { /* 存不了就算了 */ }
+  rememberStockLocation(loc)
   submitting.value = true
   const batch = [...picked]
   const done = []
@@ -428,7 +419,7 @@ function reset() {
   pasteOpen.value = false
   pasteRows.value = []
   if (!location.value.trim()) {
-    const loc = readLastLocation() || props.homeLocation
+    const loc = lastStockLocation() || props.homeLocation
     if (loc) pickLocation(loc)
   }
 }

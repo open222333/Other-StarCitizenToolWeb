@@ -2,6 +2,7 @@ import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, PRICE_CU
 import { computed, reactive, ref } from 'vue'
 import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 import { toast } from '@/utils/toast'
+import { normTag } from '@/utils/tagColor'
 import { useTableSort } from '@/composables/useTableSort'
 
 /**
@@ -195,24 +196,27 @@ export function useMyFleet($p) {
 
   // ── 每艘的標籤（遊戲幣／現金／自訂；只有自己看得到，src/models/fleet.py 的 unit_tags）──
   /** 選項：內建的＋自己用過的（依使用次數多到少），標籤篩選與編輯視窗共用 */
+  /** 每個標籤幾艘：rows 的 unit_tags 數一次（同一艘重複的只算一次） */
+  function countTags(rows, seed = []) {
+    const count = new Map(seed.map(t => [t, 0]))
+    for (const row of rows) for (const tags of row.unit_tags || []) for (const t of new Set(tags || [])) count.set(t, (count.get(t) || 0) + 1)
+    return count
+  }
+  /** 選項 { value, label, count（幾艘有） }：內建的＋自己用過的（依使用次數多到少），標籤篩選、編輯視窗、快速篩選共用 */
   const fleetTagOptions = computed(() => {
-    const count = new Map(fleetTagPresets.value.map(t => [t, 0]))
-    for (const row of fleet.value) for (const tags of row.unit_tags || []) for (const t of tags || []) count.set(t, (count.get(t) || 0) + 1)
     const presets = fleetTagPresets.value
-    return [...count.entries()]
+    return [...countTags(fleet.value, presets).entries()]
       .sort((a, b) => (presets.includes(b[0]) - presets.includes(a[0])) || b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'))
-      .map(([t]) => ({ value: t, label: t }))
+      .map(([t, n]) => ({ value: t, label: t, count: n }))
   })
   /** 列上顯示：每個標籤幾艘，例如 [{tag: '遊戲幣', n: 2}] */
   function fleetTagSummary(row) {
-    const count = new Map()
-    for (const tags of row.unit_tags || []) for (const t of tags || []) count.set(t, (count.get(t) || 0) + 1)
-    return [...count.entries()].map(([tag, n]) => ({ tag, n }))
+    return [...countTags([row]).entries()].map(([tag, n]) => ({ tag, n }))
   }
   const tagDraft = reactive({})   // 「登記 id:第幾艘」→ 輸入中的自訂標籤
   /** 第 n 艘（1 起算）加上或拿掉一個標籤，整份送出 */
   async function toggleUnitTag(row, n, tag) {
-    tag = (tag || '').trim().replace(/\s+/g, ' ')
+    tag = normTag(tag)
     if (!tag) return
     const tags = Array.from({ length: row.quantity }, (_, i) => [...(row.unit_tags?.[i] || [])])
     const cur = tags[n - 1]
@@ -223,7 +227,7 @@ export function useMyFleet($p) {
   }
   async function addUnitTag(row, n) {
     const key = `${row._id}:${n}`
-    const tag = (tagDraft[key] || '').trim().replace(/\s+/g, ' ')
+    const tag = normTag(tagDraft[key])
     if (!tag) return
     if ((row.unit_tags?.[n - 1] || []).includes(tag)) { tagDraft[key] = ''; return }
     if (await toggleUnitTag(row, n, tag)) tagDraft[key] = ''
@@ -265,7 +269,7 @@ export function useMyFleet($p) {
   }
   /** action：add／remove；成功回 true（勾選保留，方便再加別的標籤） */
   async function batchFleetTag(tag, action) {
-    tag = (tag || '').trim().replace(/\s+/g, ' ')
+    tag = normTag(tag)
     const ids = fleetPickedRows.value.map(r => r._id)
     if (!tag || !ids.length || fleetTagBusy.value) return false
     fleetTagBusy.value = true
@@ -483,6 +487,7 @@ export function useMyFleet($p) {
     fleetTagSummary,
     tagDraft,
     fleetTagMaxLen,
+    fleetTagsPerUnit,
     fleetPicking,
     fleetPicked,
     fleetPickedRows,

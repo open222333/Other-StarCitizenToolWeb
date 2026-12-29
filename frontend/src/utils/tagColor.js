@@ -15,3 +15,15 @@ export function tagHue(tag) {
 }
 
 export const tagStyle = tag => ({ '--tag-h': tagHue(tag) })
+
+/** 標籤正規化（去頭尾空白、連續空白變一個；跟後端 src/models/fleet.py clean_unit_tags 的 ' '.join(tag.split()) 一致） */
+export const normTag = s => String(s || '').trim().replace(/\s+/g, ' ')
+
+/** 多選陣列加一個／拿掉一個（on＝true 加上，重複的不會變兩個） */
+export const toggleIn = (arr, v, on) => (on ? [...new Set([...(arr || []), v])] : (arr || []).filter(x => x !== v))
+
+/** 選標籤（有上限）：on 且已滿 limit 個、又不是已選的 → 回 null（呼叫端提示），否則回新的陣列 */
+export function toggleTagLimited(arr, tag, on, limit = 8) {
+  if (on && (arr || []).length >= limit && !(arr || []).includes(tag)) return null
+  return toggleIn(arr, tag, on)
+}

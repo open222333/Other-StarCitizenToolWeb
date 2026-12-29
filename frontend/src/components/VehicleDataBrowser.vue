@@ -47,7 +47,7 @@
         <span class="form-label small mb-0 me-1">登記時加上標籤</span>
         <SfToggle v-for="o in regTagOptions" :key="o.value" class="sf-tag" :style="tagStyle(o.value)"
           :model-value="regTags.includes(o.value)" @update:model-value="v => toggleRegTag(o.value, v)">{{ o.label }}</SfToggle>
-        <input v-model="regTagDraft" type="text" class="form-control form-control-sm vdb-regtag-input" maxlength="20"
+        <input v-model="regTagDraft" type="text" class="form-control form-control-sm vdb-regtag-input" :maxlength="tagMaxLen"
           placeholder="自訂標籤" aria-label="登記時加上的自訂標籤" @keydown.enter.prevent="addRegTag">
         <button type="button" class="btn btn-sm btn-success text-nowrap" :disabled="!regTagDraft.trim()" @click="addRegTag">
           <i class="bi bi-plus-lg me-1"></i>加入</button>
@@ -244,7 +244,7 @@
 <script setup>
 import MfrTag from '@/components/MfrTag.vue'
 import SfToggle from '@/components/SfToggle.vue'
-import { tagStyle } from '@/utils/tagColor'
+import { normTag, tagStyle, toggleTagLimited } from '@/utils/tagColor'
 import { toast } from '@/utils/toast'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
@@ -290,6 +290,9 @@ const props = defineProps({
   urlPrefix: { type: String, default: '' },
   /** 登記時可以加的標籤選項 [{ value, label }]（我的艦隊的內建＋用過的，useMyFleet 的 fleetTagOptions）；空＝不顯示標籤列 */
   tagOptions: { type: Array, default: () => [] },
+  /** 每艘最多幾個標籤、每個標籤最長幾字（後端 /player/fleet 回的 tags_per_unit／tag_max_len） */
+  tagLimit: { type: Number, default: 8 },
+  tagMaxLen: { type: Number, default: 20 },
 })
 const emit = defineEmits(['registered'])
 
@@ -300,14 +303,15 @@ const regTagDraft = ref('')
 const regTagOptions = computed(() => [...props.tagOptions,
   ...regTags.value.filter(t => !props.tagOptions.some(o => o.value === t)).map(t => ({ value: t, label: t }))])
 function toggleRegTag(tag, on) {
-  regTags.value = on ? [...new Set([...regTags.value, tag])] : regTags.value.filter(t => t !== tag)
+  const next = toggleTagLimited(regTags.value, tag, on, props.tagLimit)
+  if (!next) return flash(`每艘最多 ${props.tagLimit} 個標籤`, 'warning')
+  regTags.value = next
+  return true
 }
 function addRegTag() {
-  const tag = regTagDraft.value.trim().replace(/\s+/g, ' ')
+  const tag = normTag(regTagDraft.value)
   if (!tag) return
-  if (regTags.value.length >= 8 && !regTags.value.includes(tag)) return flash('每艘最多 8 個標籤', 'warning')
-  toggleRegTag(tag, true)
-  regTagDraft.value = ''
+  if (toggleRegTag(tag, true)) regTagDraft.value = ''
 }
 
 // 跟後端的 MAX_BULK_VEHICLES／MAX_QUANTITY 一致
@@ -392,6 +396,8 @@ async function register(uuids, qtyInput) {
     uuids.forEach(id => selected.delete(id))
     quantity.value = 1
     emit('registered', data)
+    // 「持有」條件（未擁有／已擁有）看的是艦隊：登記後重查這一頁，剛登記的船才會移出「未擁有」
+    if (data.added && props.filters?.owned) reload(offset.value)
   } finally {
     submitting.value = false
   }

@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict'
-import { tagHue, tagStyle } from './tagColor.js'
+import { normTag, tagHue, tagStyle, toggleIn, toggleTagLimited } from './tagColor.js'
 assert.equal(tagHue('遊戲幣'), 42)
 assert.equal(tagHue('現金'), 145)
 assert.equal(tagHue('公會贈品'), tagHue('公會贈品'), '同一個標籤同一個顏色')
 assert.ok(![42, 145].includes(tagHue('公會贈品')), '自訂標籤不跟內建同色')
 assert.deepEqual(tagStyle('現金'), { '--tag-h': 145 })
 assert.equal(typeof tagHue(''), 'number')
+assert.equal(normTag('  公會   贈品 '), '公會 贈品')
+assert.equal(normTag(null), '')
+assert.deepEqual(toggleIn(['a'], 'b', true), ['a', 'b'])
+assert.deepEqual(toggleIn(['a', 'b'], 'a', true), ['a', 'b'], '重複的不加')
+assert.deepEqual(toggleIn(['a', 'b'], 'a', false), ['b'])
+assert.equal(toggleTagLimited(['a', 'b'], 'c', true, 2), null, '滿了')
+assert.deepEqual(toggleTagLimited(['a', 'b'], 'a', false, 2), ['b'], '拿掉不受上限')
+assert.deepEqual(toggleTagLimited(['a', 'b'], 'b', true, 2), ['a', 'b'], '已選的再點不算超過')
 console.log('tagColor ok')

@@ -26,7 +26,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import SfChoice from '@/components/SfChoice.vue'
-import { tagStyle } from '@/utils/tagColor'
+import { normTag, tagStyle } from '@/utils/tagColor'
 
 const props = defineProps({
   /** 目前要套用的標籤（v-model；父層設成 '' 就清掉選擇與輸入） */
@@ -49,7 +49,7 @@ const picked = ref('')
 const draft = ref('')
 watch(draft, v => { if (v.trim()) picked.value = '' })
 watch(picked, v => { if (v) draft.value = '' })
-const tag = computed(() => draft.value.trim().replace(/\s+/g, ' ') || picked.value)
+const tag = computed(() => normTag(draft.value) || picked.value)
 watch(tag, v => emit('update:modelValue', v))
 watch(() => props.modelValue, (v) => {
   if (!v && tag.value) {

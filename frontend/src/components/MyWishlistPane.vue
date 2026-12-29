@@ -159,7 +159,7 @@
                 <div class="sf-pills" role="group" aria-label="標籤">
                   <SfToggle v-for="o in boughtTagOptions" :key="o.value" class="sf-tag" :style="tagStyle(o.value)"
                     :model-value="bought.tags.includes(o.value)" @update:model-value="v => toggleBoughtTag(o.value, v)">{{ o.label }}</SfToggle>
-                  <input v-model="tagDraft" type="text" class="form-control form-control-sm wl-tag-input" maxlength="20"
+                  <input v-model="tagDraft" type="text" class="form-control form-control-sm wl-tag-input" :maxlength="fleetTagMaxLen"
                     placeholder="自訂標籤" aria-label="自訂標籤" @keydown.enter.prevent="addBoughtTag">
                   <button type="button" class="btn btn-sm btn-success text-nowrap" :disabled="!tagDraft.trim()" @click="addBoughtTag">
                     <i class="bi bi-plus-lg me-1"></i>加入</button>
@@ -202,6 +202,7 @@
 </template>
 
 <script setup>
+import { lastStockLocation, rememberStockLocation } from '@/utils/stockLocation'
 import { computed, inject, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import SfState from '@/components/SfState.vue'
 import SfModal from '@/components/SfModal.vue'
@@ -212,7 +213,7 @@ import MineralBuyPanel from '@/components/MineralBuyPanel.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SfToggle from '@/components/SfToggle.vue'
-import { tagStyle } from '@/utils/tagColor'
+import { normTag, tagStyle, toggleTagLimited } from '@/utils/tagColor'
 import { persistState, readStored } from '@/composables/useStoredState'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { toast } from '@/utils/toast'
@@ -223,7 +224,7 @@ const NOTE_MAX = 200
 
 const { activePane, isGuest, fmtAuec, fmtUsd, playerAuth, locations, locLabel, homeLocation, ensureLocations,
   afterWishlistStock } = inject('myPlayerPage')
-const { fleetTagOptions, fleetLoaded, loadFleet } = inject('myFleet')
+const { fleetTagOptions, fleetLoaded, loadFleet, fleetTagsPerUnit, fleetTagMaxLen } = inject('myFleet')
 const modalId = `wl-buy-${useId()}`
 
 const rows = ref([])
@@ -368,26 +369,23 @@ const boughtRow = ref(null)
 const boughtSaving = ref(false)
 const bought = reactive({ quantity: 1, register: true, tags: [], note: '', location: '', container: '' })
 const tagDraft = ref('')
-const STOCK_LOC_KEY = 'sc_stock_last_location_v1'   // 跟倉庫「新增／異動」共用上次用的地點
-function lastLocation() {
-  try { return localStorage.getItem(STOCK_LOC_KEY) || '' } catch { return '' }
-}
 const boughtTagOptions = computed(() => [...fleetTagOptions.value,
   ...bought.tags.filter(t => !fleetTagOptions.value.some(o => o.value === t)).map(t => ({ value: t, label: t }))])
 function toggleBoughtTag(tag, on) {
-  bought.tags = on ? [...new Set([...bought.tags, tag])] : bought.tags.filter(t => t !== tag)
+  const next = toggleTagLimited(bought.tags, tag, on, fleetTagsPerUnit.value)
+  if (!next) return toast(`每艘最多 ${fleetTagsPerUnit.value} 個標籤`, 'warning')
+  bought.tags = next
+  return true
 }
 function addBoughtTag() {
-  const tag = tagDraft.value.trim().replace(/\s+/g, ' ')
+  const tag = normTag(tagDraft.value)
   if (!tag) return
-  if (bought.tags.length >= 8 && !bought.tags.includes(tag)) return toast('每艘最多 8 個標籤', 'warning')
-  toggleBoughtTag(tag, true)
-  tagDraft.value = ''
+  if (toggleBoughtTag(tag, true)) tagDraft.value = ''
 }
 function openBought(row) {
   boughtRow.value = row
   Object.assign(bought, { quantity: row.quantity, register: true, tags: [], note: row.note || '',
-    location: row.register === 'inventory' ? (lastLocation() || homeLocation.value || '') : '', container: '' })
+    location: row.register === 'inventory' ? (lastStockLocation() || homeLocation.value || '') : '', container: '' })
   tagDraft.value = ''
   if (row.register === 'fleet' && !fleetLoaded.value) loadFleet()
   if (row.register === 'inventory') ensureLocations()
@@ -429,7 +427,7 @@ async function submitBought() {
     loadFleet()
   } else if (d.registered === 'inventory') {
     msg += ` 個，已放進倉庫 ${locLabel(d.inventory.location)}`
-    try { localStorage.setItem(STOCK_LOC_KEY, d.inventory.location) } catch { /* 存不了就算了 */ }
+    rememberStockLocation(d.inventory.location)
     afterWishlistStock()
   }
   toast(d.removed ? `${msg}，已移出願望清單` : `${msg}，清單還剩 ${d.remaining}`, 'success')

@@ -153,7 +153,8 @@
         <template #badges>
           <span class="sf-chip sf-chip--accent ms-1">× {{ row.quantity }}</span>
           <span v-for="t in fleetTagSummary(row)" :key="t.tag" class="sf-chip sf-tag ms-1" :style="tagStyle(t.tag)">{{ t.tag }}<template v-if="row.quantity > 1"> ×{{ t.n }}</template></span>
-          <span v-if="row.vehicle && row.vehicle.is_current === false" class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
+          <span v-if="row.superseded_by" class="sf-chip sf-chip--warn ms-1" :title="supersededTitle(row)">舊版資料</span>
+          <span v-else-if="row.vehicle && row.vehicle.is_current === false" class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
         </template>
         <template #extra>
           <VehicleLoadoutLinks v-for="u in fleetUnitLoadouts(row)" :key="u.n" :links="u.links" :prefix="u.prefix"
@@ -215,7 +216,8 @@
             <div class="myfleet-title__text">
             <span class="fw-semibold">{{ row.vehicle?.name_zh || row.name }}</span>
             <span v-if="row.vehicle?.system_note" class="sf-tree-chip ms-1" title="系統說明：同名變體的區別">{{ row.vehicle.system_note }}</span>
-            <span v-if="row.vehicle && row.vehicle.is_current === false"
+            <span v-if="row.superseded_by" class="sf-chip sf-chip--warn ms-1" :title="supersededTitle(row)">舊版資料</span>
+            <span v-else-if="row.vehicle && row.vehicle.is_current === false"
               class="sf-tree-chip ms-1" title="目前遊戲版本的資料裡已經沒有這款">已下架</span>
             <span v-if="row.vehicle?.name_zh" class="sf-name__en">{{ row.name }}</span>
             <!-- 每艘的標籤：好幾艘時標幾艘（只有自己看得到） -->
@@ -363,7 +365,7 @@ import VehicleCardGrid from '@/components/VehicleCardGrid.vue'
 import ViewModeToggle from '@/components/ViewModeToggle.vue'
 import SfModal from '@/components/SfModal.vue'
 import FleetTagBatchBar from '@/components/FleetTagBatchBar.vue'
-import { tagStyle } from '@/utils/tagColor'
+import { tagStyle, toggleIn } from '@/utils/tagColor'
 import { useShipView } from '@/composables/useShipView'
 
 // 顯示方式（資料列／卡片，全站艦船列表共用）與卡片模式的「詳細」視窗
@@ -392,13 +394,15 @@ const {
 } = inject('myPlayerPage')
 
 // 標籤快速篩選：有用到的標籤＋幾艘有（照標籤選項的順序：內建在前、用得多的在前）
-const usedTags = computed(() => {
-  const count = new Map()
-  for (const row of fleet.value) for (const tags of row.unit_tags || []) for (const t of new Set(tags || [])) count.set(t, (count.get(t) || 0) + 1)
-  return fleetTagOptions.value.filter(o => count.get(o.value)).map(o => ({ tag: o.value, n: count.get(o.value) }))
-})
+const usedTags = computed(() => fleetTagOptions.value.filter(o => o.count).map(o => ({ tag: o.value, n: o.count })))
 function toggleTagFilter(tag, on) {
-  myFleetTags.value = on ? [...new Set([...myFleetTags.value, tag])] : myFleetTags.value.filter(t => t !== tag)
+  myFleetTags.value = toggleIn(myFleetTags.value, tag, on)
+}
+// 舊版資料（補充船被 Wiki 用另一筆收錄，兩筆都有登記）：提示新的那筆叫什麼
+function supersededTitle(row) {
+  const next = fleet.value.find(r => r.vehicle_uuid === row.superseded_by)
+  const name = next ? (next.vehicle?.name_zh || next.name) : ''
+  return `這筆是舊的補充資料${name ? `，新的資料是「${name}」` : ''}`
 }
 
 // 勾選設定標籤：上方卡片選的標籤（FleetTagBatchBar v-model），下方 sf-sticky-bar 按加上／移除
