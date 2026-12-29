@@ -8,6 +8,7 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity
 
+from app._shared import paging, multi_arg
 from src.limiter import limiter
 from src.models.log import Log
 from src.models.sorting import sort_args
@@ -16,22 +17,6 @@ from src.models import haul, nav
 from src.permissions import READ_ROLES, WRITE_ROLES, admin_api, viewer_sees_hidden, visibility_arg, public_api
 
 app_starmap = Blueprint('app_starmap', __name__)
-
-
-def _paging() -> tuple:
-    try:
-        limit = int(request.args.get('limit', 50))
-    except ValueError:
-        limit = 50
-    try:
-        offset = int(request.args.get('offset', 0))
-    except ValueError:
-        offset = 0
-    return max(1, min(limit, MAX_LIMIT)), max(0, offset)
-
-
-def _multi(name: str) -> list:
-    return [v.strip() for v in request.args.getlist(name) if v.strip()]
 
 
 @app_starmap.route('/', methods=['GET'])
@@ -64,14 +49,14 @@ def list_locations():
       200:
         description: 成功
     """
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
     sort_by, sort_dir = sort_args(request.args)
     rows, total = Starmap.list_all(
         limit=limit, offset=offset, sort_by=sort_by, sort_dir=sort_dir,
         query=(request.args.get('q') or '').strip(),
-        types=_multi('type'), systems=_multi('system'),
-        jurisdictions=_multi('jurisdiction'), amenities=_multi('amenity'),
-        features=[f for f in _multi('feature') if f in FEATURE_KEYS],
+        types=multi_arg('type'), systems=multi_arg('system'),
+        jurisdictions=multi_arg('jurisdiction'), amenities=multi_arg('amenity'),
+        features=[f for f in multi_arg('feature') if f in FEATURE_KEYS],
         can_store={'1': True, '0': False}.get(request.args.get('can_store')),
         is_home={'1': True, '0': False}.get(request.args.get('home')),
         visibility=visibility_arg(request.args),

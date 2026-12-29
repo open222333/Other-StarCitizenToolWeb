@@ -26,7 +26,7 @@ from src.models.starmap import Starmap
 from src.permissions import (PLAYER_CLAIM, READ_ROLES, WRITE_ROLES,
                              admin_api, require_role)
 from src.sc_zh import location_name_zh
-from app._shared import attach_item_names
+from app._shared import attach_item_names, paging
 
 app_inventory = Blueprint('app_inventory', __name__)
 
@@ -40,18 +40,6 @@ PLAYER_IDENTITY_PREFIX = 'player:'
 def handle_stock_error(err):
     """StockError 是預期中的使用者錯誤，訊息直接回給前端顯示。"""
     return jsonify({'success': False, 'message': str(err)}), 400
-
-
-def _paging() -> tuple:
-    try:
-        limit = int(request.args.get('limit', 50))
-    except ValueError:
-        limit = 50
-    try:
-        offset = int(request.args.get('offset', 0))
-    except ValueError:
-        offset = 0
-    return max(1, min(limit, MAX_LIMIT)), max(0, offset)
 
 
 def _self_player_scid():
@@ -167,7 +155,7 @@ def list_stock():
         description: 參數錯誤
     """
     owner_type, player = _owner_from_args()
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
 
     # getlist：單一值跟多選（後台列表的「位置」篩選）共用同一個 location
     # query key，跟 app/blueprint/view.py 的 player_id 是同一個道理。
@@ -461,7 +449,7 @@ def history():
       200:
         description: 成功
     """
-    limit, _ = _paging()
+    limit, _ = paging(MAX_LIMIT)
     rows = InventoryLog.recent(
         WMS_SCOPE_ID, limit=limit,
         item_id=(request.args.get('item_id') or '').strip(),

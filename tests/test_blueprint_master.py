@@ -209,6 +209,16 @@ def test_output_types_lists_only_current(seeded_master):
     assert BlueprintMaster.output_types() == ['Consumable', 'WeaponGun']
 
 
+def test_player_options_skip_hidden_blueprints(client, auth_headers, player_headers, seeded_master):
+    """玩家頁的「類型」「拆解材料」選項不列「不顯示」的藍圖才有的值；後台照樣全部。"""
+    name = API_ROW['dismantle_returns'][0]['name']
+    get_db()['blueprint_master'].update_many({}, {'$set': {'player_visible': False}})
+    assert BlueprintMaster.output_types(visible_only=True) == [] and BlueprintMaster.output_types() == ['Consumable', 'WeaponGun']
+    assert name not in client.get('/blueprint/master/dismantle-materials', headers=player_headers).get_json()['data']
+    assert name in client.get('/blueprint/master/dismantle-materials', headers=auth_headers).get_json()['data']
+    assert client.get('/blueprint/master/types', headers=player_headers).get_json()['data'] == []
+
+
 def test_list_all_filters_by_type(seeded_master):
     rows, total = BlueprintMaster.list_all(output_type='Consumable')
     assert total == 1

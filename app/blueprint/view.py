@@ -17,6 +17,7 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 
+from app._shared import paging
 from src.models.blueprint import Blueprint as BlueprintModel
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models.sorting import sort_args
@@ -66,7 +67,7 @@ def list_blueprints():
 
     sort_by  = request.args.get('sort_by', 'name')
     sort_dir = -1 if request.args.get('sort_dir') == 'desc' else 1
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
 
     filters = dict(player_ids=player_ids, acquisition_methods=acquisition_methods,
                    acquisition_location=acquisition_location,
@@ -133,17 +134,6 @@ def delete_blueprint(blueprint_id):
 #  不限後台角色：玩家端的藍圖自動完成需要打這裡。
 # ═══════════════════════════════════════════════════════════
 
-def _paging() -> tuple:
-    try:
-        limit = int(request.args.get('limit', 50))
-    except ValueError:
-        limit = 50
-    try:
-        offset = int(request.args.get('offset', 0))
-    except ValueError:
-        offset = 0
-    return max(1, min(limit, MAX_LIMIT)), max(0, offset)
-
 
 def _my_registered_uuids() -> set:
     """玩家 token：這個玩家已登記的主檔 uuid；不是玩家 token（後台）回空集合。"""
@@ -185,7 +175,7 @@ def list_master():
       200:
         description: 成功
     """
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
     hide = not viewer_sees_hidden()
     sort_by, sort_dir = sort_args(request.args)
     meta: dict = {}
@@ -223,7 +213,7 @@ def master_dismantle_materials():
       200:
         description: 成功
     """
-    return jsonify({'success': True, 'data': BlueprintMaster.dismantle_materials()})
+    return jsonify({'success': True, 'data': BlueprintMaster.dismantle_materials(visible_only=not viewer_sees_hidden())})
 
 
 @app_blueprint.route('/master/dismantle-items', methods=['GET'])
@@ -241,7 +231,8 @@ def master_dismantle_items():
         description: 成功
     """
     materials = [m.strip() for m in request.args.getlist('material') if m.strip()][:50]
-    return jsonify({'success': True, 'data': BlueprintMaster.dismantle_by_item(materials)})
+    return jsonify({'success': True, 'data': BlueprintMaster.dismantle_by_item(materials,
+                                                                               visible_only=not viewer_sees_hidden())})
 
 
 @app_blueprint.route('/master/by-material', methods=['GET'])
@@ -289,7 +280,7 @@ def search_master():
     if not query:
         return jsonify({'success': False, 'message': 'q 不得為空'}), 400
 
-    limit, _ = _paging()
+    limit, _ = paging(MAX_LIMIT)
     return jsonify({'success': True,
                     'data': BlueprintMaster.search(query, limit=min(limit, 50),
                                                    visible_only=not viewer_sees_hidden())})
@@ -307,7 +298,7 @@ def master_output_types():
       200:
         description: 成功
     """
-    return jsonify({'success': True, 'data': BlueprintMaster.output_types()})
+    return jsonify({'success': True, 'data': BlueprintMaster.output_types(visible_only=not viewer_sees_hidden())})
 
 
 @app_blueprint.route('/master/for-item/<item_uuid>', methods=['GET'])
@@ -356,7 +347,7 @@ def blueprint_holders():
       200:
         description: 成功
     """
-    limit, _ = _paging()
+    limit, _ = paging(MAX_LIMIT)
     # 「藍圖類型」可多選：重複帶 output_type，取聯集
     output_types = [t.strip() for t in request.args.getlist('output_type') if t.strip()]
     player_id = (request.args.get('player_id') or '').strip()

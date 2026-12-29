@@ -432,8 +432,8 @@ class ItemMaster(_MasterBase):
     def prices(cls, item: dict, limit: int = 10) -> list:
         """物品在哪買賣。
 
-        先查 uex_items_prices（需 UEX token），沒有就退回 Wiki API 內嵌的
-        raw.uex_prices —— 所以沒設 UEX_API_TOKEN 也還是查得到一部分價格。
+        先查 uex_items_prices（需 UEX token），沒有就退回 Wiki API 內嵌的 uex_prices（物品原始資料
+        item_master_raw）—— 所以沒設 UEX_API_TOKEN 也還是查得到一部分價格。
         """
         db = get_db()
         uex_item = db['uex_items'].find_one({'wiki_uuid': item['_id']})
@@ -460,8 +460,9 @@ class ItemMaster(_MasterBase):
 
         # get() 預設不帶 raw：只撈內嵌價格這一段
         from src.models import item_raw
+        from src.models.uex_item_price import embedded_purchase
         raw = item.get('raw') if 'raw' in item else item_raw.get(item['_id'], ['uex_prices'])
-        embedded = ((raw or {}).get('uex_prices') or {}).get('purchase') or []
+        embedded = embedded_purchase(raw)   # 0 元的不列（跟物品頁、配裝模擬同一套）
         return [{
             'price_buy': row.get('price_buy'),
             'price_sell': row.get('price_sell'),
@@ -774,23 +775,28 @@ class VehicleMaster(_MasterBase):
                               visible_only=visible_only)
 
     @classmethod
-    def types(cls) -> list:
+    def _base_filter(cls, visible_only: bool = False) -> dict:
+        """選項清單的範圍：現役的；visible_only（玩家）再排除後台設成不顯示的艦船。"""
+        return add_visibility_filter({'is_current': True}, visible_only=visible_only)
+
+    @classmethod
+    def types(cls, visible_only: bool = False) -> list:
         """目前資料裡實際出現的類型，[{value, label}]，順序固定為 VEHICLE_TYPES 的順序。"""
         present = {vehicle_type_of(row) for row in cls._col().find(
-            {'is_current': True}, {'is_spaceship': 1, 'is_gravlev': 1, '_id': 0})}
+            cls._base_filter(visible_only), {'is_spaceship': 1, 'is_gravlev': 1, '_id': 0})}
         return [{'value': k, 'label': v} for k, v in VEHICLE_TYPES.items() if k in present]
 
     @classmethod
-    def role_options(cls) -> list:
+    def role_options(cls, visible_only: bool = False) -> list:
         """角色選項 [{value: 英文, label: 顯示文字}]，有中文就顯示「中文（English）」。"""
         options = []
-        for role in cls.roles():
+        for role in cls.roles(visible_only):
             zh = vehicle_role_zh(role)
             options.append({'value': role, 'label': f'{zh}（{role}）' if zh else role})
         return options
 
     @classmethod
-    def facets(cls) -> dict:
+    def facets(cls, visible_only: bool = False) -> dict:
         """篩選選單一次拿齊：類型、尺寸、廠商、角色、career（玩家頁用，省四次往返）。
 
         roles 是 [{value, label}]（label 含中文），跟 /item/vehicles/roles 回的
@@ -802,18 +808,26 @@ class VehicleMaster(_MasterBase):
         """
         from src.models import translation as T
         version = run_ids('vehicles', 'loadout')   # loadout：多來源合併會補上 Wiki 還沒收錄的船
+        if visible_only:
+            # 玩家：不列只出現在「不顯示」艦船上的選項；後台會改顯示設定，用最多 60 秒的快取
+            return _vehicle_player_facets_cache.get('player', (version, T.cache_version()),
+                                                    lambda: cls._facets(visible_only=True))
         if not version.strip('|'):
             return cls._facets()
         return _vehicle_facets_cache.get((version, T.cache_version()))
 
     @classmethod
-    def _facets(cls) -> dict:
+    def _facets(cls, visible_only: bool = False) -> dict:
+        mfrs = cls.manufacturers(visible_only)
+        if visible_only:
+            from src.models.visibility import unfinished_reason
+            mfrs = [m for m in mfrs if not unfinished_reason(m['label']) and not unfinished_reason(m['value'])]
         return {
-            'types': cls.types(),
-            'size_classes': cls.size_classes(),
-            'manufacturers': cls.manufacturers(),
-            'roles': cls.role_options(),
-            'careers': cls.careers(),
+            'types': cls.types(visible_only),
+            'size_classes': cls.size_classes(visible_only),
+            'manufacturers': mfrs,
+            'roles': cls.role_options(visible_only),
+            'careers': cls.careers(visible_only),
         }
 
     @classmethod
@@ -849,23 +863,23 @@ class VehicleMaster(_MasterBase):
         return {r['_id']: r for r in rows}
 
     @classmethod
-    def careers(cls) -> list:
-        return sorted(v for v in cls._col().distinct('career', {'is_current': True}) if v)
+    def careers(cls, visible_only: bool = False) -> list:
+        return sorted(v for v in cls._col().distinct('career', cls._base_filter(visible_only)) if v)
 
     @classmethod
-    def roles(cls) -> list:
-        return sorted(v for v in cls._col().distinct('role', {'is_current': True}) if v)
+    def roles(cls, visible_only: bool = False) -> list:
+        return sorted(v for v in cls._col().distinct('role', cls._base_filter(visible_only)) if v)
 
     @classmethod
-    def size_classes(cls) -> list:
-        return sorted(v for v in cls._col().distinct('size_class', {'is_current': True})
+    def size_classes(cls, visible_only: bool = False) -> list:
+        return sorted(v for v in cls._col().distinct('size_class', cls._base_filter(visible_only))
                       if v is not None)
 
     @classmethod
-    def manufacturers(cls) -> list:
+    def manufacturers(cls, visible_only: bool = False) -> list:
         """{value: 廠商代碼, label: 廠商全名} —— 篩選用代碼，畫面顯示全名。"""
         pipeline = [
-            {'$match': {'is_current': True, 'manufacturer_code': {'$ne': None}}},
+            {'$match': {**cls._base_filter(visible_only), 'manufacturer_code': {'$ne': None}}},
             {'$group': {'_id': '$manufacturer_code',
                         'name': {'$first': '$manufacturer_name'}}},
             {'$sort': {'_id': 1}},
@@ -876,6 +890,8 @@ class VehicleMaster(_MasterBase):
 
 #: VehicleMaster.facets() 的快取（只留最新一份，見 src/sync_version.py）
 _vehicle_facets_cache = LatestCache(lambda: VehicleMaster._facets())
+#: 玩家版（排除不顯示的艦船），60 秒上限（後台改顯示後最多 60 秒反映）
+_vehicle_player_facets_cache = VersionedTtlCache(60)
 # 物品篩選選項：跟「玩家頁面顯示」有關（後台會改），用 60 秒上限的快取（ItemMaster.facets）
 _item_facets_cache = VersionedTtlCache(60)
 
@@ -1030,19 +1046,21 @@ class BlueprintMaster(_MasterBase):
             cls.DETAIL_PROJECTION).sort('name', ASCENDING))
 
     @classmethod
-    def dismantle_materials(cls) -> list:
-        """拆解回收會拿到的所有材料名稱（給倉庫「拆解材料」篩選的下拉）。"""
-        values = cls._col().distinct('dismantle_returns.name', {'is_current': True})
+    def dismantle_materials(cls, visible_only: bool = False) -> list:
+        """拆解回收會拿到的所有材料名稱（給倉庫「拆解材料」篩選的下拉）；visible_only＝只看玩家看得到的藍圖。"""
+        values = cls._col().distinct('dismantle_returns.name',
+                                     add_visibility_filter({'is_current': True}, visible_only=visible_only))
         return sorted((v for v in values if v), key=str.lower)
 
     @classmethod
-    def dismantlable_items(cls, item_ids=None) -> dict:
+    def dismantlable_items(cls, item_ids=None, visible_only: bool = False) -> dict:
         """可拆解的物品（有藍圖、而且藍圖有拆解回收）：`{物品 uuid: [拆解回收…]}`。
 
         item_ids 給定時只查這幾個物品（列表頁附上每筆的拆解回收）；None＝全部（「只看可拆解」篩選）。
         同一個物品有好幾張藍圖時合併、同名材料只留一筆。
         """
         filt = {'is_current': True, 'output_item_uuid': {'$nin': [None, '']}, 'dismantle_returns.0': {'$exists': True}}
+        add_visibility_filter(filt, visible_only=visible_only)
         if item_ids is not None:
             filt['output_item_uuid'] = {'$in': [i for i in item_ids if i]}
         out: dict = {}
@@ -1057,7 +1075,7 @@ class BlueprintMaster(_MasterBase):
         return out
 
     @classmethod
-    def dismantle_by_item(cls, materials) -> dict:
+    def dismantle_by_item(cls, materials, visible_only: bool = False) -> dict:
         """拆解後會回收所選材料（多選取聯集）的物品：`{物品 uuid: [符合的拆解回收…]}`。
 
         物品主檔（item_master）本身沒有拆解資訊——拆解回收記在「做出這個物品的藍圖」上
@@ -1070,8 +1088,8 @@ class BlueprintMaster(_MasterBase):
         wanted = set(names)
         out: dict = {}
         for row in cls._col().find(
-                {'is_current': True, 'output_item_uuid': {'$nin': [None, '']},
-                 'dismantle_returns.name': {'$in': names}},
+                add_visibility_filter({'is_current': True, 'output_item_uuid': {'$nin': [None, '']},
+                                       'dismantle_returns.name': {'$in': names}}, visible_only=visible_only),
                 {'output_item_uuid': 1, 'dismantle_returns': 1}):
             hits = out.setdefault(row['output_item_uuid'], [])
             seen = {h.get('name') for h in hits}
@@ -1120,9 +1138,9 @@ class BlueprintMaster(_MasterBase):
         return out
 
     @classmethod
-    def output_types(cls) -> list:
-        """所有產出物類型（給前端做篩選下拉）。"""
-        values = cls._col().distinct('output_type', {'is_current': True})
+    def output_types(cls, visible_only: bool = False) -> list:
+        """所有產出物類型（給前端做篩選下拉）；visible_only＝只看玩家看得到的藍圖。"""
+        values = cls._col().distinct('output_type', add_visibility_filter({'is_current': True}, visible_only=visible_only))
         return sorted(v for v in values if v)
 
     @classmethod

@@ -9,6 +9,7 @@ token 都可以）：玩家頁點藍圖名稱看「解鎖任務」要打 /missio
 
 from flask import Blueprint, jsonify, request
 
+from app._shared import paging, multi_arg
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.permissions import viewer_sees_hidden, visibility_arg, public_api
 
@@ -16,22 +17,6 @@ from src.models.sorting import sort_args
 from src.models.mission import MAX_LIMIT, Faction, Mission
 
 app_mission = Blueprint('app_mission', __name__)
-
-
-def _paging() -> tuple:
-    try:
-        limit = int(request.args.get('limit', 50))
-    except ValueError:
-        limit = 50
-    try:
-        offset = int(request.args.get('offset', 0))
-    except ValueError:
-        offset = 0
-    return max(1, min(limit, MAX_LIMIT)), max(0, offset)
-
-
-def _multi(name: str) -> list:
-    return [v.strip() for v in request.args.getlist(name) if v.strip()]
 
 
 @app_mission.route('/', methods=['GET'])
@@ -65,23 +50,23 @@ def list_missions():
       200:
         description: 成功
     """
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
     sees_hidden = viewer_sees_hidden()
     sort_by, sort_dir = sort_args(request.args)
     meta: dict = {}
     rows, total = Mission.list_all(
         limit=limit, offset=offset, sort_by=sort_by, sort_dir=sort_dir, meta=meta,
         query=(request.args.get('q') or '').strip(),
-        reward_scopes=_multi('reward_scope'),
-        star_systems=_multi('star_system'),
-        faction_uuids=_multi('faction_uuid'),
-        legality=_multi('legality'),
+        reward_scopes=multi_arg('reward_scope'),
+        star_systems=multi_arg('star_system'),
+        faction_uuids=multi_arg('faction_uuid'),
+        legality=multi_arg('legality'),
         has_blueprints=request.args.get('has_blueprints') == '1',
         has_reward=request.args.get('has_reward') == '1',
-        rep_scopes=_multi('rep_scope'),
+        rep_scopes=multi_arg('rep_scope'),
         rep_min=request.args.get('rep_min'),
         rep_max=request.args.get('rep_max'),
-        standings=_multi('standing'),
+        standings=multi_arg('standing'),
         missing_zh=request.args.get('missing_zh') == '1',
         mission_id=(request.args.get('id') or '').strip(),
         blueprint_uuid=(request.args.get('blueprint_uuid') or '').strip(),

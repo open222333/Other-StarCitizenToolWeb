@@ -9,7 +9,7 @@ from flask import jsonify, request
 from src import WMS_SCOPE_ID
 from src.models.inventory import OWNER_PLAYER, Inventory, InventoryLog, StockError
 from src.models.item import ItemMaster
-from app._shared import attach_item_names
+from app._shared import attach_item_names, limit_arg
 
 from app.player.view import (  # noqa: E402
     app_player, player_required, _player_identity, _self_star_citizen_id,
@@ -173,11 +173,7 @@ def my_inventory_history():
         description: 成功
     """
     scid = _self_star_citizen_id()
-    try:
-        limit = int(request.args.get('limit', 50))
-    except ValueError:
-        limit = 50
-    limit = max(1, min(limit, 200))
+    limit = limit_arg(50, 200)
 
     rows = InventoryLog.recent_for_owner(WMS_SCOPE_ID, OWNER_PLAYER, scid, limit=limit)
 

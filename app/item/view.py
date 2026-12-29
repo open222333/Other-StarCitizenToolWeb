@@ -13,6 +13,7 @@ import hashlib
 from flask import Blueprint, current_app, g, jsonify, make_response, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
+from app._shared import paging
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models import name_search
 from src.models.item import BlueprintMaster, CommodityMaster, ItemMaster, SyncRun, VehicleMaster
@@ -34,19 +35,6 @@ from src.sc_zh import LOOKUPS, blueprint_type_names, known_location_names, manuf
 app_item = Blueprint('app_item', __name__)
 
 MAX_LIMIT = 200
-
-
-def _paging() -> tuple:
-    """統一解析 limit / offset，並夾在合理範圍內。"""
-    try:
-        limit = int(request.args.get('limit', 50))
-    except ValueError:
-        limit = 50
-    try:
-        offset = int(request.args.get('offset', 0))
-    except ValueError:
-        offset = 0
-    return max(1, min(limit, MAX_LIMIT)), max(0, offset)
 
 
 @app_item.route('/', methods=['GET'])
@@ -82,19 +70,19 @@ def list_items():
       200:
         description: 成功
     """
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
     hide = not viewer_sees_hidden()
     acquire = [a for a in request.args.getlist('acquire') if a in uex_item_price.ACQUIRE_FIELDS]
     ids = set(uex_item_price.item_ids_with(acquire)) if acquire else None
     # 依拆解材料找物品：拆解回收記在藍圖上（blueprint_master.dismantle_returns → output_item_uuid）
     dismantle = [m.strip() for m in request.args.getlist('dismantle') if m.strip()][:50]
-    hits = BlueprintMaster.dismantle_by_item(dismantle) if dismantle else {}
+    hits = BlueprintMaster.dismantle_by_item(dismantle, visible_only=hide) if dismantle else {}
     if dismantle:
         ids = set(hits) if ids is None else ids & set(hits)
     # 只看可拆解：有藍圖、而且藍圖有拆解回收的物品
     dismantlable = request.args.get('dismantlable') == '1'
     if dismantlable and not dismantle:
-        able = set(BlueprintMaster.dismantlable_items())
+        able = set(BlueprintMaster.dismantlable_items(visible_only=hide))
         ids = able if ids is None else ids & able
     sort_by = request.args.get('sort_by', 'name')
     sort_dir = -1 if request.args.get('sort_dir') == 'desc' else 1
@@ -120,7 +108,7 @@ def list_items():
         relevance=not request.args.get('sort_by'), meta=meta,
     )
     if by_dismantle:
-        returns = hits if dismantle else BlueprintMaster.dismantlable_items([r['_id'] for r in rows])
+        returns = hits if dismantle else BlueprintMaster.dismantlable_items([r['_id'] for r in rows], visible_only=hide)
         scu = {k: sum((h.get('quantity_scu') or 0) for h in v) for k, v in returns.items()}
         rows.sort(key=lambda r: scu.get(r['_id'], 0), reverse=sort_dir == -1)
         rows = rows[offset:offset + limit]
@@ -129,11 +117,12 @@ def list_items():
         if dismantle:
             row['dismantle_hits'] = hits.get(row['_id'], [])
     if dismantlable and not dismantle:
-        returns = BlueprintMaster.dismantlable_items([r['_id'] for r in rows])
+        returns = BlueprintMaster.dismantlable_items([r['_id'] for r in rows], visible_only=hide)
         for row in rows:
             row['dismantle_hits'] = returns.get(row['_id'], [])
     if request.args.get('with_prices') == '1':
-        uex_item_price.attach_summaries(rows)
+        # 購買價 UEX 價格表沒有的再看 Wiki 內嵌的（uex_price.buy_source 'wiki'；收購價只有價格表有）
+        uex_item_price.attach_summaries(rows, fallback=True)
     # has_alt：有其他來源的不同值或同名的其他來源物品（玩家頁「更多 › 其他來源資料」，src/source_merge.py）
     from src import source_merge
     source_merge.attach_alt_flags('item', rows)
@@ -184,7 +173,7 @@ def search_items():
     if not query:
         return jsonify({'success': False, 'message': 'q 不得為空'}), 400
 
-    limit, _ = _paging()
+    limit, _ = paging(MAX_LIMIT)
     rows = ItemMaster.search(query, limit=min(limit, 50), source=request.args.get('source', ''),
                              visible_only=not viewer_sees_hidden())
     for row in rows:
@@ -555,7 +544,7 @@ def list_vehicles():
       200:
         description: 成功
     """
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
     query = (request.args.get('q') or '').strip()
     careers = request.args.getlist('career')
     roles = request.args.getlist('role')
@@ -669,14 +658,14 @@ def item_other_sources(kind, doc_id):
 @limiter.limit('120 per minute')
 def get_vehicle_stats(vehicle_id):
     """載具的解包船體數值（同步項目「配裝」的 scunpacked-data）：尺寸、質量、船體／裝甲 HP、各部位 HP、
-    偏轉門檻、裝甲減傷、穿透倍率、護盾、飛行、燃料、預設火力。沒有解包資料時 data 是 null。
+    偏轉門檻、裝甲減傷、穿透倍率、護盾、飛行、燃料、預設火力、常用配件尺寸。沒有解包資料時 data 是 null。
     ---
     tags: [Item]
     security:
       - Bearer: []
     responses:
       200:
-        description: "data: {loadout_id, dimensions, mass, cargo, crew, hull: {hp, armor_hp, parts, deflection, armor_damage, pen_multiplier}, shield_face, shield_slots, cross_section, flight, fuel, baseline} 或 null"
+        description: "data: {loadout_id, dimensions, mass, cargo, crew, hull: {hp, armor_hp, parts, deflection, armor_damage, pen_multiplier}, shield_face, shield_slots, cross_section, flight, fuel, baseline, component_sizes: [{key, label, sizes: [{size, count}]}]} 或 null"
     """
     from src.models import loadout
     res = make_response(jsonify({'success': True, 'data': loadout.ship_stats(vehicle_id)}))
@@ -882,7 +871,7 @@ def list_player_fleet():
         description: 成功
     """
     from src.models.fleet import Fleet
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
     query = (request.args.get('q') or '').strip()
     vehicle_uuids = None
     if query and re.search(r'[\u3400-\u9fff]', query):
@@ -1010,9 +999,9 @@ def vehicle_facets():
       - Bearer: []
     responses:
       200:
-        description: 成功（data 含 types／size_classes／manufacturers／roles／careers）
+        description: 成功（data 含 types／size_classes／manufacturers／roles／careers；玩家不列只出現在不顯示艦船上的選項）
     """
-    return jsonify({'success': True, 'data': VehicleMaster.facets()})
+    return jsonify({'success': True, 'data': VehicleMaster.facets(visible_only=not viewer_sees_hidden())})
 
 
 #: 船價（列表、明細）的瀏覽器快取秒數：資料最快 6 小時同步一次
@@ -1157,7 +1146,7 @@ def list_commodities():
       200:
         description: 成功
     """
-    limit, offset = _paging()
+    limit, offset = paging(MAX_LIMIT)
     query = (request.args.get('q') or '').strip()
 
     if query:
