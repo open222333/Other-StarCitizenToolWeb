@@ -61,6 +61,10 @@ storage_check.log_startup()
 try:
     from src.models import visibility as _visibility  # noqa: E402
     _visibility.ensure_applied('factions', 'commodities')
+    # 自動判斷規則改了（visibility.RULES_VERSION）：整批重算一次，不用等下一次同步
+    _changed = _visibility.ensure_rules_current()
+    if _changed:
+        print(f'[init] 玩家頁面顯示規則更新，重算：{_changed}')
 except Exception as _exc:   # noqa: BLE001 — 不擋啟動
     print(f'[init] 玩家頁面顯示初始化失敗：{_exc}')
 

@@ -219,11 +219,15 @@ def auto_reason(dataset: str, doc: dict, ctx: Optional[dict] = None) -> Optional
     """自動判斷「不顯示」的原因（None = 顯示）。除了名稱，任務另外看上游的開發中旗標。
     ctx：物品用的整體資訊（items_context()），船專用版的判斷要用；沒給就不判斷船專用版。
 
-    任務的 not_for_release 不當作不顯示的理由：遊戲資料裡這個旗標標得很亂，Wiki 任務列表約 18% 有標，
-    其中大多是遊戲裡接得到的任務（Headhunters／CFP 的派送、Foxwell 銷毀毒品…；2026-12 對照 scunpacked
-    contracts 與 Wiki API 確認）。真的沒做完的任務標題多半是佔位文字，由下面的名稱規則擋掉。"""
+    任務：Wiki 標成未發佈（released=false，Wiki 頁面顯示「未發佈」；幾乎都同時是 not_for_release）的不顯示，
+    畫面跟 Wiki 一致。補充任務（合約解包）沒有 released，看 not_for_release。
+    （2026-12-12 曾因這個旗標裡有些其實接得到的任務而不用它；2026-12-29 使用者要求跟 Wiki 一致。
+    確定遊戲裡接得到的，後台個別設成「顯示」即可，手動設定優先。）"""
     if dataset == 'missions' and doc.get('work_in_progress') is True:
         return '上游標記開發中'
+    if dataset == 'missions' and (doc.get('released') is False
+                                  or (doc.get('released') is None and doc.get('not_for_release') is True)):
+        return 'Wiki 標記未發佈'
     reason = unfinished_reason(doc.get(DATASETS[dataset][2]))
     if reason:
         return reason
@@ -300,7 +304,7 @@ def _state(dataset: str, doc: dict, override, ctx: Optional[dict] = None) -> dic
 #: auto_reason() 會讀到的其他欄位
 #: auto_reason() 會讀到的欄位（apply()／set_override() 只取這些）。auto_reason 新規則用到新欄位時要加在這裡，
 #: 否則讀到的永遠是 None、規則不會生效（tests/test_visibility.py 的 test_apply_items_uses_all_rule_fields 會抓）
-_EXTRA_FIELDS = {'work_in_progress': 1, 'not_for_release': 1, 'key': 1, 'debug_name': 1, 'class_name': 1,
+_EXTRA_FIELDS = {'work_in_progress': 1, 'not_for_release': 1, 'released': 1, 'key': 1, 'debug_name': 1, 'class_name': 1,
                  'type': 1, 'size': 1, 'tags': 1, 'is_current': 1, '_source': 1}
 
 STATE_FIELDS = ('player_visible_auto', 'player_hidden_reason', 'player_visible_override', 'player_visible')
@@ -402,6 +406,12 @@ def hidden_ids(dataset: str) -> set:
         d['_id'] for d in get_db()[collection].find({'player_visible': False}, {'_id': 1})))
 
 
+#: 自動判斷規則的版本：auto_reason 的規則改了就加 1，部署後啟動時（ensure_rules_current）整批重算一次，
+#: 不用等下一次同步。2：任務 Wiki 標記未發佈的不顯示。
+RULES_VERSION = 2
+_RULES_SETTING_ID = 'visibility_rules_version'
+
+
 def ensure_applied(*datasets) -> dict:
     """新加入的資料庫第一次部署時還沒有顯示欄位：有缺的才整批算一次（run.py 啟動時呼叫）。"""
     out = {}
@@ -409,6 +419,16 @@ def ensure_applied(*datasets) -> dict:
         collection = DATASETS[ds][1]
         if collection and get_db()[collection].find_one({'player_visible': {'$exists': False}}, {'_id': 1}):
             out[ds] = apply(ds)
+    return out
+
+
+def ensure_rules_current() -> dict:
+    """規則版本跟上次算的不一樣：所有資料庫整批重算顯示欄位、記下版本（run.py 啟動時呼叫）。回傳 {資料庫: 變動筆數}。"""
+    col = get_db()['app_settings']
+    if (col.find_one({'_id': _RULES_SETTING_ID}) or {}).get('version') == RULES_VERSION:
+        return {}
+    out = {ds: apply(ds) for ds, (_, collection, _) in DATASETS.items() if collection}
+    col.update_one({'_id': _RULES_SETTING_ID}, {'$set': {'version': RULES_VERSION}}, upsert=True)
     return out
 
 
