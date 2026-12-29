@@ -371,20 +371,28 @@ class ItemMaster(_MasterBase):
 
         有把握＝英文或中文名稱完全一樣（大小寫不計），或搜尋結果只有一筆；其餘列出候選讓玩家挑。
         """
-        out = []
-        for raw in names[:cls.MATCH_MAX_LINES]:
-            q = (raw or '').strip()
-            if not q:
-                out.append({'query': q, 'item': None, 'candidates': []})
-                continue
-            rows = cls.search(q, limit=cls.MATCH_CANDIDATES, source=source, visible_only=visible_only, types=types)
-            filt = {'is_current': True, '$or': [{'name_lower': q.lower()}, {'name_zh': q}]}
+        lines = [(raw or '').strip() for raw in names[:cls.MATCH_MAX_LINES]]
+        wanted = [q for q in dict.fromkeys(lines) if q]
+        # 名稱完全一樣的一次查完全部行（原本每行各查一次）；候選清單仍然每行搜尋
+        by_en, by_zh = {}, {}
+        if wanted:
+            filt = {'is_current': True, '$or': [{'name_lower': {'$in': [q.lower() for q in wanted]}},
+                                                {'name_zh': {'$in': wanted}}]}
             if source in SOURCE_FILTERS:
                 filt['_source'] = SOURCE_FILTERS[source]
             add_visibility_filter(filt, visible_only=visible_only)
             if _clean_list(types):
                 filt['type'] = {'$in': _clean_list(types)}
-            exact = cls._col().find_one(filt, cls.PROJECTION)
+            for row in cls._col().find(filt, {**cls.PROJECTION, 'name_lower': 1}):
+                by_en.setdefault(row.pop('name_lower', None), row)
+                by_zh.setdefault(row.get('name_zh'), row)
+        out = []
+        for q in lines:
+            if not q:
+                out.append({'query': q, 'item': None, 'candidates': []})
+                continue
+            rows = cls.search(q, limit=cls.MATCH_CANDIDATES, source=source, visible_only=visible_only, types=types)
+            exact = by_en.get(q.lower()) or by_zh.get(q)
             if exact and not any(r['_id'] == exact['_id'] for r in rows):
                 rows = [exact, *rows][:cls.MATCH_CANDIDATES]
             item = exact or (rows[0] if len(rows) == 1 else None)
