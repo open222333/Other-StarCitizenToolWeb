@@ -14,3 +14,15 @@ export function repRankLabel(name) {
   const zh = translate('rep_rank', name)
   return zh && zh !== name ? `${zh}（${name}）` : name
 }
+
+/** 勢力名稱：有中文顯示中文，沒有顯示原文（呼叫端先 loadTranslations('faction', repFactions(rows))） */
+export const repFactionLabel = name => (name ? (translate('faction', name) || name) : '')
+
+/** 勢力「中文（英文）」（後台用） */
+export function repFactionPair(name) {
+  const zh = name ? translate('faction', name) : ''
+  return zh && zh !== name ? `${zh}（${name}）` : (name || '')
+}
+
+/** 任務們的聲望異動裡出現的勢力名稱（預載翻譯用） */
+export const repFactions = rows => [...new Set((rows || []).flatMap(m => (m?.reputation_gained || []).map(r => r.faction)).filter(Boolean))]

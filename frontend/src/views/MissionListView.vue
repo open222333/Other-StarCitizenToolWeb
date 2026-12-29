@@ -21,7 +21,7 @@
         <input id="mission-q" v-model="query" type="search" class="form-control form-control-sm" placeholder="輸入任務名稱">
       </AdminSearchField>
       <AdminSearchField label="類型" for-id="mission-scope">
-        <MultiSelectFilter id="mission-scope" :model-value="scopes" label="類型" :options="facets.reward_scopes" searchable block placeholder="全部"
+        <MultiSelectFilter id="mission-scope" :model-value="scopes" label="類型" :options="scopeOptions" searchable block placeholder="全部"
           @update:model-value="v => { scopes = v; reload(0) }" />
       </AdminSearchField>
       <AdminSearchField label="勢力／NPC" for-id="mission-faction">
@@ -29,7 +29,7 @@
           @update:model-value="v => { factions = v; pruneRep(); reload(0) }" />
       </AdminSearchField>
       <AdminSearchField label="星系" for-id="mission-system" col="col-6 col-md-3 col-xl">
-        <MultiSelectFilter id="mission-system" :model-value="systems" label="星系" :options="facets.star_systems" block placeholder="全部"
+        <MultiSelectFilter id="mission-system" :model-value="systems" label="星系" :options="systemOptions" block placeholder="全部"
           @update:model-value="v => { systems = v; reload(0) }" />
       </AdminSearchField>
       <AdminSearchField label="合法" for-id="mission-legality" col="col-6 col-md-3 col-xl">
@@ -93,13 +93,13 @@
                       <span v-if="m.title_zh">{{ m.title_zh }}</span>
                       <span v-else class="text-muted">—</span>
                     </td>
-                    <td>{{ m.reward_scope || '—' }}</td>
+                    <td>{{ m.reward_scope ? missionTypePair(m.reward_scope) : '—' }}</td>
                     <td>
                       <RouterLink v-if="m.faction_uuid" :to="{ path: adminPath('/factions'), query: { id: m.faction_uuid } }"
                         @click.stop>{{ zhPair(m.faction_name, m.faction_name_zh) }}</RouterLink>
                       <span v-else>{{ zhPair(m.mission_giver, m.mission_giver_zh) || '—' }}</span>
                     </td>
-                    <td>{{ (m.star_systems || []).join('、') || '—' }}</td>
+                    <td>{{ (m.star_systems || []).map(missionSystemPair).join('、') || '—' }}</td>
                     <td>
                       <span class="badge" :class="m.illegal ? 'text-bg-danger' : 'text-bg-success'">
                         {{ m.illegal ? '違法' : '合法' }}
@@ -126,7 +126,7 @@
                           </details>
                           <div v-if="!m.description && !m.description_zh" class="text-muted">—</div>
                           <div class="mt-2 text-muted">{{ conditions(m) }}</div>
-                          <div v-if="reputationLabel(m)" class="mt-1 text-muted">聲望 {{ reputationLabel(m) }}</div>
+                          <div v-if="reputationLabel(m)" class="mt-1 text-muted">聲望 {{ reputationLabel(m, { pair: true }) }}</div>
                           <div v-if="m.hauling_summary?.length" class="mt-1 text-muted">
                             運送 {{ m.hauling_summary.map(haulLabel).join('、') }}
                           </div>
@@ -189,7 +189,8 @@ import { useTableSort } from '@/composables/useTableSort'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 import { adminPath } from '@/router'
-import { fmtChance, fmtInt, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
+import { cooldownLabel, fmtChance, fmtInt, missionSystemPair, missionTypePair, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
+import { repFactions } from '@/utils/repLabel'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
 
 const LEGALITY_OPTIONS = [
@@ -209,6 +210,9 @@ const loadFailed = ref(false)
 const expandedId = ref('')
 
 const facets = ref(withFacetDefaults())
+// 類型、星系的選項：值是英文，顯示「中文（英文）」
+const scopeOptions = computed(() => (facets.value.reward_scopes || []).map(v => ({ value: v, label: missionTypePair(v) })))
+const systemOptions = computed(() => (facets.value.star_systems || []).map(v => ({ value: v, label: missionSystemPair(v) })))
 const query = ref('')
 const scopes = ref([])
 const systems = ref([])
@@ -325,6 +329,10 @@ async function reload(newOffset = 0) {
   const body = res?.ok ? await res.json().catch(() => null) : null
   if (body?.success) {
     rows.value = body.data || []
+    // 類型、星系、聲望的勢力名稱顯示「中文（英文）」
+    loadTranslations('mission_type', rows.value.map(m => m.reward_scope).filter(Boolean))
+    loadTranslations('location', rows.value.flatMap(m => m.star_systems || []))
+    loadTranslations('faction', repFactions(rows.value))
     total.value = body.total || 0
     // 指定單一任務時直接展開
     expandedId.value = onlyId.value && rows.value.length === 1 ? rows.value[0]._id : ''
@@ -366,7 +374,7 @@ function toggle(m) {
 
 function conditions(m) {
   const parts = []
-  if (m.cooldown_label) parts.push(`冷卻 ${m.cooldown_label}`)
+  if (cooldownLabel(m)) parts.push(`冷卻 ${cooldownLabel(m)}`)
   if (m.shareable) parts.push('可分享')
   parts.push(m.once_only ? '只能接一次' : '可重複接')
   if (m.has_combat) {
@@ -394,7 +402,8 @@ async function loadFacets() {
   const { ok, data } = await getJson(() => missionApi.facets(), '')
   if (ok) {
     facets.value = withFacetDefaults(data)
-    loadTranslations('mission_type', facets.value.rep_scopes.map(r => r.scope))
+    loadTranslations('mission_type', [...facets.value.rep_scopes.map(r => r.scope), ...(facets.value.reward_scopes || [])])
+    loadTranslations('location', facets.value.star_systems || [])
     loadTranslations('rep_rank', facets.value.standings.map(r => r.name))
   }
 }

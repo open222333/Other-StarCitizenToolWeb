@@ -127,7 +127,7 @@
                     </td>
                     <td v-if="cols.show('type')" :class="{ small: !player }" data-label="類型">{{ bp.output_type ? blueprintTypeLabel(bp.output_type) : (bp.output_type_label || '—') }}</td>
                     <td v-if="cols.show('grade')" :class="player ? 'd-none d-md-table-cell' : 'small'" data-label="等級">{{ bp.output_grade || '—' }}</td>
-                    <td v-if="cols.show('craft_time')" :class="player ? 'd-none d-lg-table-cell' : 'small'" data-label="製作時間">{{ bp.craft_time_label || fmtSeconds(bp.craft_time_seconds) }}</td>
+                    <td v-if="cols.show('craft_time')" :class="player ? 'd-none d-lg-table-cell' : 'small'" data-label="製作時間">{{ craftDuration(bp) || '—' }}</td>
                     <td v-if="cols.show('ingredients')" class="text-end" :class="player ? 'd-none d-md-table-cell' : 'small'" data-label="材料數">{{ bp.ingredient_count ?? '—' }}</td>
                     <td v-if="cols.show('available')" :class="player ? 'd-none d-lg-table-cell' : 'small'">{{ bp.is_available_by_default ? '是' : '否' }}</td>
                     <td v-if="cols.show('missions')" class="text-end" :class="{ small: !player, 'pe-3': player && !registerable, 'd-none d-md-table-cell': player }" data-label="解鎖任務">
@@ -268,14 +268,15 @@ import SortTh from '@/components/SortTh.vue'
 import SfPager from '@/components/SfPager.vue'
 import SfStateRow from '@/components/SfStateRow.vue'
 import SfToggle from '@/components/SfToggle.vue'
-import { loadTranslations, translate } from '@/utils/translations'
+import { loadTranslations } from '@/utils/translations'
 import { useTableSort } from '@/composables/useTableSort'
 import { urlArr, urlStr, useListUrl } from '@/composables/useUrlSync'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { adminPath } from '@/router'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { blueprintTypeLabel, blueprintTypeOptions } from '@/utils/blueprintOutputType'
-import { factionLabel, fmtChance, zhPair } from '@/utils/mission'
+import { factionLabel, fmtChance, missionSystemLabel, missionTypeLabel, zhPair } from '@/utils/mission'
+import { craftDuration } from '@/utils/craftCalc'
 import { loadMaterialZh, materialLabel } from '@/utils/blueprintMaterial'
 
 const props = defineProps({
@@ -541,8 +542,8 @@ async function loadDetail(bp) {
   loadTranslations('mission_type', detailMissions.value.map(m => m.reward_scope).filter(Boolean))
 }
 
-function typeLabel(s) { return translate('mission_type', s) || s }
-function systemLabel(s) { return translate('location', s) || s }
+const typeLabel = missionTypeLabel
+const systemLabel = missionSystemLabel
 
 function openMissions(bp) {
   missionsRef.value?.open({ uuid: bp._id, name: bp.name, name_zh: bp.name_zh, output_type: bp.output_type })
@@ -552,13 +553,6 @@ function fmtQty(m) {
   if (m.quantity_scu !== null && m.quantity_scu !== undefined) return `${m.quantity_scu} SCU`
   if (m.quantity !== null && m.quantity !== undefined) return `× ${m.quantity}`
   return '—'
-}
-
-function fmtSeconds(sec) {
-  if (!sec && sec !== 0) return '—'
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  return m ? (s ? `${m} 分 ${s} 秒` : `${m} 分`) : `${s} 秒`
 }
 
 let loaded = false

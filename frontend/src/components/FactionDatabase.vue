@@ -114,6 +114,7 @@ import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { urlArr, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
+import { missionTypeLabel } from '@/utils/mission'
 import { loadTranslations, translate } from '@/utils/translations'
 
 defineEmits(['registered'])
@@ -131,7 +132,7 @@ const props = defineProps({
 
 const zhName = f => f.name_zh || translate('faction', f.name) || ''
 /** 聲望種類、任務類型的名稱都用任務類型那份遊戲翻譯（例如 Hauling → 貨運） */
-const typeLabel = t => translate('mission_type', t) || t
+const typeLabel = missionTypeLabel
 const scopeLabel = typeLabel
 
 // ── 資料 ──

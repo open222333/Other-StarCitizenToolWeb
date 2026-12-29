@@ -22,7 +22,7 @@
                   <td class="sf-stack__title fw-semibold">{{ f.label }}<span v-if="f.differs" class="sf-chip sf-chip--warn ms-1 mb-0">不同</span></td>
                   <td v-for="s in sourceCols" :key="s.key" :data-label="s.label">
                     <template v-if="valueOf(f, s.key) !== undefined">
-                      <span :class="{ 'fw-semibold': f.used === s.key }">{{ fmt(valueOf(f, s.key)) }}</span>
+                      <span :class="{ 'fw-semibold': f.used === s.key }">{{ fmtField(f.field, valueOf(f, s.key), s.key) }}</span>
                       <i v-if="f.used === s.key" class="bi bi-check2 ms-1" title="畫面採用"></i>
                     </template>
                     <span v-else class="text-muted">—</span>
@@ -35,7 +35,9 @@
             <h4 class="sdb-h">同名的其他來源物品<span class="sdb-note">以 Wiki 那筆為主，這些不另外列出</span></h4>
             <ul class="sdb-list">
               <li v-for="s in sameName" :key="s._id" class="sdb-item">
-                <div class="fw-semibold">{{ s.class_name || s.name }}<span class="sf-chip ms-1 mb-0">{{ s.source_label }}</span></div>
+                <div class="fw-semibold">{{ s.name_zh || s.name }}<span v-if="s.name_zh" class="sf-name__en">{{ s.name }}</span>
+                  <span class="sf-chip ms-1 mb-0">{{ s.source_label }}</span></div>
+                <div v-if="s.class_name" class="sdb-meta">{{ s.class_name }}</div>
                 <div class="sdb-meta">{{ metaOf(s) }}</div>
               </li>
             </ul>
@@ -53,6 +55,7 @@ import SfState from '@/components/SfState.vue'
 import { getJson } from '@/utils/getJson'
 import { itemTypeLabel } from '@/utils/itemType'
 import { fmtAuec } from '@/utils/uexCommodity'
+import { manufacturerShort } from '@/utils/vehicle'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -79,9 +82,22 @@ const sourceCols = computed(() => {
 })
 const valueOf = (f, src) => f.values.find(v => v.source === src)?.value
 const fmt = v => (typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 3 }) : String(v))
+// 類型、子類型、廠商有中文顯示中文（數字照原樣）
+function fmtField(field, v, src) {
+  if (typeof v !== 'string' || !v) return fmt(v)
+  if (field === 'type') return itemTypeLabel(v)
+  if (field === 'sub_type') return itemTypeLabel('', v)
+  if (field === 'manufacturer_name') {
+    // 廠商中文以代碼查：用同一個來源的廠商代碼
+    const code = fields.value.find(x => x.field === 'manufacturer_code')
+    return manufacturerShort(v, code ? valueOf(code, src) : '')
+  }
+  return v
+}
 function metaOf(s) {
   return [itemTypeLabel(s.type, s.sub_type), s.size != null ? `S${s.size}` : '', s.grade ? `等級 ${s.grade}` : '',
-    s.manufacturer_name, s.uex_price?.buy_min ? `${fmtAuec(s.uex_price.buy_min)} 起` : ''].filter(Boolean).join(' · ')
+    s.manufacturer_name ? manufacturerShort(s.manufacturer_name, s.manufacturer_code) : '',
+    s.uex_price?.buy_min ? `${fmtAuec(s.uex_price.buy_min)} 起` : ''].filter(Boolean).join(' · ')
 }
 
 async function load() {

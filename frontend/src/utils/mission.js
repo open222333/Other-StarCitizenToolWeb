@@ -1,5 +1,8 @@
 // 任務／勢力資料的顯示格式（後台任務、勢力資料庫與玩家頁「解鎖任務」共用）。
-// 中文都是後端同步時從 sc_translations 查好的 *_zh 欄位，這裡只負責排版。
+// 中文多半是後端同步時從 sc_translations 查好的 *_zh 欄位；任務類型、星系、聲望的勢力名稱在前端查翻譯
+// （呼叫端先 loadTranslations('mission_type'／'location'／'faction', …)）。
+import { translate } from '@/utils/translations'
+import { repFactionLabel, repFactionPair } from '@/utils/repLabel'
 
 /** 中文（英文）；沒有中文就只有英文 */
 export function zhPair(en, zh) {
@@ -39,15 +42,29 @@ export function rewardLabel(m) {
   return `${fmtInt(min || max)}${cur}`
 }
 
-/** 聲望：+1,000（Wallace Klim）、… */
-export function reputationLabel(m) {
+/** 聲望：+1,000（華萊士・克林）、…（勢力名稱有中文用中文；pair＝後台用「中文（英文）」） */
+export function reputationLabel(m, { pair = false } = {}) {
   const reps = m?.reputation_gained || []
   if (!reps.length) return ''
   return reps.map(r => {
     const amount = Number(r.amount)
     const sign = amount > 0 ? '+' : ''
-    return `${sign}${fmtInt(amount)}${r.faction ? `（${r.faction}）` : ''}`
+    return `${sign}${fmtInt(amount)}${r.faction ? `（${pair ? repFactionPair(r.faction) : repFactionLabel(r.faction)}）` : ''}`
   }).join('、')
+}
+
+/** 任務類型（Hauling → 貨運）、星系：有中文顯示中文，沒有顯示原文（玩家頁） */
+export const missionTypeLabel = s => translate('mission_type', s) || s
+export const missionSystemLabel = s => translate('location', s) || s
+/** 後台用「中文（英文）」 */
+const pairOf = (domain, s) => { const zh = translate(domain, s); return zhPair(s, zh && zh !== s ? zh : '') }
+export const missionTypePair = s => pairOf('mission_type', s)
+export const missionSystemPair = s => pairOf('location', s)
+
+/** 冷卻：上游的文字標籤優先，沒有就把秒數換成中文（補充任務只有秒數）；都沒有回空字串 */
+export function cooldownLabel(m) {
+  if (m?.cooldown_label) return m.cooldown_label
+  return Number(m?.cooldown_seconds) > 0 ? fmtCooldown(m.cooldown_seconds) : ''
 }
 
 export function factionLabel(m) {

@@ -93,7 +93,7 @@
             <div v-if="bp.notes" class="small text-muted d-md-none">{{ bp.notes }}</div>
           </td>
           <td data-label="類型">{{ bp.master?.output_type ? blueprintTypeLabel(bp.master.output_type) : (bp.master?.output_type_label || '—') }}</td>
-          <td class="d-none d-lg-table-cell" data-label="製作時間">{{ bp.master?.craft_time_label || '—' }}</td>
+          <td class="d-none d-lg-table-cell" data-label="製作時間">{{ craftDuration(bp.master) || '—' }}</td>
           <td data-label="材料">
             <button v-if="bp.blueprint_uuid" class="btn btn-sm btn-info"
               @click="showRecipe(bp)">{{ bp.master?.ingredient_count ?? '?' }} 種</button>
@@ -142,6 +142,7 @@
 
 <script setup>
 import { defineAsyncComponent, inject } from 'vue'
+import { craftDuration } from '@/utils/craftCalc'
 import AutocompleteField from '@/components/AutocompleteField.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'

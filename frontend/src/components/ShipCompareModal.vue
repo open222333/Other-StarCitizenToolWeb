@@ -56,7 +56,7 @@ import { FACE_LABEL, hasValue, loadVehicleStats } from '@/utils/vehicleStats'
 import { fmtNum } from '@/utils/navFormat'
 import { fmtAuec, fmtUsd, auecPerUsd, fmtAuecPerUsd } from '@/utils/uexCommodity'
 import SfToggle from '@/components/SfToggle.vue'
-import { COMPONENT_SIZE_SECTIONS, componentSizesText, manufacturerShort, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
+import { componentSizeSections, componentSizesText, manufacturerShort, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -144,7 +144,7 @@ const groups = computed(() => [
     row('砲塔 DPS', (s, st) => n(st?.baseline?.turret_dps)),
     row('飛彈總傷害', (s, st) => n(st?.baseline?.missiles)),
   ] },
-  { title: '配件尺寸', rows: COMPONENT_SIZE_SECTIONS.map(([key, label]) => row(label, (s, st) => {
+  { title: '配件尺寸', rows: componentSizeSections(ships.value.map(s => stats.value[s._id]?.component_sizes)).map(([key, label]) => row(label, (s, st) => {
     const g = (st?.component_sizes || []).find(x => x.key === key)
     return t(g ? componentSizesText(g.sizes) : null)
   }, null)) },

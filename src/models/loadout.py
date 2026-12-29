@@ -112,6 +112,9 @@ def ship(ship_id: str):
     if not doc:
         return None
     doc['id'] = doc.pop('_id')
+    # 職業（Combat、Transporter…）的中文：翻譯包的 vehicle_focus_*（sc_zh.vehicle_role_zh），配裝模擬標題用
+    from src.sc_zh import vehicle_role_zh
+    doc['career_zh'] = vehicle_role_zh(doc.get('career') or '') or None
     ids: set = set()
     _slot_items(doc.get('slots'), ids)
     doc['items'] = items_by_ids(ids)
@@ -119,12 +122,14 @@ def ship(ship_id: str):
     return doc
 
 
-#: 船體數值（資料庫 › 艦船、艦長室 › 我的艦隊的詳細資料用）：不要掛點樹、電源、標籤這些大欄位
+#: 船體數值（資料庫 › 艦船、艦長室 › 我的艦隊的詳細資料用）：電源、標籤這些大欄位不要；
+#: 掛點樹 slots 要（算 component_sizes），回傳前拿掉
 _STATS_FIELDS = {'name': 1, 'class_name': 1, 'dimensions': 1, 'mass': 1, 'cargo': 1, 'crew': 1, 'size': 1,
                  'hull': 1, 'shield_face': 1, 'shield_slots': 1, 'cross_section': 1, 'distortion_pool': 1,
                  'flight': 1, 'fuel': 1, 'baseline': 1, 'is_spaceship': 1, 'slots': 1}
 
-#: 「配件尺寸」的分區（跟配裝模擬 frontend/src/utils/loadoutCalc.js 的 sectionOf 同一套判斷，這裡只看槽位種類與標籤）
+#: 「配件尺寸」的分區 (key, 中文名稱)，回傳順序就是這個順序；前端直接用這裡的名稱（utils/vehicle.js componentSizeSections）。
+#: _section_of 跟配裝模擬 frontend/src/utils/loadoutCalc.js 的 sectionOf 同一套判斷，這裡只看槽位種類與標籤
 SIZE_SECTIONS = (('pilot', '駕駛武器'), ('manned', '有人砲塔武器'), ('remote', '遙控砲塔武器'), ('pdc', '點防禦'),
                  ('missile', '飛彈架'), ('missiles', '飛彈'), ('shield', '護盾'), ('power', '發電機'),
                  ('cooler', '冷卻器'), ('quantum', '量子引擎'), ('radar', '雷達'))

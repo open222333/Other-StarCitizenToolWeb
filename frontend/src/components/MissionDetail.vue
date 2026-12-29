@@ -27,14 +27,10 @@
           <dd class="fw-semibold">{{ rewardLabel(m) }}</dd>
           <dt>聲望異動</dt>
           <dd>
-            <div v-for="(r, i) in m.reputation_gained || []" :key="i">
-              <span class="fw-semibold" :class="Number(r.amount) < 0 ? 'sf-bad' : 'sf-good'">{{ fmtRep(r.amount) }}</span>
-              <span v-if="r.faction" class="text-muted ms-1">{{ factionName(r.faction) }}</span>
-            </div>
-            <span v-if="!m.reputation_gained?.length" class="text-muted">—</span>
+            <RepGainList :gains="m.reputation_gained" :small="false" />
           </dd>
           <dt>冷卻</dt>
-          <dd>{{ fmtCooldown(m.cooldown_seconds) }}</dd>
+          <dd>{{ cooldownLabel(m) || '—' }}</dd>
         </template>
         <dt>聲望門檻</dt>
         <dd>
@@ -116,8 +112,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
 import { getJson } from '@/utils/getJson'
-import { factionLabel, fmtChance, fmtCooldown, fmtInt, fmtRep, missionConditions, rewardLabel } from '@/utils/mission'
-import { loadTranslations, translate } from '@/utils/translations'
+import { cooldownLabel, factionLabel, fmtChance, fmtInt, missionConditions, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
+import RepGainList from '@/components/RepGainList.vue'
+import { loadTranslations } from '@/utils/translations'
 import { repRankZh } from '@/utils/repLabel'
 import { bpStateLabel, bpUuid, isBpRegistered, missionPool, registeredInPool } from '@/utils/missionBlueprints'
 import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
@@ -160,9 +157,8 @@ async function register(uuids) {
   if (data) emit('registered')
 }
 
-function typeLabel(s) { return translate('mission_type', s) || s }
-function systemLabel(s) { return translate('location', s) || s }
-function factionName(s) { return translate('faction', s) || s }
+const typeLabel = missionTypeLabel
+const systemLabel = missionSystemLabel
 // 聲望階級名稱：翻譯包有就顯示中文，英文另外顯示在旁邊（utils/repLabel.js）
 const rankLabel = repRankZh
 

@@ -16,7 +16,7 @@
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <span v-if="typeText" class="sf-chip">{{ typeText }}</span>
             <span v-if="bp.is_available_by_default" class="sf-chip sf-chip--accent">預設可用</span>
-            <span v-if="bp.craft_time_label" class="sf-chip"><i class="bi bi-clock me-1"></i>{{ bp.craft_time_label }}</span>
+            <span v-if="craftDuration(bp)" class="sf-chip"><i class="bi bi-clock me-1"></i>{{ craftDuration(bp) }}</span>
             <BlueprintRegisterButton v-if="!bp.is_available_by_default" :uuid="bp._id || uuid" :name="bp.name_zh || bp.name" />
             <button v-if="bp.unlocking_missions_count" type="button" class="btn btn-sm btn-info ms-auto" @click="openMissions">
               <i class="bi bi-flag me-1"></i>解鎖任務 {{ bp.unlocking_missions_count }} 個</button>
@@ -37,6 +37,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { craftDuration } from '@/utils/craftCalc'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
 import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'

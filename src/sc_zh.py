@@ -239,6 +239,7 @@ _ROLE_KEY_ALIASES = {
     'cargo':                'vehicle_class_cargo_loader',
     'combat':               'vehicle_focus_combat',
     'transport':            'vehicle_focus_transporter',
+    'industrial':           'vehicle_focus_resources',             # 職業（career）Industrial＝翻譯包的「資源」類
 }
 
 
@@ -255,7 +256,8 @@ def vehicle_role_zh(role: str, lang: str = DEFAULT_LANG) -> Optional[str]:
     if value:
         return value
     norm = _role_norm(role)
-    keys = [k for k in (_ROLE_KEY_ALIASES.get(norm), f'vehicle_class_{norm}') if k]
+    # 角色（role）多在 vehicle_class_*，職業（career：Combat、Exploration、Multi-Role…）在 vehicle_focus_*
+    keys = [k for k in (_ROLE_KEY_ALIASES.get(norm), f'vehicle_class_{norm}', f'vehicle_focus_{norm}') if k]
     return T.by_keys(keys, lang)
 
 

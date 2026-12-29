@@ -215,3 +215,8 @@ export function craftTimeLabel(secondsPerCraft, count) {
   if (!days && !hours && seconds) parts.push(`${seconds} 秒`)
   return parts.join(' ')
 }
+
+/** 藍圖一次的製作時間：用秒數換成中文（「9 分」），沒有秒數才退回上游的文字標籤（Wiki 的是英文）；都沒有回空字串 */
+export function craftDuration(bp) {
+  return craftTimeLabel(bp?.craft_time_seconds, 1) || bp?.craft_time_label || ''
+}

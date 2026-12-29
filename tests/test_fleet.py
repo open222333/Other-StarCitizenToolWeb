@@ -325,6 +325,9 @@ VEHICLE_TRANSLATIONS = {
     'vehicle_NameAEGS_Avenger_Stalker_short': ('Avenger Stalker', '復仇者 追獵'),
     'vehicle_NameAEGS_Avenger_Stalker': ('Aegis Avenger Stalker', '聖盾 復仇者 追獵'),
     'vehicle_class_interceptor': ('Interceptor', '截擊'),
+    'vehicle_focus_exploration': ('Exploration', '探索'),
+    'vehicle_focus_multirole': ('Multi-role', '多功能'),
+    'vehicle_focus_resources': ('Resources', '工業'),
     'vehicle_class_heavyfighter': ('Heavy Fighter', '重型戰鬥'),
     'vehicle_class_starterlightfreight': ('Starter / Light Freight', '新手 / 輕型貨運'),
     'vehicle_class_heavyrefuelling': ('Heavy Refueling', '重型加油'),
@@ -356,6 +359,9 @@ def test_vehicle_zh_lookup(vehicle_zh):
     # 上游 role 跟翻譯包 key 拼法不同（翻譯包拼錯成 gunshio），靠別名對到
     assert vehicle_role_zh('Medium Freight / Gun Ship') == '中型貨運船 / 火砲船'
     # 翻譯包沒有的不自己翻
+    # 職業（career：配裝模擬標題）在 vehicle_focus_*；Industrial 對到「資源」類
+    assert vehicle_role_zh('Multi-Role') == '多功能' and vehicle_role_zh('Industrial') == '工業'
+    assert vehicle_role_zh('Exploration') == '探索'
     assert vehicle_role_zh('Luxury Touring') is None
     assert vehicle_role_zh('') is None
 
@@ -906,3 +912,11 @@ def test_bulk_register_with_tags(client, alice, seed_vehicles):
     assert _bulk(client, alice, ['v-cyclone'], tags=['x' * 21]).status_code == 400
     assert get_db()['fleet'].count_documents({'vehicle_uuid': 'v-cyclone'}) == 0
     assert _bulk(client, alice, ['v-cyclone'], tags=[]).get_json()['added'] == 1, '空的＝不加標籤'
+
+
+def test_player_facets_skip_hidden_vehicles(client, alice, auth_headers, seed_vehicles):
+    """玩家頁的篩選選項不出現「不顯示」的船才有的值（廠商、尺寸…）；後台照樣看得到全部。"""
+    get_db().vehicle_master.update_one({'_id': 'v-cyclone'}, {'$set': {'player_visible': False}})
+    player = {m['value'] for m in client.get('/item/vehicles/facets', headers=alice).get_json()['data']['manufacturers']}
+    admin = {m['value'] for m in client.get('/item/vehicles/facets', headers=auth_headers).get_json()['data']['manufacturers']}
+    assert 'TMBL' in admin and 'TMBL' not in player

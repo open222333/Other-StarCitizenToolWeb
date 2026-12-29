@@ -260,6 +260,7 @@
 </template>
 
 <script setup>
+import { FACE_LABEL } from '@/utils/vehicleStats'
 import MfrTag from '@/components/MfrTag.vue'
 import { loadManufacturerColors, mfrColor } from '@/utils/manufacturerColors'
 import { getJson as fetchJson } from '@/utils/getJson'
@@ -730,7 +731,6 @@ const sections = computed(() => {
 })
 
 const itemLabel = it => it.name_zh || it.name
-const FACE_LABEL = { Quadrant: '四面護盾', Bubble: '單面護盾', FrontBack: '前後護盾' }
 const faceLabel = computed(() => FACE_LABEL[ship.value?.shield_face] || ship.value?.shield_face || '')
 
 const dmgText = d => Object.entries(d || {}).filter(([, v]) => v).map(([k, v]) => `${DMG_LABEL[k] || k} ${fmtNum(v, 1)}`).join(' · ')
@@ -835,9 +835,8 @@ function foldAllSections() {
 }
 
 // ── 顯示用 ──
-const CAREER_LABEL = { Combat: '戰鬥', Transporter: '運輸', Exploration: '探索', Industrial: '工業', Support: '支援',
-  Competition: '競速', 'Multi-Role': '多用途', Ground: '地面' }
-const careerLabel = computed(() => (ship.value?.career ? CAREER_LABEL[ship.value.career] || ship.value.career : ''))
+// 職業中文由後端查翻譯包（career_zh，src/models/loadout.py ship），沒有就顯示英文
+const careerLabel = computed(() => ship.value?.career_zh || ship.value?.career || '')
 // 護盾回充：依戰鬥模式分到的電力打折後佔開滿的比例
 const regenPct = computed(() => (summary.value.shield.regenMax ? summary.value.shield.regen / summary.value.shield.regenMax : null))
 const CHIP_KEYS = ['physical', 'energy', 'distortion']

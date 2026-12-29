@@ -75,7 +75,7 @@
               </h4>
               <div class="small hint">
                 <span v-if="recipe.output_type">{{ blueprintTypeLabel(recipe.output_type) }}</span>
-                <span v-if="recipe.craft_time_label"> · 單個製造時間 {{ recipe.craft_time_label }}</span>
+                <span v-if="craftDuration(recipe)"> · 單個製造時間 {{ craftDuration(recipe) }}</span>
                 <span v-if="rows.length"> · {{ rows.length }} 種材料</span>
               </div>
             </div>
@@ -155,7 +155,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import SortTh from '@/components/SortTh.vue'
 import { useTableSort } from '@/composables/useTableSort'
-import { craftTimeLabel, normalizeIngredients, unitLabel, UNIT_SCU } from '@/utils/craftCalc'
+import { craftDuration, craftTimeLabel, normalizeIngredients, unitLabel, UNIT_SCU } from '@/utils/craftCalc'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
 import {
   blueprintDatahubUrl, loadMaterialZh, materialDatahubUrl, materialLabel,

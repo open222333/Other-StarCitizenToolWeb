@@ -80,9 +80,10 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
-import { factionLabel, fmtChance, fmtCooldown, reputationLabel, rewardLabel } from '@/utils/mission'
+import { cooldownLabel, factionLabel, fmtChance, missionSystemLabel, missionTypeLabel, reputationLabel, rewardLabel } from '@/utils/mission'
+import { repFactions } from '@/utils/repLabel'
 import { bpStateLabel, isBpRegistered, registeredInPool } from '@/utils/missionBlueprints'
-import { loadTranslations, translate } from '@/utils/translations'
+import { loadTranslations } from '@/utils/translations'
 import SfState from '@/components/SfState.vue'
 import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
@@ -151,6 +152,7 @@ async function fetchMissions() {
     // 星系、類型的中文從翻譯資料庫查（同 MissionDetail），查不到顯示英文
     loadTranslations('location', missions.value.flatMap(m => m.star_systems || []))
     loadTranslations('mission_type', missions.value.map(m => m.reward_scope).filter(Boolean))
+    loadTranslations('faction', repFactions(missions.value))
   } else failed.value = true
   loading.value = false
 }
@@ -166,12 +168,13 @@ async function showMissions({ title: t = '', subtitle: sub = '', heading: h = '�
   visible.value = true
   loadTranslations('location', rows.flatMap(m => m.star_systems || []))
   loadTranslations('mission_type', rows.map(m => m.reward_scope).filter(Boolean))
+  loadTranslations('faction', repFactions(rows))
   await nextTick()
   dialogEl.value?.focus()
 }
 
-function typeLabel(s) { return translate('mission_type', s) || s }
-function systemLabel(s) { return translate('location', s) || s }
+const typeLabel = missionTypeLabel
+const systemLabel = missionSystemLabel
 
 function infoLine(m) {
   const parts = []
@@ -179,8 +182,7 @@ function infoLine(m) {
   const reward = rewardLabel(m)
   parts.push(`報酬 ${reward}`)
   if (reputationLabel(m)) parts.push(`聲望 ${reputationLabel(m)}`)
-  if (m.cooldown_label) parts.push(`冷卻 ${m.cooldown_label}`)
-  else if (m.cooldown_seconds) parts.push(`冷卻 ${fmtCooldown(m.cooldown_seconds)}`)
+  if (cooldownLabel(m)) parts.push(`冷卻 ${cooldownLabel(m)}`)
   return parts.join(' · ')
 }
 

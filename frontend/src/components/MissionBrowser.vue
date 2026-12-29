@@ -68,13 +68,9 @@
                     <td v-if="cols.show('systems')" class="d-none d-lg-table-cell" data-label="星系">{{ (m.star_systems || []).map(systemLabel).join('、') || '—' }}</td>
                     <td v-if="cols.show('reward')" class="text-end text-nowrap" data-label="報酬">{{ rewardLabel(m) }}</td>
                     <td v-if="cols.show('reputation')" class="text-end" data-label="聲望">
-                      <div v-for="(r, i) in m.reputation_gained || []" :key="i" class="text-nowrap">
-                        <span class="fw-semibold" :class="Number(r.amount) < 0 ? 'sf-bad' : 'sf-good'">{{ fmtRep(r.amount) }}</span>
-                        <span v-if="r.faction" class="small text-muted ms-1">{{ factionName(r.faction) }}</span>
-                      </div>
-                      <span v-if="!m.reputation_gained?.length" class="text-muted">—</span>
+                      <RepGainList :gains="m.reputation_gained" />
                     </td>
-                    <td v-if="cols.show('cooldown')" class="text-end text-nowrap" data-label="冷卻">{{ fmtCooldown(m.cooldown_seconds) }}</td>
+                    <td v-if="cols.show('cooldown')" class="text-end text-nowrap" data-label="冷卻">{{ cooldownLabel(m) || '—' }}</td>
                     <td v-if="cols.show('blueprints')" class="text-end pe-3 text-nowrap" data-label="藍圖">
                       <span v-if="poolSize && registeredUuids === null">{{ poolSize }} 種</span>
                       <span v-else-if="poolSize" class="fw-semibold"
@@ -114,11 +110,13 @@ import SfPager from '@/components/SfPager.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { useListUrl } from '@/composables/useUrlSync'
-import { factionLabel, fmtCooldown, fmtRep, rewardLabel } from '@/utils/mission'
+import { factionLabel, rewardLabel } from '@/utils/mission'
 import MissionDetail from '@/components/MissionDetail.vue'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
-import { loadTranslations, translate } from '@/utils/translations'
+import { loadTranslations } from '@/utils/translations'
 import { scrollToListTop } from '@/utils/scrollAnchor'
+import RepGainList from '@/components/RepGainList.vue'
+import { cooldownLabel, missionSystemLabel, missionTypeLabel } from '@/utils/mission'
 
 defineEmits(['registered', 'faction'])
 const props = defineProps({
@@ -151,11 +149,10 @@ const expandedId = ref('')
 
 const registered = computed(() => new Set(props.registeredUuids || []))
 // 類型、星系的中文從翻譯資料庫查（mission_type 是人工條目、星系走 location），查不到顯示英文
-function typeLabel(s) { return translate('mission_type', s) || s }
-function systemLabel(s) { return translate('location', s) || s }
+const typeLabel = missionTypeLabel
+const systemLabel = missionSystemLabel
 
 
-function factionName(s) { return translate('faction', s) || s }
 // 聲望門檻的分數表（GET /mission/factions/ladders），傳給 MissionDetail
 const ladders = ref({})
 

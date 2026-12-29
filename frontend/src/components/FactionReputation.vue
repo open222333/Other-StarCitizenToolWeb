@@ -77,11 +77,7 @@
                     <td class="text-end text-nowrap" data-label="報酬">{{ rewardLabel(m) }}</td>
                     <!-- 完成後的聲望：這個勢力的只寫數字，給別的勢力的後面加勢力名稱 -->
                     <td class="text-end" data-label="聲望">
-                      <div v-for="(r, i) in m.reputation_gained || []" :key="i" class="text-nowrap">
-                        <span class="fw-semibold" :class="Number(r.amount) < 0 ? 'sf-bad' : 'sf-good'">{{ fmtRep(r.amount) }}</span>
-                        <span v-if="!isThisFaction(r)" class="small text-muted ms-1">{{ repFactionLabel(r.faction) }}</span>
-                      </div>
-                      <span v-if="!m.reputation_gained?.length" class="text-muted">—</span>
+                      <RepGainList :gains="m.reputation_gained" :faction-id="data?.faction?._id || ''" :faction-name="data?.faction?.name || ''" />
                     </td>
                     <td class="text-end text-nowrap pe-3" data-label="藍圖">
                       <span v-if="bp.poolSize && registeredUuids === null">{{ bp.poolSize }} 種</span>
@@ -117,7 +113,8 @@ import AutocompleteField from '@/components/AutocompleteField.vue'
 import MissionDetail from '@/components/MissionDetail.vue'
 import SfState from '@/components/SfState.vue'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
-import { fmtInt, fmtRep, rewardLabel } from '@/utils/mission'
+import { fmtInt, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
+import RepGainList from '@/components/RepGainList.vue'
 import { loadTranslations, translate } from '@/utils/translations'
 import { repRankZh, repScopeLabel } from '@/utils/repLabel'
 
@@ -160,15 +157,8 @@ const getJson = async path => { const r = await fetchJson(props.fetcher, path); 
 function factionName(f) {
   return f.name_zh ? `${f.name_zh}（${f.name}）` : (translate('faction', f.name) || f.name)
 }
-function typeLabel(s) { return translate('mission_type', s) || s }
-/** 聲望異動是不是給目前這個勢力（有 uuid 比 uuid，沒有就比英文名稱） */
-function isThisFaction(r) {
-  const f = data.value?.faction
-  if (!f) return false
-  return r.faction_uuid ? r.faction_uuid === f._id : (!r.faction || r.faction === f.name)
-}
-function repFactionLabel(name) { return translate('faction', name) || name || '' }
-function systemLabel(s) { return translate('location', s) || s }
+const typeLabel = missionTypeLabel
+const systemLabel = missionSystemLabel
 
 const registered = computed(() => new Set(props.registeredUuids || []))
 

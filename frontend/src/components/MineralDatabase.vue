@@ -294,6 +294,7 @@ import { urlArr, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composable
 import { blueprintTypeZh } from '@/utils/blueprintOutputType'
 import { renderMarkdown } from '@/utils/markdown'
 import { loadTranslations, translate } from '@/utils/translations'
+import { loadLocationZh, locationLabel } from '@/utils/uexCommodity'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -334,8 +335,8 @@ const methodLabel = k => METHODS.find(m => m.key === k)?.label || k
 const TYPE_LABEL = { planet: '行星', moon: '衛星', lagrange: '拉格朗日點', belt: '小行星帶', cluster: '小行星群',
   cave: '洞穴', special: '特殊地點' }
 const typeLabel = t => (t ? TYPE_LABEL[t] || t : '—')
-const SYSTEM_LABEL = { Stanton: '斯坦頓', Pyro: '派羅', Nyx: '尼克斯' }
-const systemLabel = s => (s ? (SYSTEM_LABEL[s] ? `${SYSTEM_LABEL[s]}（${s}）` : s) : '—')
+// 星系名稱走翻譯資料庫（「中文（英文）」，沒有中文只顯示英文；選項清單出來後預載，見下面 watch）
+const systemLabel = s => (s ? locationLabel(s) : '—')
 // 遊戲資料裡還沒補名稱的會是 <= PLACEHOLDER =>，改用 key
 const realName = s => (s && !s.includes('<=') ? s : '')
 const pct = (v, digits = 0) => (v == null || !Number.isFinite(v) ? '—'
@@ -447,6 +448,7 @@ const place = ref('')
 const method = ref('')
 const systems = computed(() => [...new Set(locations.value.map(l => l.system).filter(Boolean))].sort())
 const systemOptions = computed(() => systems.value.map(s => ({ value: s, label: systemLabel(s) })))
+watch(systems, v => loadLocationZh(v), { immediate: true })
 const inSystem = s => !system.value.length || system.value.includes(s)
 const placeOptions = computed(() => {
   const seen = new Map()

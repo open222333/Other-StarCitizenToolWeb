@@ -255,7 +255,7 @@ def test_ships_dedupe_variants_and_zh_name(world_data, monkeypatch):
     assert nav.ship('apo1')['name_zh'] == '阿波羅醫療'
 
 
-def test_ships_lists_bigger_module_variant(world_data, monkeypatch):
+def test_ships_lists_bigger_module_variant(world_data, monkeypatch, seed_translations):
     """銀河：換上貨運模組（RSI_Galaxy_TEMP_Cargo，720 SCU）另外列一筆；醫療模組貨艙沒比較大，不列。"""
     db = get_db()
     base = {'qt_speed': 2e8, 'qt_spool': 5, 'qt_fuel_capacity': 100, 'qt_fuel_per_m': 1e-9}
@@ -265,6 +265,8 @@ def test_ships_lists_bigger_module_variant(world_data, monkeypatch):
         {'_id': 'galm', 'name': 'RSI Galaxy', 'class_name': 'RSI_Galaxy_TEMP_Medical', 'cargo_scu': 68, **base},
     ])
     monkeypatch.setattr(nav, 'vehicle_name_zh', lambda cls='', name='': '銀河' if 'Galaxy' in cls else None)
+    # 模組名稱查翻譯資料庫的模組物品（去掉開頭的船名）
+    seed_translations({'item_NameMODU_RSI_Galaxy_Cargo_Module': ('Galaxy Cargo Module', '銀河貨運模組')})
     rows = {r['id']: r for r in nav.ships() if r['name'].startswith('RSI Galaxy')}
     assert sorted(rows) == ['gal', 'galc']
     assert rows['gal']['name'] == 'RSI Galaxy' and rows['gal']['cargo_scu'] == 64

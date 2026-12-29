@@ -424,12 +424,20 @@ _VARIANT_RE = re.compile(r'_(tier_\d+|temp|boarded|display|collector|fw_\d+|tsg|
                          r'wreck|template|stealth|military|indust|gs)(_|$)', re.I)
 
 
-#: 模組船換上模組的變體（class_name 結尾 _TEMP_<模組>），以及模組名稱的中文
+#: 模組船換上模組的變體（class_name 結尾 _TEMP_<模組>）；模組名稱的中文查翻譯資料庫的模組物品
+#: （MODU_<船的 class_name>_<模組>_Module，例如 MODU_RSI_Galaxy_Cargo_Module「銀河貨運模組」）
 _MODULE_RE = re.compile(r'_TEMP_([A-Za-z]+)$')
-MODULE_ZH = {'cargo': '貨運模組', 'medical': '醫療模組', 'refinery': '精煉模組', 'mining': '採礦模組',
-             'salvage': '打撈模組', 'hangar': '機庫模組'}
 #: 模組版至少要比本體多這麼多貨艙才另外列（醫療模組只多 4 SCU，不列）
 MODULE_MIN_EXTRA_SCU = 32
+
+
+def _module_zh(ship_cls: str, module: str, ship_zh) -> str:
+    """模組的中文（翻譯資料庫的模組物品名稱，去掉開頭跟船名重複的部分：「銀河貨運模組」→「貨運模組」）；
+    查不到用英文（「Cargo Module」）。"""
+    zh = item_name_zh('', f'MODU_{ship_cls}_{module}_Module') or ''
+    if zh and ship_zh and zh.startswith(ship_zh):
+        zh = zh[len(ship_zh):].strip() or zh
+    return zh or f'{module} Module'
 
 
 def _ship_zh(r: dict):
@@ -470,7 +478,7 @@ def ships() -> list:
                 continue
             module = m.group(1)
             zh = _ship_zh(r) or _ship_zh(base)
-            module_zh = MODULE_ZH.get(module.lower(), module)
+            module_zh = _module_zh((r.get('class_name') or '')[:m.start()], module, zh)
             row = _ship_row(r, f'{zh}（{module_zh}）' if zh else None)
             row['name'] = f"{row['name']} - {module} Module"
             out.append(row)

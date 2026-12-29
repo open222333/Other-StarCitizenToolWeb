@@ -128,9 +128,7 @@
                             <li v-for="m in detail.missions" :key="m._id">
                               <RouterLink :to="{ path: adminPath('/missions'), query: { id: m._id } }">{{ zhPair(m.title, m.title_zh) }}</RouterLink>
                               <span v-if="m.blueprint_count" class="badge text-bg-primary ms-1">{{ m.blueprint_count }}</span>
-                              <span v-for="(r, i) in m.reputation_gained || []" :key="i" class="small fw-semibold ms-1 text-nowrap"
-                                :class="Number(r.amount) < 0 ? 'text-danger' : 'text-success'">{{ fmtRep(r.amount) }}<span
-                                  v-if="r.faction_uuid && r.faction_uuid !== f._id" class="text-muted fw-normal">（{{ r.faction }}）</span></span>
+                              <RepGainList :gains="m.reputation_gained" :faction-id="f._id" :faction-name="f.name" admin inline class="small" />
                             </li>
                           </ul>
                         </div>
@@ -166,7 +164,10 @@ import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { matchVisible, VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { useTableSort } from '@/composables/useTableSort'
 import { adminPath } from '@/router'
-import { fmtInt, fmtRep, zhPair } from '@/utils/mission'
+import { fmtInt, zhPair } from '@/utils/mission'
+import RepGainList from '@/components/RepGainList.vue'
+import { loadTranslations } from '@/utils/translations'
+import { repFactions } from '@/utils/repLabel'
 
 const route = useRoute()
 
@@ -234,6 +235,8 @@ async function open(id) {
   const body = res?.ok ? await res.json().catch(() => null) : null
   if (expandedId.value !== id) return   // 載入途中已經點了別列
   detail.value = body?.success ? body.data : null
+  // 給別的勢力的聲望：勢力名稱顯示「中文（英文）」
+  if (detail.value) loadTranslations('faction', repFactions(detail.value.missions))
   detailLoading.value = false
 }
 
