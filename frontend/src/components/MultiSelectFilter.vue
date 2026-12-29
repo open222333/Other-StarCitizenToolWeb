@@ -43,7 +43,11 @@
     <button v-if="modelValue.length" type="button" class="multi-select-filter__clear" :aria-label="`清除${label}`"
       :title="`清除${label}`" @click.stop="clear"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
 
-    <div v-if="open" class="multi-select-filter__panel" role="listbox" :aria-label="label">
+    <!-- 面板 Teleport 到 body、fixed 對齊按鈕（useFloatingPanel）：不會被矮的搜尋卡、視窗裁掉 -->
+    <Teleport to="body">
+    <div v-if="open" :class="{ 'scifi-page': floatThemed }">
+    <div ref="panelEl" class="multi-select-filter__panel" :class="{ 'multi-select-filter__panel--block': block }"
+      :style="floatStyle" role="listbox" :aria-label="label">
       <input v-if="searchable" ref="searchEl" v-model="query" type="search"
         class="form-control form-control-sm mb-1" :aria-label="`篩選${label}選項`">
       <div v-if="!visibleOptions.length" class="small hint px-2 py-2">沒有選項</div>
@@ -71,11 +75,14 @@
         </label>
       </template>
     </div>
+    </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useFloatingPanel } from '@/composables/useFloatingPanel'
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
@@ -96,7 +103,11 @@ const emit = defineEmits(['update:modelValue'])
 const open     = ref(false)
 const rootEl   = ref(null)
 const searchEl = ref(null)
+const panelEl  = ref(null)
 const query    = ref('')
+const { style: floatStyle, themed: floatThemed } = useFloatingPanel(rootEl, panelEl, open, {
+  matchWidth: props.block, onAway: () => { open.value = false; query.value = '' },
+})
 
 const normalizedOptions = computed(() => props.options.map((o) =>
   (o !== null && typeof o === 'object') ? o : { value: o, label: String(o) }))
@@ -183,7 +194,7 @@ function clear() {
 }
 
 function onDocClick(event) {
-  if (open.value && rootEl.value && !rootEl.value.contains(event.target)) {
+  if (open.value && rootEl.value && !rootEl.value.contains(event.target) && !panelEl.value?.contains(event.target)) {
     open.value = false
     query.value = ''
   }
@@ -226,20 +237,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.multi-select-filter--block .multi-select-filter__panel {
-  right: 0;
-  max-width: none;
-}
+/* 表單欄位：至少跟欄位一樣寬（useFloatingPanel matchWidth），不限最大寬度（不超出畫面） */
+.multi-select-filter__panel--block { max-width: calc(100vw - 16px); }
 
+/* 位置、最大高度由 useFloatingPanel 算（fixed，蓋在跳出視窗 1080 之上） */
 .multi-select-filter__panel {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  z-index: 1090;
   min-width: 12rem;
-  max-width: min(18rem, 80vw);
-  max-height: min(24rem, 60vh);
+  max-width: min(18rem, calc(100vw - 16px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: .35rem;
   /* 底色／邊框／文字用 Bootstrap 變數：.scifi-page 已把它們對到 --sf-*（亮底、深底都跟著換），
      後台頁照 Bootstrap 主題。--sf-* 是掛在 :root 的，後台也讀得到深色值，所以不能直接用 --sf-panel。

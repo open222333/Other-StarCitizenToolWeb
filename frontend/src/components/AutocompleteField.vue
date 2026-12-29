@@ -27,7 +27,10 @@
       <button v-if="modelValue" type="button" class="btn btn-sm btn-warning"
         :aria-label="`清除${ariaLabel}`" @mousedown.prevent="clear"><i class="bi bi-x-lg"></i></button>
     </div>
-    <ul v-if="showResults" :id="listId" role="listbox" class="autocomplete-field__list">
+    <!-- 候選清單 Teleport 到 body、fixed 對齊欄位（useFloatingPanel）：不會被矮的搜尋卡、視窗裁掉 -->
+    <Teleport to="body">
+    <div v-if="showResults" :class="{ 'scifi-page': floatThemed }">
+    <ul :id="listId" ref="listEl" role="listbox" class="autocomplete-field__list" :style="floatStyle">
       <li v-if="searching" class="autocomplete-field__hint">搜尋中…</li>
       <li v-else-if="!results.length" class="autocomplete-field__hint">沒有符合的候選</li>
       <li v-else v-for="(c, i) in results" :key="i" :id="`${listId}-${i}`"
@@ -37,11 +40,14 @@
         {{ getLabel(c) }}<span v-if="getMeta && getMeta(c)" class="autocomplete-field__meta">{{ getMeta(c) }}</span>
       </li>
     </ul>
+    </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useFloatingPanel } from '@/composables/useFloatingPanel'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -152,8 +158,12 @@ function clear() {
 }
 
 const rootEl = ref(null)
+const listEl = ref(null)
+const { style: floatStyle, themed: floatThemed } = useFloatingPanel(rootEl, listEl, showResults, {
+  maxHeight: 224, gap: 2, matchWidth: true, onAway: () => { showResults.value = false },
+})
 function onDocClick(event) {
-  if (showResults.value && rootEl.value && !rootEl.value.contains(event.target)) {
+  if (showResults.value && rootEl.value && !rootEl.value.contains(event.target) && !listEl.value?.contains(event.target)) {
     showResults.value = false
   }
 }
@@ -163,13 +173,12 @@ onBeforeUnmount(() => { document.removeEventListener('click', onDocClick); clear
 
 <style scoped>
 .autocomplete-field__list {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 2px);
-  left: 0;
-  right: 0;
-  max-height: 14rem;
+  /* 位置、寬度、最大高度由 useFloatingPanel 算（fixed，蓋在跳出視窗 1080 之上） */
+  position: fixed;
+  z-index: 1090;
+  max-width: calc(100vw - 16px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: .3rem;
   list-style: none;
