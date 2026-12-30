@@ -744,7 +744,7 @@ import ScifiThemePicker from '@/components/ScifiThemePicker.vue'
 import InventoryFilterBar from '@/components/InventoryFilterBar.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SfState from '@/components/SfState.vue'
-import { useSheet } from '@/composables/useSheet'
+import { closeAllSheets, useSheet } from '@/composables/useSheet'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { loadLocationAreas } from '@/utils/locationArea'
 import { useLazyComponent } from '@/composables/useLazyComponent'
@@ -801,6 +801,7 @@ import { manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicl
 // 地點中文：跟全站一樣查資料庫的翻譯（utils/translations.js），不在前端放對照表
 import { loadKnownLocations, loadStorageLocations, loadTranslations, translate } from '@/utils/translations'
 import { nameLabel, searchBlueprintNames } from '@/utils/nameLookup'
+import { provideOpenMyBlueprint } from '@/composables/useOpenMyBlueprint'
 import { useMountOnce } from '@/composables/useMountOnce'
 import { dateTime as formatTs } from '@/utils/format'
 import { tagStyle } from '@/utils/tagColor'
@@ -821,7 +822,7 @@ const {
 // 我的藍圖（名冊、共用搜尋條件、批量登記後重新載入、配方展開、刪除；composables/useMyBlueprintList.js）
 const myBlueprintState = useMyBlueprintList({ get playerAuth() { return playerAuth }, get isGuest() { return isGuest }, get itemsBpActive() { return itemsBpActive }, get bpDataOpen() { return bpDataOpen }, get fleetDataOpen() { return fleetDataOpen }, get itemsVehActive() { return itemsVehActive }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  myBlueprintUuids, onBulkRegistered, bpFilterQuery, myBpTypes, dismantleMaterials, dismantleOptions, loadDismantleMaterials, bpHasMissionsOnly, itemsBpUnregisteredOnly, itemsBpFilters, bpFilters, loadBlueprints, bpQuality
+  myBlueprintUuids, onBulkRegistered, focusBlueprint, bpFilterQuery, myBpTypes, dismantleMaterials, dismantleOptions, loadDismantleMaterials, bpHasMissionsOnly, itemsBpUnregisteredOnly, itemsBpFilters, bpFilters, loadBlueprints, bpQuality
 } = myBlueprintState
 // 品質試算視窗（延遲載入）：範本的 v-if／ref 要用頂層變數
 const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQualityInst } = bpQuality
@@ -1230,6 +1231,31 @@ function loadForTab(tab, sub) {
 }
 
 watch([activeTab, activeSub], ([tab, sub]) => loadForTab(tab, sub))
+
+// 點「已登記」的藍圖 → 艦長室 › 藍圖的那一張（composables/useOpenMyBlueprint.js）。
+// 用 push：按瀏覽器的上一頁回到原本的分頁，捲動位置也還原
+const canOpenMyBlueprint = computed(() => !isGuest.value && orderedTabs.value.some(t => t.key === 'my')
+  && subTabsOf('my').some(t => t.key === 'blueprints'))
+let returnTo = null
+async function openMyBlueprint(uuid) {
+  if (!uuid || !canOpenMyBlueprint.value) return
+  closeAllSheets()
+  if (activePane.value !== 'blueprints') {
+    returnTo = { pane: activePane.value, y: window.scrollY }
+    await flushUrlNow()
+    await router.push({ query: { tab: 'my', sub: 'blueprints' } })
+  }
+  if (!await focusBlueprint(uuid, { expand: !isPhone.value })) toast('找不到這張藍圖，請重新整理後再試', 'warning')
+}
+provideOpenMyBlueprint(canOpenMyBlueprint, openMyBlueprint)
+watch(activePane, async (pane) => {
+  if (!returnTo || pane === 'blueprints') return
+  const back = returnTo
+  returnTo = null
+  if (pane !== back.pane) return
+  await nextTick()
+  requestAnimationFrame(() => window.scrollTo({ top: back.y }))
+})
 
 // 使用者直接改網址（或按上一頁）時，畫面要跟著走
 watch(() => [route.query.tab, route.query.sub], ([tab, sub]) => {

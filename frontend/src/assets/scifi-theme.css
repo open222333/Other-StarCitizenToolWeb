@@ -1049,6 +1049,10 @@ body > .scifi-page { display: contents; }
 .scifi-page .sf-chip--ok {
   color: rgb(var(--bs-success-rgb)); border-color: rgba(var(--bs-success-rgb), .55); background: rgba(var(--bs-success-rgb), .1);
 }
+/* 可以點的膠囊（<button>，例如已登記的藍圖 → 艦長室） */
+.scifi-page .sf-chip--link { cursor: pointer; font-family: inherit; text-align: left; }
+.scifi-page .sf-chip--link:hover { background: rgba(var(--bs-success-rgb), .24); border-color: rgb(var(--bs-success-rgb)); }
+@media (pointer: coarse) { .scifi-page .sf-chip--link { min-height: 44px; } }
 .scifi-page .sf-chip--todo { border-style: dashed; background: transparent; }
 .scifi-page .sf-chip--accent {
   color: var(--sf-accent-text, var(--sf-accent)); border-color: rgba(var(--sf-accent-rgb), .55); background: rgba(var(--sf-accent-rgb), .1);

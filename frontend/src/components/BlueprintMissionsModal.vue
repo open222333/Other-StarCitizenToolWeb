@@ -11,7 +11,7 @@
   已登記狀態全站共用一份（utils/myBlueprints.js、components/BlueprintRegisterButton.vue）。
 -->
 <template>
-  <div v-if="visible" class="bpm-backdrop" @click.self="close" @keydown.esc="close">
+  <div v-if="visible" class="bpm-backdrop" @click.self="close">
     <div ref="dialogEl" class="bpm-dialog scifi-card" role="dialog" aria-modal="true"
       :aria-label="`${title} 解鎖任務`" tabindex="-1">
       <div class="bpm-head">
@@ -59,12 +59,8 @@
               任務藍圖 {{ m.pool_blueprints.length }} 種<template v-if="registered"> · 已登記
                 <span class="fw-semibold" :class="poolRegisteredCount(m) === m.pool_blueprints.length ? 'text-success' : 'bpm-count'">{{ poolRegisteredCount(m) }} / {{ m.pool_blueprints.length }}</span></template>
             </div>
-            <span v-for="b in m.pool_blueprints" :key="b.uuid" class="sf-chip"
-              :class="[registered ? (isRegistered(b) ? 'sf-chip--ok' : 'sf-chip--todo') : '', { 'bpm-current': b.uuid === blueprint?.uuid }]">
-              <i v-if="registered" class="bi me-1" :class="isRegistered(b) ? 'bi-check-circle-fill' : 'bi-circle'"></i>{{ b.name_zh || b.name }}
-              <span v-if="registered" class="sf-chip__state">{{ bpStateLabel(b, registered) }}</span>
-              <BlueprintRegisterButton v-if="registered && !isRegistered(b)" chip :uuid="b.uuid" :name="b.name_zh || b.name" method="任務" />
-            </span>
+            <BlueprintChip v-for="b in m.pool_blueprints" :key="b.uuid" :bp="b" :registered="registered" registerable
+              :class="{ 'bpm-current': b.uuid === blueprint?.uuid }" />
           </div>
           <details v-if="m.description_zh || m.description" class="mt-2">
             <summary class="small text-muted">任務說明</summary>
@@ -83,8 +79,10 @@ import { computed, nextTick, ref } from 'vue'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
 import { cooldownLabel, factionLabel, fmtChance, missionFlags, missionSystemLabel, missionTypeLabel, reputationLabel, rewardLabel } from '@/utils/mission'
 import { repFactions } from '@/utils/repLabel'
-import { bpStateLabel, isBpRegistered, registeredInPool } from '@/utils/missionBlueprints'
+import { registeredInPool } from '@/utils/missionBlueprints'
 import { loadTranslations } from '@/utils/translations'
+import BlueprintChip from '@/components/BlueprintChip.vue'
+import { useSheet } from '@/composables/useSheet'
 import SfState from '@/components/SfState.vue'
 import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
@@ -101,7 +99,6 @@ const props = defineProps({
 const playerAuth = usePlayerAuthStore()
 const registered = computed(() => (playerAuth.isLoggedIn ? myBlueprintUuids.value
   : props.registeredUuids ? new Set(props.registeredUuids) : null))
-const isRegistered = b => isBpRegistered(b, registered.value)
 const poolRegisteredCount = m => registeredInPool(m, registered.value)
 
 const visible = ref(false)
@@ -110,6 +107,7 @@ const missions = ref([])
 const loading = ref(false)
 const failed = ref(false)
 const dialogEl = ref(null)
+useSheet(visible, dialogEl)   // Esc 只關最上層、焦點還給開啟的按鈕
 let requestSeq = 0
 
 const heading = ref('解鎖任務')

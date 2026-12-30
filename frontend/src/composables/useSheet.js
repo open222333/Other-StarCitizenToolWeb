@@ -17,9 +17,14 @@ const FOCUSABLE = [
 // 開著的面板／視窗（後開的在最後）：疊好幾層時（例如航線結果視窗裡再開貨櫃試算），Esc 只關最上面那層
 const openStack = []
 
+/** 關掉開著的全部面板／視窗（站內跳到別的分頁時）；上傳中不能關的（SfModal closable=false）留著 */
+export function closeAllSheets() {
+  [...openStack].reverse().forEach(t => t.close())
+}
+
 export function useSheet(openRef, sheetElRef, { initialFocus = null } = {}) {
   let trigger = null
-  const token = {}
+  const token = { close }
   const unstack = () => { const i = openStack.indexOf(token); if (i >= 0) openStack.splice(i, 1) }
 
   function close() { openRef.value = false }

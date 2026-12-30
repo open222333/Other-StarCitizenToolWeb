@@ -140,7 +140,10 @@
                         @click="qualityRef?.open({ uuid: bp._id, name: bp.name_zh || bp.name })">
                         <i class="bi bi-sliders"></i><span class="d-none d-sm-inline ms-1">品質試算</span>
                       </button>
-                      <span v-if="isRegistered(bp)" class="sf-tree-chip">已登記</span>
+                      <button v-if="isRegistered(bp) && canOpen" type="button" class="btn btn-sm btn-info" title="到艦長室查看"
+                        :aria-label="`到艦長室查看 ${bp.name_zh || bp.name}`" @click="openMyBlueprint(bp._id)">
+                        <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>已登記</button>
+                      <span v-else-if="isRegistered(bp)" class="sf-tree-chip">已登記</span>
                       <button v-else type="button" class="btn btn-sm btn-success" :disabled="submitting"
                         :aria-label="`登記 ${bp.name_zh || bp.name}`" @click="register([bp._id])">
                         <i class="bi bi-plus-lg"></i><span class="d-none d-sm-inline ms-1">登記</span>
@@ -260,6 +263,7 @@ import { useColumns } from '@/composables/useColumns'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import { apiFetch } from '@/api'
+import { useOpenMyBlueprint } from '@/composables/useOpenMyBlueprint'
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
 import BlueprintQualityModal from '@/components/BlueprintQualityModal.vue'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
@@ -407,6 +411,7 @@ const missionsAll = ref(false)
 const shownMissions = computed(() => (missionsAll.value ? detailMissions.value : detailMissions.value.slice(0, MISSIONS_PREVIEW)))
 const detailLoading = ref(false)
 const missionsRef = ref(null)
+const { canOpen, openMyBlueprint } = useOpenMyBlueprint()
 
 // 共用 utils/getJson；這裡要整個回應（success、data、total…），失敗回 null
 const getJson = async path => { const r = await fetchJson(props.fetcher, path); return r.ok ? r.body : null }

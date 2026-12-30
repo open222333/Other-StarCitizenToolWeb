@@ -79,7 +79,7 @@
       </thead>
       <tbody>
         <template v-for="bp in myBpSort.sorted.value" :key="bp._id">
-        <tr>
+        <tr :data-bp="bp.blueprint_uuid || null" class="sf-scroll-anchor" :class="{ 'bp-focus': focusBpUuid && bp.blueprint_uuid === focusBpUuid }">
           <td class="ps-3 sf-stack__title">
             <button v-if="bp.blueprint_uuid && bp.master?.mission_count" type="button" class="btn btn-sm btn-info px-2 text-start fw-semibold"
               @click="openBpMissions({ uuid: bp.blueprint_uuid, name: bp.name, name_zh: bp.master.name_zh, output_type: bp.master.output_type })">
@@ -156,7 +156,7 @@ const {
   loadBlueprints, bpCardTarget, bpFilterQuery, blueprintNameMeta, bpSheetCount, clearBpFilter, myBpTypes,
   bpHasMissionsOnly, bpUnregisteredOnly, itemsBpUnregShown, itemsBpUnregisteredOnly, bpFilterActive,
   filteredBlueprints, visibleBlueprints, blueprintError, loadingBlueprints, myBpSort, showRecipe,
-  bpQualityRef, removeBlueprint, recipeFor,
+  bpQualityRef, removeBlueprint, recipeFor, focusBpUuid,
 } = inject('myBlueprints')
 const {
   bpDataOpen, isGuest, activePane, searchBlueprintNames, playerAuth, nameLabel, blueprintTypeOptions,
@@ -164,3 +164,15 @@ const {
   deletingKey,
 } = inject('myPlayerPage')
 </script>
+
+<style scoped>
+/* 從別的分頁點「已登記」跳過來的那一張：底色標示一下 */
+.bp-focus > td { animation: bp-focus 2.5s ease-out; }
+/* 手機每列是卡片：整張卡片標示，不是一格一格 */
+@media (max-width: 767.98px) {
+  .bp-focus { animation: bp-focus 2.5s ease-out; }
+  .bp-focus > td { animation: none; }
+}
+@keyframes bp-focus { 0%, 40% { background-color: rgba(var(--sf-accent-rgb), .35); } }
+@media (prefers-reduced-motion: reduce) { .bp-focus, .bp-focus > td { animation: none; background-color: rgba(var(--sf-accent-rgb), .2); } }
+</style>

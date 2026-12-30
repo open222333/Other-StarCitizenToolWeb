@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { loadTranslations } from '@/utils/translations'
 import { materialLabel } from '@/utils/blueprintMaterial'
 import { onBlueprintsChanged, setMyBlueprints } from '@/utils/myBlueprints'
+import { scrollBehavior } from '@/utils/motion'
 import { useTableSort } from '@/composables/useTableSort'
 import { useLazyComponent } from '@/composables/useLazyComponent'
 
@@ -126,6 +127,29 @@ export function useMyBlueprintList($p) {
   const bpQuality     = useLazyComponent(() => import('@/components/BlueprintQualityModal.vue'), ['open'])
   const bpQualityRef  = bpQuality.proxy
 
+  // 從別的分頁點「已登記」跳過來：找到那一張，被目前的條件篩掉就清掉條件，捲過去並標示；電腦順便展開材料
+  const focusBpUuid = ref('')
+  let focusTimer = null
+  async function focusBlueprint(uuid, { expand = false } = {}) {
+    const find = list => list.find(b => b.blueprint_uuid === uuid)
+    if (!find(blueprints.value)) await loadBlueprints()
+    const bp = find(blueprints.value)
+    if (!bp) return false
+    if (!find(filteredBlueprints.value)) clearBpFilter()
+    if (expand) recipeFor.value = bp._id
+    focusBpUuid.value = uuid
+    clearTimeout(focusTimer)
+    focusTimer = setTimeout(() => { focusBpUuid.value = '' }, 3000)
+    // 面板第一次打開才載入，等那一列出現（最多約 3 秒）
+    for (let i = 0; i < 30; i++) {
+      const el = document.querySelector(`#panel-blueprints [data-bp="${CSS.escape(uuid)}"]`)
+      if (el?.offsetParent) { el.scrollIntoView({ block: 'center', behavior: scrollBehavior() }); break }
+      await new Promise(r => setTimeout(r, 100))
+    }
+    return true
+  }
+  onBeforeUnmount(() => clearTimeout(focusTimer))
+
   function showRecipe(bp) {
     // 再點一次收起來；配方與試算由 BlueprintCalculator 自己載入
     recipeFor.value = recipeFor.value === bp._id ? null : bp._id
@@ -176,7 +200,7 @@ export function useMyBlueprintList($p) {
     blueprintError,
     loadBlueprints,
     offBlueprintsChanged,
-    recipeFor,
+    recipeFor, focusBpUuid, focusBlueprint,
     bpQualityRef, bpQuality,
     showRecipe,
     removeBlueprint,

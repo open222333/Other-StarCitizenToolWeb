@@ -84,13 +84,8 @@
           機率 {{ fmtChance(p.drop_chance) }}
           <span v-if="(p.items || []).length > 1" class="text-muted fw-normal">（{{ p.items.length }} 張抽一張）</span>
         </div>
-        <span v-for="(it, j) in p.items || []" :key="it.blueprint_uuid || j" class="sf-chip"
-          :class="tracking ? (isRegistered(it) ? 'sf-chip--ok' : 'sf-chip--todo') : ''">
-          <i v-if="tracking" class="bi me-1" :class="isRegistered(it) ? 'bi-check-circle-fill' : 'bi-circle'"></i>{{ it.name_zh || it.name }}
-          <span v-if="tracking" class="sf-chip__state">{{ bpStateLabel(it, registered) }}</span>
-          <BlueprintRegisterButton v-if="fetcher && !isRegistered(it)" chip :uuid="bpUuid(it)" :name="it.name_zh || it.name"
-            method="任務" @registered="$emit('registered')" />
-        </span>
+        <BlueprintChip v-for="(it, j) in p.items || []" :key="it.blueprint_uuid || j" :bp="it" :registered="tracking ? registered : null"
+          :registerable="!!fetcher" @registered="$emit('registered')" />
       </div>
     </div>
     <!-- 點前置／後續任務：跳出視窗看那個任務（視窗裡再點就換成那個任務，不疊視窗） -->
@@ -117,8 +112,8 @@ import { cooldownLabel, factionLabel, fmtChance, fmtInt, missionConditions, miss
 import RepGainList from '@/components/RepGainList.vue'
 import { loadTranslations } from '@/utils/translations'
 import { repRankZh } from '@/utils/repLabel'
-import { bpStateLabel, bpUuid, isBpRegistered, missionPool, registeredInPool } from '@/utils/missionBlueprints'
-import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
+import { bpUuid, isBpRegistered, missionPool, registeredInPool } from '@/utils/missionBlueprints'
+import BlueprintChip from '@/components/BlueprintChip.vue'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
 import { myBlueprintUuids, myBlueprintsLoaded, registerBlueprints } from '@/utils/myBlueprints'
 
@@ -148,7 +143,7 @@ const pool = computed(() => missionPool(m.value))
 const registeredCount = computed(() => registeredInPool(m.value, registered.value))
 const unregistered = computed(() => pool.value.filter(it => !isRegistered(it)))
 
-// 一次登記全部沒登記的（取得方式記「任務」）；單張的按鈕是 BlueprintRegisterButton
+// 一次登記全部沒登記的（取得方式記「任務」）；單張的按鈕在 BlueprintChip
 const registering = ref(false)
 async function register(uuids) {
   if (registering.value || !props.fetcher) return
