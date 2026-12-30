@@ -9,6 +9,8 @@
 價格列只有 UEX 的 id_vehicle，要先對到 vehicle_master._id（遊戲 uuid）：
   1. uex_vehicles.uuid 直接等於 vehicle_master._id
   2. 對不到才用名稱比：UEX 的 name／name_full 跟主檔的 name、game_name、「廠商名 + name」比（不分大小寫）
+  UEX 有時把 uuid 填成別艘的（Guardian MX 填成 Guardian QI、Prowler Utility 填成 Prowler）：uuid 那艘的名稱對不上、
+  而名稱剛好是主檔另一艘時，以名稱為準。
 價格是玩家回報到 UEX 的，新舊不一，畫面上要附 date_modified。
 
 官網現金價（美金）不在這裡，是 vehicle_master.msrp（Wiki API）。
@@ -45,27 +47,28 @@ def vehicle_links() -> dict:
 
 def _vehicle_links() -> dict:
     db = get_db()
-    master_ids = set()
+    master_names: dict = {}
     by_name: dict = {}
-    for m in db['vehicle_master'].find({}, {'name': 1, 'game_name': 1, 'manufacturer_name': 1}):
-        master_ids.add(m['_id'])
+    # 同名的以現行的為主（已下架的舊版資料排後面）
+    masters = sorted(db['vehicle_master'].find({}, {'name': 1, 'game_name': 1, 'manufacturer_name': 1, 'is_current': 1}),
+                     key=lambda m: m.get('is_current') is False)
+    for m in masters:
         names = [m.get('name'), m.get('game_name')]
         if m.get('manufacturer_name') and m.get('name'):
             names.append(f"{m['manufacturer_name']} {m['name']}")
-        for n in names:
-            if _norm(n):
-                by_name.setdefault(_norm(n), m['_id'])
+        master_names[m['_id']] = {_norm(n) for n in names} - {''}
+        for n in master_names[m['_id']]:
+            by_name.setdefault(n, m['_id'])
     out = {}
     for u in db[VEHICLES].find({}, {'id': 1, 'uuid': 1, 'name': 1, 'name_full': 1}):
         uex_id = str(u.get('id', u['_id']))
-        if u.get('uuid') in master_ids:
-            out[uex_id] = u['uuid']
-            continue
-        for n in (u.get('name_full'), u.get('name')):
-            hit = by_name.get(_norm(n))
-            if hit:
-                out[uex_id] = hit
-                break
+        names = [n for n in (_norm(u.get('name_full')), _norm(u.get('name'))) if n]
+        uuid = u.get('uuid') if u.get('uuid') in master_names else None
+        named = next((by_name[n] for n in names if n in by_name), None)
+        if uuid and (not named or master_names[uuid] & set(names)):
+            out[uex_id] = uuid
+        elif named:
+            out[uex_id] = named
     return out
 
 

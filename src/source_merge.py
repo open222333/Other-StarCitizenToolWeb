@@ -174,8 +174,11 @@ def _vehicle_sources(db) -> dict:
     for d in db['ship_loadout_master'].find({}, {'cargo': 1, 'crew': 1, 'mass': 1, 'size': 1}):
         sc[d['_id']] = {'cargo_capacity_scu': _num(d.get('cargo')), 'crew_max': _num(d.get('crew')),
                         'mass_hull': _num(d.get('mass')), 'size_class': _num(d.get('size'))}
-    for d in db['uex_vehicles'].find({'uuid': {'$nin': [None, '']}}, {'uuid': 1, 'scu': 1, 'crew': 1, 'mass': 1}):
-        uex[d['uuid']] = {'cargo_capacity_scu': _num(d.get('scu')), 'crew_max': _crew_max(d.get('crew')),
+    # UEX 的 uuid 可能填成別艘的，用價格那邊的對應（同步途中不走快取）
+    from src.models.uex_vehicle_price import _vehicle_links
+    links = _vehicle_links()
+    for d in db['uex_vehicles'].find({'uuid': {'$nin': [None, '']}}, {'id': 1, 'uuid': 1, 'scu': 1, 'crew': 1, 'mass': 1}):
+        uex[links.get(str(d.get('id', d['_id'])), d['uuid'])] = {'cargo_capacity_scu': _num(d.get('scu')), 'crew_max': _crew_max(d.get('crew')),
                           'mass_hull': _num(d.get('mass'))}
     return {'rsi': rsi, 'openhangar': oh, 'scunpacked': sc, 'uex': uex}
 

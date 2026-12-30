@@ -164,3 +164,28 @@ def test_price_sorts_and_rent_range(client, auth_headers, app):
     ids, total = order('sort_by=auec&limit=1&offset=1')
     assert total == 3
     assert order('rent_max=20000')[0] == ['uuid-aurora']
+
+
+def test_wrong_uex_uuid_uses_name(app):
+    """UEX 把 uuid 填成別艘的（Guardian MX 用了 Guardian QI 的 uuid）：名稱對得上另一艘時以名稱為準；
+    名稱對不到的照 uuid；同名時用現行的那筆。"""
+    from src.mongo import get_db
+    from src.models import uex_vehicle_price as P
+    from src.source_merge import _vehicle_sources
+    db = get_db()
+    db['vehicle_master'].insert_many([
+        {'_id': 'old-mx', 'name': 'Guardian MX', 'is_current': False},
+        {'_id': 'qi', 'name': 'Guardian QI', 'manufacturer_name': 'Mirai', 'is_current': True},
+        {'_id': 'mx', 'name': 'Guardian MX', 'manufacturer_name': 'Mirai', 'is_current': True},
+        {'_id': 'pr', 'name': 'Prowler', 'is_current': True},
+    ])
+    db['uex_vehicles'].insert_many([
+        {'_id': '239', 'id': 239, 'uuid': 'qi', 'name': 'Guardian QI', 'name_full': 'Mirai Guardian QI', 'scu': 1},
+        {'_id': '257', 'id': 257, 'uuid': 'qi', 'name': 'Guardian MX', 'name_full': 'Mirai Guardian MX', 'scu': 2},
+        {'_id': '300', 'id': 300, 'uuid': 'pr', 'name': 'Prowler (renamed)', 'name_full': 'Esperia Prowler (renamed)'},
+    ])
+    db['uex_vehicles_purchases'].insert_one({'_id': '257:148', 'id_vehicle': 257, 'id_terminal': 148, 'price_buy': 7408800})
+    assert P._vehicle_links() == {'239': 'qi', '257': 'mx', '300': 'pr'}
+    assert set(P.summary_map()) == {'mx'}
+    uex = _vehicle_sources(db)['uex']
+    assert uex['qi']['cargo_capacity_scu'] == 1 and uex['mx']['cargo_capacity_scu'] == 2
