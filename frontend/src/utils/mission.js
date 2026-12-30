@@ -116,3 +116,7 @@ export function missionFlags(m) {
   if (isWorkInProgress(m)) out.push({ label: '開發中', title: '上游標記為開發中，遊戲裡不一定接得到' })
   return out
 }
+
+/** 「發佈狀態」篩選（玩家頁、後台任務共用；'' 全部，後端 GET /mission/?released=） */
+export const RELEASE_OPTIONS = [{ value: '1', label: '已發佈' }, { value: '0', label: '未發佈' }]
+export const releaseFromUrl = v => (RELEASE_OPTIONS.some(o => o.value === v) ? v : '')

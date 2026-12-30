@@ -34,6 +34,7 @@ def list_missions():
       - {in: query, name: star_system,   type: string,  description: "星系，可重複帶多個"}
       - {in: query, name: faction_uuid,  type: string,  description: "勢力 uuid，可重複帶多個"}
       - {in: query, name: legality,      type: string,  description: "legal／illegal，可重複帶"}
+      - {in: query, name: released,      type: string,  description: "發佈狀態：0 = 只看 Wiki 標記未發佈的、1 = 只看已發佈的（空＝全部）"}
       - {in: query, name: has_blueprints, type: integer, description: "1 = 只看會給藍圖的"}
       - {in: query, name: has_reward,    type: integer, description: "1 = 只看有固定報酬金額的"}
       - {in: query, name: rep_scope,     type: string,  description: "完成後給的聲望種類（reputation_gained.scope），可重複帶多個"}
@@ -61,6 +62,7 @@ def list_missions():
         star_systems=multi_arg('star_system'),
         faction_uuids=multi_arg('faction_uuid'),
         legality=multi_arg('legality'),
+        released=request.args.get('released') or '',
         has_blueprints=request.args.get('has_blueprints') == '1',
         has_reward=request.args.get('has_reward') == '1',
         rep_scopes=multi_arg('rep_scope'),

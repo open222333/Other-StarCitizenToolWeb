@@ -64,7 +64,7 @@ class Mission:
 
     @classmethod
     def _filter(cls, *, query: str = '', reward_scopes=None, star_systems=None,
-                faction_uuids=None, legality=None, has_blueprints: bool = False, has_reward: bool = False,
+                faction_uuids=None, legality=None, released: str = '', has_blueprints: bool = False, has_reward: bool = False,
                 missing_zh: bool = False, mission_id: str = '', blueprint_uuid: str = '',
                 rep_scopes=None, rep_min=None, rep_max=None, standings=None,
                 visible_only: bool = False, visibility=None) -> dict:
@@ -88,6 +88,10 @@ class Mission:
         wants = {v for v in legal if v in ('legal', 'illegal')}
         if len(wants) == 1:
             filt['illegal'] = wants == {'illegal'}
+        if released in ('0', '1'):
+            # 發佈狀態：'0'＝Wiki 標記未發佈（跟 is_unreleased 同一套規則）、'1'＝其他的
+            unreleased = [{'released': False}, {'released': None, 'not_for_release': True}]
+            filt['$and'] = [*filt.get('$and', []), {'$or' if released == '0' else '$nor': unreleased}]
         if has_blueprints:
             filt['has_blueprints'] = True
         if has_reward:

@@ -563,6 +563,10 @@
               <MultiSelectFilter id="ms-filter-legal" v-model="msFilter.legality" :options="MS_LEGALITY_OPTIONS"
                 label="合法性" placeholder="全部" block />
             </div>
+            <div class="col-12 col-md-3">
+              <label class="form-label small fw-semibold mb-1" for="ms-filter-release">發佈狀態</label>
+              <SfChoice id="ms-filter-release" v-model="msFilter.release" :options="RELEASE_OPTIONS" label="發佈狀態" />
+            </div>
             <!-- 聲望：完成後給的聲望種類、得到的聲望數量、聲望門檻（接任務要到哪個階級；「沒有門檻」＝誰都能接） -->
             <div class="col-6 col-md-3">
               <label class="form-label small fw-semibold mb-1" for="ms-filter-repscope">聲望種類</label>
@@ -720,6 +724,8 @@
 </template>
 
 <script setup>
+import SfChoice from '@/components/SfChoice.vue'
+import { RELEASE_OPTIONS, releaseFromUrl } from '@/utils/mission'
 import { zhEnLabel } from '@/utils/navFormat'
 import { toast } from '@/utils/toast'
 import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
@@ -1587,7 +1593,7 @@ function openFactionRep(f) {
   factionRepOpen.value = true
 }
 const MS_LEGALITY_OPTIONS = [{ value: 'legal', label: '合法' }, { value: 'illegal', label: '違法' }]
-const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: true, hasReward: false,
+const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], release: '', hasBlueprints: true, hasReward: false,
   repScopes: [], standings: [], rep: { min: '', max: '' } })
 const msFacets = ref(withFacetDefaults())
 // 聲望篩選：種類、門檻（選了勢力時只列那幾個勢力有的）、得到的聲望範圍（utils/missionRepFilter.js，後台任務資料庫共用）
@@ -1610,11 +1616,11 @@ const zhOption = (domain, en) => { const zh = translate(domain, en); return { va
 const msScopeOptions = computed(() => msFacets.value.reward_scopes.map(s => zhOption('mission_type', s)))
 const msSystemOptions = computed(() => msFacets.value.star_systems.map(s => zhOption('location', s)))
 const msSheetCount = computed(() => msFilter.scopes.length + msFilter.systems.length + msFilter.factions.length
-  + msFilter.legality.length + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0)
+  + msFilter.legality.length + (msFilter.release ? 1 : 0) + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0)
   + msFilter.repScopes.length + msFilter.standings.length + (msFilter.rep.min !== '' || msFilter.rep.max !== '' ? 1 : 0))
 const msFilterActive = computed(() => !!msFilter.q.trim() || msSheetCount.value > 0)
 function clearMsFilter() {
-  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], hasBlueprints: false, hasReward: false,
+  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], release: '', hasBlueprints: false, hasReward: false,
     repScopes: [], standings: [], rep: { min: '', max: '' } })
 }
 let msFacetsLoaded = false
@@ -1812,12 +1818,13 @@ useUrlSync('dm_', {
   read(q) {
     Object.assign(msFilter, {
       q: urlStr(q.q), scopes: urlArr(q.t), systems: urlArr(q.sys), factions: urlArr(q.fac), legality: urlArr(q.legal),
+      release: releaseFromUrl(q.rel),
       hasBlueprints: urlBool(q.bp, true), hasReward: urlBool(q.reward), repScopes: urlArr(q.rs), standings: urlArr(q.st),
       rep: q.rep ? rangeIn(q.rep) : { min: '', max: '' },
     })
   },
   write: () => ({
-    q: msFilter.q.trim(), t: msFilter.scopes, sys: msFilter.systems, fac: msFilter.factions, legal: msFilter.legality,
+    q: msFilter.q.trim(), t: msFilter.scopes, sys: msFilter.systems, fac: msFilter.factions, legal: msFilter.legality, rel: msFilter.release,
     bp: boolOff(msFilter.hasBlueprints, true), reward: msFilter.hasReward, rs: msFilter.repScopes, st: msFilter.standings,
     rep: rangeOut(msFilter.rep),
   }),

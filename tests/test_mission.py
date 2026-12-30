@@ -829,3 +829,21 @@ def test_version_snapshots_keep_recent(monkeypatch):
     assert scdata_sync._prune_versions(col, 5) == 4
     assert sorted(col.distinct('game_version')) == ['4.2', '4.3', '4.4', '4.5', '4.6']
     assert scdata_sync._prune_versions(col, 5) == 0
+
+
+def test_release_filter(client, auth_headers, missions):
+    """發佈狀態篩選跟 is_unreleased 同一套規則；可以跟其他條件一起用。"""
+    from src.models.mission import is_unreleased
+    _insert_mission('u1', 'Hidden One', released=False)
+    _insert_mission('u2', 'Hidden Two', not_for_release=True)
+    _insert_mission('r1', 'Released', released=True, not_for_release=True, reward_min=100)
+
+    def ids(qs):
+        rows = client.get(f'/mission/?{qs}', headers=auth_headers).get_json()['data']
+        return {r['_id'] for r in rows}
+    assert ids('released=0') == {'u1', 'u2'}
+    assert ids('released=1') == {'m1', 'm2', 'm3', 'r1'}
+    assert ids('released=1&has_reward=1') == {'r1'}
+    assert ids('released=x') == ids('')
+    docs = {d['_id'] for d in get_db()['mission_master'].find({'is_current': True}) if is_unreleased(d)}
+    assert docs == ids('released=0')

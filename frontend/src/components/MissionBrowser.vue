@@ -1,7 +1,7 @@
 <!--
   玩家頁「任務」分頁的任務列表（唯讀，mission_master）。
 
-  條件全部來自分頁頂端的共用搜尋卡（filters：{ q, scopes, systems, factions, legality, hasBlueprints, hasReward,
+  條件全部來自分頁頂端的共用搜尋卡（filters：{ q, scopes, systems, factions, legality, release, hasBlueprints, hasReward,
   repScopes（聲望種類）, standings（聲望門檻，__none__＝沒有門檻）, rep（得到的聲望 { min, max }）}），
   走後端分頁／排序（GET /mission/，玩家 token 只看得到玩家頁面顯示的）。
   欄位：任務、類型、勢力、星系、報酬、聲望異動（每個勢力一行）、冷卻時間（秒數換成中文時間）、藍圖。
@@ -125,7 +125,7 @@ const props = defineProps({
   fetcher: { type: Function, required: true },
   /** 分頁第一次變成可見才載入 */
   active: { type: Boolean, default: true },
-  /** 共用搜尋卡的條件 { q, scopes, systems, factions, legality, hasBlueprints } */
+  /** 共用搜尋卡的條件 { q, scopes, systems, factions, legality, release, hasBlueprints } */
   filters: { type: Object, required: true },
   /** 我的藍圖的 blueprint_uuid（預設可用的視同已登記） */
   registeredUuids: { type: Array, default: () => [] },
@@ -198,6 +198,7 @@ async function reload(newOffset = 0) {
     star_system: f.systems || [],
     faction_uuid: f.factions || [],
     legality: f.legality || [],
+    released: f.release || '',
     has_blueprints: f.hasBlueprints ? 1 : '',
     has_reward: f.hasReward ? 1 : '',
     rep_scope: f.repScopes || [],

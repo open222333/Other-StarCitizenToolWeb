@@ -36,6 +36,10 @@
         <MultiSelectFilter id="mission-legality" :model-value="legality" label="合法性" :options="LEGALITY_OPTIONS" block placeholder="全部"
           @update:model-value="v => { legality = v; reload(0) }" />
       </AdminSearchField>
+      <AdminSearchField label="發佈狀態" for-id="mission-release" col="col-6 col-md-3 col-xl">
+        <SfChoice id="mission-release" :model-value="release" :options="RELEASE_OPTIONS" label="發佈狀態"
+          @update:model-value="v => { release = v; reload(0) }" />
+      </AdminSearchField>
       <!-- 聲望：跟玩家頁資料庫 › 任務一樣（utils/missionRepFilter.js）；選了勢力時種類／門檻只列那幾個勢力有的 -->
       <AdminSearchField label="聲望種類" for-id="mission-repscope">
         <MultiSelectFilter id="mission-repscope" :model-value="repScopes" label="聲望種類" :options="repScopeOpts" searchable block placeholder="全部"
@@ -190,7 +194,7 @@ import { useTableSort } from '@/composables/useTableSort'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 import { adminPath } from '@/router'
-import { cooldownLabel, fmtChance, fmtInt, missionFlags, missionSystemPair, missionTypePair, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
+import { RELEASE_OPTIONS, cooldownLabel, fmtChance, fmtInt, missionFlags, missionSystemPair, missionTypePair, releaseFromUrl, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
 import { repFactions } from '@/utils/repLabel'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
 
@@ -219,6 +223,7 @@ const scopes = ref([])
 const systems = ref([])
 const factions = ref([])
 const legality = ref([])
+const release = ref('')
 const hasBlueprints = ref(false)
 const missingZh = ref(false)
 const playerVisible = ref('')
@@ -251,7 +256,7 @@ const factionOptions = computed(() => facets.value.factions.map(f => ({
 })))
 
 const hasActiveFilters = computed(() => !!query.value.trim() || scopes.value.length > 0
-  || systems.value.length > 0 || factions.value.length > 0 || legality.value.length > 0
+  || systems.value.length > 0 || factions.value.length > 0 || legality.value.length > 0 || !!release.value
   || hasBlueprints.value || missingZh.value || !!playerVisible.value || !!onlyId.value
   || hasReward.value || repScopes.value.length > 0 || standings.value.length > 0 || rep.value.min !== '' || rep.value.max !== '')
 
@@ -269,6 +274,7 @@ const urlState = useAdminUrlState('ms_', {
     scopes.value = urlArr(q.scope)
     factions.value = urlArr(q.fac)
     systems.value = urlArr(q.sys)
+    release.value = releaseFromUrl(q.rel)
     legality.value = urlArr(q.leg).filter(v => LEGALITY_OPTIONS.some(o => o.value === v))
     repScopes.value = urlArr(q.rscope)
     standings.value = urlArr(q.stand)
@@ -290,6 +296,7 @@ const urlState = useAdminUrlState('ms_', {
     fac: factions.value,
     sys: systems.value,
     leg: legality.value,
+    rel: release.value,
     rscope: repScopes.value,
     stand: standings.value,
     rep: rangeOut(rep.value),
@@ -315,6 +322,7 @@ async function reload(newOffset = 0) {
     star_system: systems.value,
     faction_uuid: factions.value,
     legality: legality.value,
+    released: release.value,
     has_blueprints: hasBlueprints.value ? 1 : '',
     missing_zh: missingZh.value ? 1 : '',
     has_reward: hasReward.value ? 1 : '',
@@ -351,6 +359,7 @@ function resetFilters() {
   systems.value = []
   factions.value = []
   legality.value = []
+  release.value = ''
   hasBlueprints.value = false
   missingZh.value = false
   playerVisible.value = ''
