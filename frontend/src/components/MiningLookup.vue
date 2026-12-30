@@ -729,7 +729,7 @@ function locationsFor(group) {
   top: calc(100% + .25rem);
   left: 0;
   right: 0;
-  max-height: 16rem;
+  max-height: min(26rem, 60vh);
   overflow-y: auto;
   margin: 0;
   padding: .3rem;
@@ -740,7 +740,8 @@ function locationsFor(group) {
   box-shadow: 0 .5rem 1.2rem var(--sf-shadow);
 }
 .mining-echo__suggest-item {
-  padding: .4rem .6rem;
+  min-height: 44px;
+  padding: .65rem .7rem;
   border-radius: .3rem;
   cursor: pointer;
   color: var(--me-text);

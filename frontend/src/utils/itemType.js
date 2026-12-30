@@ -3,6 +3,7 @@
 // 後端 src/sc_zh.py 的 item_type_zh／item_sub_type_zh），透過 utils/translations.js 查。
 import { reactive } from 'vue'
 import { loadTranslations, translate } from '@/utils/translations'
+import { armorSetOptions, TYPE_SEP } from '@/utils/typeFilter'
 
 export function loadItemTypeZh(types = [], subTypes = []) {
   if (types.length) loadItemTypeGroups()
@@ -81,10 +82,10 @@ export function itemTypeLabel(type, subType) {
 
 /** 類型＋子類型的多選選項（物品資料的類型細分，例如 個人武器 › 附件 › 瞄具）。
  *  tree：GET /item/types?with_sub=1 的 [{type, sub_types}]。子類型的值是「類型/子類型」（後端 list_all 認得），
- *  緊接在父類型後面（MultiSelectFilter 的 parent）；同群組內依中文排序。 */
-export const TYPE_SEP = '/'
-export function itemTypeTreeOptions(tree) {
-  const tops = (tree || []).map(n => ({ n, opt: itemTypeOption(n.type) }))
+ *  緊接在父類型後面（MultiSelectFilter 的 parent）；同群組內依中文排序。護甲另外有「整套 重／中／輕」快選。
+ *  optionOf：類型代碼 → 選項（藍圖的類型名稱用自己的翻譯，見 utils/blueprintOutputType.js）。 */
+export function itemTypeTreeOptions(tree, optionOf = itemTypeOption) {
+  const tops = (tree || []).map(n => ({ n, opt: optionOf(n.type) }))
     .sort((a, b) => (a.opt.groupIndex ?? 0) - (b.opt.groupIndex ?? 0) || a.opt.label.localeCompare(b.opt.label, 'zh-Hant'))
   const out = []
   for (const { n, opt } of tops) {
@@ -95,5 +96,5 @@ export function itemTypeTreeOptions(tree) {
     }).sort((a, b) => a.label.localeCompare(b.label, 'zh-Hant'))
     out.push(...subs)
   }
-  return out
+  return [...armorSetOptions(out, w => itemSubTypeZh(w) || w), ...out]
 }

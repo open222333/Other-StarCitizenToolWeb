@@ -171,6 +171,7 @@ class Inventory:
                 'item_name': {'$ifNull': ['$item.name', '$item_id']},
                 'item_name_zh': '$item.name_zh',
                 'item_type': '$item.type',
+                'item_sub_type': '$item.sub_type',
                 # 舊 patch 移除的物品要標出來提醒使用者
                 'item_retired': {'$eq': [{'$ifNull': ['$item.is_current', True]}, False]},
                 'total_uscu': {'$multiply': [

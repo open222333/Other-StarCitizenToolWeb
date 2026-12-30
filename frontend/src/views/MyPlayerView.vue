@@ -687,7 +687,7 @@
 
   <!-- 倉庫 › 新增／異動（跳出視窗：地點 → 物品 → 數量） -->
   <StockWizard v-if="stockWizardMounted" ref="stockWizardInst" :fetcher="playerAuth.playerFetch" :locations="locations" :loc-label="locLabel"
-    :loc-zh="locZh" :home-location="homeLocation" :history="history" :type-options="itemTypeOptions"
+    :loc-zh="locZh" :home-location="homeLocation" :history="history" :type-options="itemTypeTreeOpts"
     :dismantle-options="dismantleOptions" @done="onStockDone" />
   <BlueprintQualityModal v-if="bpQualityMounted" ref="bpQualityInst" :fetcher="playerAuth.playerFetch" />
   <BlueprintMissionsModal v-if="bpMissionsMounted" ref="bpMissionsInst" :fetcher="playerAuth.playerFetch"
@@ -748,7 +748,7 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { loadLocationAreas } from '@/utils/locationArea'
 import { useLazyComponent } from '@/composables/useLazyComponent'
 import SfModal from '@/components/SfModal.vue'
-import { itemTypeOption, itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
+import { itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { copyText } from '@/utils/clipboard'
 import { getJson } from '@/utils/getJson'
@@ -794,7 +794,7 @@ const PlayerHoldersSearch = defineAsyncComponent(() => import('@/components/Play
 const FleetImport = defineAsyncComponent(() => import('@/components/FleetImport.vue'))
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
-import { blueprintTypeLabel, blueprintTypeOptions as blueprintTypeOptionsOf } from '@/utils/blueprintOutputType'
+import { blueprintTypeLabel, blueprintTypeOptions as blueprintTypeOptionsOf, loadBlueprintTypeZh } from '@/utils/blueprintOutputType'
 import { dismantleHits } from '@/utils/blueprintMaterial'
 import { manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 // 地點中文：跟全站一樣查資料庫的翻譯（utils/translations.js），不在前端放對照表
@@ -1218,7 +1218,7 @@ function loadForTab(tab, sub) {
   }
   if (pane === 'warehouse') ensureLocations()
   // 倉庫搜尋卡的「物品類型」「拆解材料」選項
-  if (pane === 'warehouse' && !itemTypes.value.length) loadItemTypes()
+  if (pane === 'warehouse' && !itemTypeTree.value.length) loadItemTypeTree()
   if (pane === 'warehouse' && !dismantleMaterials.value.length) loadDismantleMaterials()
   // 倉庫的庫存紀錄（紀錄區塊、篩選選項、新增視窗的「最近用過」都用它）：進倉庫才載
   if (pane === 'warehouse' && !historyLoaded.value) loadHistory()
@@ -1443,21 +1443,8 @@ async function loadLocations() {
 }
 
 // ── 「查詢」頁分頁篩選欄位要用的類型清單（各自進分頁時才載，見 loadForTab）──
-const itemTypes = ref([])
-async function loadItemTypes() {
-  const res = await playerAuth.playerFetch('/item/types')
-  if (!res) return
-  const data = await res.json().catch(() => null)
-  if (res.ok && data?.success) {
-    itemTypes.value = data.data || []
-    loadItemTypeZh(itemTypes.value)
-  }
-}
-// 物品類型選項：中文（代碼），依中文排序（倉庫共用搜尋卡、查詢持有資訊 › 持有物品）
-const itemTypeOptions = computed(() => itemTypes.value.map(itemTypeOption)
-  .sort((a, b) => a.label.localeCompare(b.label, 'zh-Hant')))
-
-// 資料庫 › 物品：類型再細分到子類型（例如 個人武器 › 附件 › 瞄具），值是「類型」或「類型/子類型」
+// 物品類型選項（資料庫 › 物品、查詢持有資訊、倉庫、新增／異動共用）：類型再細分到子類型
+// （例如 個人武器 › 附件 › 瞄具），值是「類型」或「類型/子類型」
 const itemTypeTree = ref([])
 async function loadItemTypeTree() {
   const res = await playerAuth.playerFetch('/item/types?with_sub=1')
@@ -1471,10 +1458,13 @@ const itemTypeTreeOpts = computed(() => itemTypeTreeOptions(itemTypeTree.value))
 
 const blueprintOutputTypes = ref([])
 async function loadBlueprintOutputTypes() {
-  const res = await playerAuth.playerFetch('/blueprint/master/types')
+  const res = await playerAuth.playerFetch('/blueprint/master/types?with_sub=1')
   if (!res) return
   const data = await res.json().catch(() => null)
-  if (res.ok && data?.success) blueprintOutputTypes.value = data.data || []
+  if (res.ok && data?.success) {
+    blueprintOutputTypes.value = data.data || []
+    loadBlueprintTypeZh(blueprintOutputTypes.value)
+  }
 }
 
 // 物品資料分頁自己的搜尋條件（名稱、類型、只看買得到、只看可拆解、拆解材料）
@@ -1841,7 +1831,7 @@ provide('myPlayerPage', {
   INVENTORY_SORT_OPTIONS, MY_BP_SORT_OPTIONS, MY_FLEET_SORT_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
   VEHICLE_ACQUIRE_OPTIONS, activePane, auecPerUsd, blueprintTypeLabel, blueprintTypeOptions, bpDataOpen,
   confirmDeleteKey, deletingKey, dismantleHits, fleetDataOpen, fleetImportOpen, fmtAuec, fmtAuecPerUsd,
-  fmtUsd, formatTs, historyOpen, isGuest, isPhone, itemTypeOptions, itemsBpActive, itemsVehActive, locLabel,
+  fmtUsd, formatTs, historyOpen, isGuest, isPhone, itemTypeTreeOpts, itemsBpActive, itemsVehActive, locLabel,
   locations, homeLocation, ensureLocations, afterWishlistStock, nameLabel, openBpMissions, playerAuth, scuLabel, searchBlueprintNames, stockWizardRef,
   vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel, warehouseDrawerOpen,
 })

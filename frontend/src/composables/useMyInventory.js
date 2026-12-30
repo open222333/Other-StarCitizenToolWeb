@@ -1,3 +1,4 @@
+import { typeMatches } from '@/utils/typeFilter'
 import { computed, reactive, ref, watch } from 'vue'
 import { matchArea } from '@/utils/locationArea'
 import { useTableSort } from '@/composables/useTableSort'
@@ -25,7 +26,7 @@ export function useMyInventory($p) {
     const q = f.q.trim().toLowerCase()
     return rows.filter(r =>
       (!q || [r.item_name, r.item_name_zh].some(t => (t || '').toLowerCase().includes(q)))
-      && (!f.types.length || f.types.includes(r.item_type))
+      && typeMatches(f.types, r.item_type, r.item_sub_type)
       && (!f.dismantle?.length || !!dismantleMap.value[r.item_id])
       && matchArea(r.location, f))
   }

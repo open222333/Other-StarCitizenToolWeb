@@ -18,7 +18,7 @@
   <!-- 倉庫 › 共用篩選：只有這一張，同時篩「物品庫存」跟展開的「庫存紀錄」 -->
   <InventoryFilterBar v-show="!isGuest && activePane === 'warehouse'"
     :rows="warehouseFilterRows" :known-locations="locations" :counts="warehouseFilterCounts" :loc-label="locLabel"
-    :type-options="itemTypeOptions" v-model:q="stockFilter.q" v-model:types="stockFilter.types"
+    :type-options="itemTypeTreeOpts" v-model:q="stockFilter.q" v-model:types="stockFilter.types"
     v-model:dismantle="stockFilter.dismantle" :dismantle-options="dismantleOptions"
     v-model:systems="stockFilter.systems"
     v-model:planets="stockFilter.planets" v-model:locations="stockFilter.locations" />
@@ -126,7 +126,7 @@ const {
   dismantleOptions,
 } = inject('myBlueprints')
 const {
-  stockWizardRef, historyOpen, isGuest, activePane, locations, locLabel, itemTypeOptions, formatTs, isPhone,
+  stockWizardRef, historyOpen, isGuest, activePane, locations, locLabel, itemTypeTreeOpts, formatTs, isPhone,
   INVENTORY_SORT_OPTIONS, dismantleHits, warehouseDrawerOpen,
 } = inject('myPlayerPage')
 </script>

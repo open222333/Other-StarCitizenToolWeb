@@ -275,7 +275,7 @@ import { urlArr, urlStr, useListUrl } from '@/composables/useUrlSync'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { adminPath } from '@/router'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
-import { blueprintTypeLabel, blueprintTypeOptions } from '@/utils/blueprintOutputType'
+import { blueprintTypeLabel, blueprintTypeOptions, loadBlueprintTypeZh } from '@/utils/blueprintOutputType'
 import { factionLabel, fmtChance, missionFlags, missionSystemLabel, missionTypeLabel, zhPair } from '@/utils/mission'
 import { craftDuration } from '@/utils/craftCalc'
 import { loadMaterialZh, materialLabel } from '@/utils/blueprintMaterial'
@@ -511,8 +511,11 @@ function resetFilters() {
 }
 
 async function loadTypes() {
-  const body = await getJson('/blueprint/master/types')
-  if (body?.success) types.value = body.data || []
+  const body = await getJson('/blueprint/master/types?with_sub=1')
+  if (body?.success) {
+    types.value = body.data || []
+    loadBlueprintTypeZh(types.value)
+  }
 }
 
 async function toggle(bp) {

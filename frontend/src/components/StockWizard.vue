@@ -55,7 +55,7 @@
                 placeholder="輸入或選擇地點…" autocomplete="off" @input="filterLocations" @focus="filterLocations"
                 @blur="closeLocations" @keydown.enter.prevent="location.trim() && (step = 2)">
               <ul v-if="locOpen" class="list-group position-absolute w-100 shadow-sm sw-dropdown">
-                <li v-for="loc in locResults" :key="loc" class="list-group-item list-group-item-action py-1 px-2"
+                <li v-for="loc in locResults" :key="loc" class="list-group-item list-group-item-action sw-dropdown__item"
                   @mousedown.prevent="pickLocation(loc)">{{ locLabel(loc) }}</li>
                 <li v-if="!locResults.length" class="list-group-item py-1 px-2 text-muted">沒有符合的地點</li>
               </ul>
@@ -190,7 +190,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import InventoryFilterBar from '@/components/InventoryFilterBar.vue'
 import ItemBulkPicker from '@/components/ItemBulkPicker.vue'
 import { useSheet } from '@/composables/useSheet'
-import { itemTypeOption, loadItemTypeZh } from '@/utils/itemType'
+import { itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
+import { typeMatches } from '@/utils/typeFilter'
 import { areaOf, areaOptions } from '@/utils/locationArea'
 
 const props = defineProps({
@@ -264,19 +265,16 @@ watch(enabledTypes, (v) => {
 const query = reactive({ q: '', dismantle: [] })
 const pickQuery = computed(() => ({ ...query, types: enabledTypes.value }))
 
-// 類型選單：玩家看得到的物品有出現的全部類型（GET /item/facets）
+// 類型選單：玩家看得到的物品有出現的全部類型＋子類型（GET /item/types?with_sub=1）
 const allTypes = ref(null)
 async function loadAllTypes() {
-  const res = await props.fetcher('/item/facets')
+  const res = await props.fetcher('/item/types?with_sub=1')
   const body = res?.ok ? await res.json().catch(() => null) : null
   if (!body?.success) return
-  const types = body.data.types || []
-  loadItemTypeZh(types)
-  allTypes.value = types
+  allTypes.value = body.data || []
+  loadItemTypeZh(allTypes.value.map(n => n.type), allTypes.value.flatMap(n => n.sub_types || []))
 }
-const byLabel = (a, b) => a.label.localeCompare(b.label, 'zh-Hant')
-const allTypeOptions = computed(() => (allTypes.value ? allTypes.value.map(itemTypeOption).sort(byLabel)
-  : props.typeOptions))
+const allTypeOptions = computed(() => (allTypes.value ? itemTypeTreeOptions(allTypes.value) : props.typeOptions))
 
 let keySeq = 0
 const picked = reactive([])
@@ -302,7 +300,7 @@ const recentItems = computed(() => {
   const seen = new Set()
   const out = []
   for (const h of props.history) {
-    if (!h.item_id || seen.has(h.item_id) || (h.item_type && !enabledTypes.value.includes(h.item_type))) continue
+    if (!h.item_id || seen.has(h.item_id) || (h.item_type && !typeMatches(enabledTypes.value, h.item_type, h.item_sub_type))) continue
     seen.add(h.item_id)
     out.push({ _id: h.item_id, name: h.item_name, name_zh: h.item_name_zh })
     if (out.length >= RECENT_MAX) break
@@ -476,7 +474,9 @@ defineExpose({ openNew, openAdjust })
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
   padding: .75rem 1rem; border-top: 1px solid var(--sf-border);
 }
-.sw-dropdown { z-index: 30; max-height: 240px; overflow-y: auto; }
+.sw-dropdown { z-index: 30; max-height: min(26rem, 60vh); overflow-y: auto; }
+.sw-dropdown__item { display: flex; align-items: center; min-height: 40px; padding: .35rem .7rem; }
+@media (pointer: coarse) { .sw-dropdown__item { min-height: 44px; } }
 .sw-dropdown .list-group-item { cursor: pointer; }
 .sw-muted { color: var(--sf-text-muted); }
 .sw-row {

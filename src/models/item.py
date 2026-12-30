@@ -78,10 +78,11 @@ class _MasterBase:
         if not ids:
             return {}
         rows = cls._col().find({'_id': {'$in': ids}},
-                               {'_id': 1, 'name': 1, 'name_zh': 1, 'type': 1, 'output_type': 1,
+                               {'_id': 1, 'name': 1, 'name_zh': 1, 'type': 1, 'sub_type': 1, 'output_type': 1,
                                 'is_available_by_default': 1, 'class_name': 1, 'output_class': 1})
         rows = cls._fill_zh(list(rows))
         return {r['_id']: {'name': r.get('name'), 'name_zh': r.get('name_zh'), 'type': r.get('type'),
+                           'sub_type': r.get('sub_type'),
                            'output_type': r.get('output_type'),
                            'is_available_by_default': r.get('is_available_by_default')}
                 for r in rows}
@@ -332,9 +333,9 @@ class ItemMaster(_MasterBase):
         filt: dict = {} if include_retired else {'is_current': True}
         if source in SOURCE_FILTERS:
             filt['_source'] = SOURCE_FILTERS[source]
-        types = _clean_list(types)
-        if types:
-            filt['type'] = {'$in': types}
+        tf = _type_filter(types)
+        if tf:
+            filt['$and'] = [tf]
         add_visibility_filter(filt, visible_only=visible_only)
 
         if (query or '').strip():
@@ -353,8 +354,8 @@ class ItemMaster(_MasterBase):
             if source in SOURCE_FILTERS:
                 fallback['_source'] = SOURCE_FILTERS[source]
             add_visibility_filter(fallback, visible_only=visible_only)
-            if types:
-                fallback['type'] = {'$in': types}
+            if tf:
+                fallback['$and'] = [tf]
             fallback['name_lower'] = {'$regex': escape_regex(query).lower()}
             rows = list(cls._col().find(fallback, cls.PROJECTION)
                         .sort('name', ASCENDING).limit(limit))
@@ -382,7 +383,7 @@ class ItemMaster(_MasterBase):
                 filt['_source'] = SOURCE_FILTERS[source]
             add_visibility_filter(filt, visible_only=visible_only)
             if _clean_list(types):
-                filt['type'] = {'$in': _clean_list(types)}
+                filt['$and'] = [*filt.get('$and', []), _type_filter(types)]
             for row in cls._col().find(filt, {**cls.PROJECTION, 'name_lower': 1}):
                 by_en.setdefault(row.pop('name_lower', None), row)
                 by_zh.setdefault(row.get('name_zh'), row)
@@ -489,18 +490,18 @@ class ItemMaster(_MasterBase):
 TYPE_SEP = '/'
 
 
-def _type_filter(values) -> dict:
+def _type_filter(values, type_field: str = 'type', sub_field: str = 'sub_type') -> dict:
     """物品類型篩選（多選取聯集）：值是「類型」或「類型/子類型」（例如 WeaponAttachment/IronSight＝附件裡的瞄具）。
-    資料庫 › 物品（list_all）跟查詢持有資訊 › 物品（ids_of_type）共用，兩邊的類型選項才會一樣。"""
+    物品列表、搜尋、貼上清單、查詢持有資訊共用，類型選項才會一樣；藍圖用 output_type／output_sub_type。"""
     values = _clean_list(values)
     whole = [t for t in values if TYPE_SEP not in t]
     pairs = [t.split(TYPE_SEP, 1) for t in values if TYPE_SEP in t]
     if pairs:
-        ors = [{'type': {'$in': whole}}] if whole else []
-        ors += [{'type': t, 'sub_type': st} for t, st in pairs]
+        ors = [{type_field: {'$in': whole}}] if whole else []
+        ors += [{type_field: t, sub_field: st} for t, st in pairs]
         return {'$or': ors}
     if whole:
-        return {'type': whole[0] if len(whole) == 1 else {'$in': whole}}
+        return {type_field: whole[0] if len(whole) == 1 else {'$in': whole}}
     return {}
 
 
@@ -1030,9 +1031,9 @@ class BlueprintMaster(_MasterBase):
             filt['_id'] = {'$in': list(only_ids)}
         if exclude_ids:
             filt.setdefault('_id', {})['$nin'] = list(exclude_ids)
-        types = _clean_list(output_type)
-        if types:
-            filt['output_type'] = types[0] if len(types) == 1 else {'$in': types}
+        tf = _type_filter(output_type, 'output_type', 'output_sub_type')
+        if tf:
+            filt['$and'] = [*filt.get('$and', []), tf]
         if available_only:
             filt['is_available_by_default'] = True
         elif exclude_available:
@@ -1160,6 +1161,20 @@ class BlueprintMaster(_MasterBase):
         return sorted(v for v in values if v)
 
     @classmethod
+    def output_type_tree(cls, visible_only: bool = False) -> list:
+        """產出物類型＋底下的子類型：[{type, sub_types}]（篩選值可用「類型/子類型」，跟 ItemMaster.type_tree 一樣）。
+        只有一種子類型的不列（例如 WeaponGun 全部是 Gun，細分沒有意義）。"""
+        filt = add_visibility_filter({'is_current': True, 'output_type': {'$nin': [None, '']}}, visible_only=visible_only)
+        tree: dict = {}
+        for row in cls._col().aggregate([{'$match': filt},
+                                         {'$group': {'_id': {'t': '$output_type', 's': '$output_sub_type'}}}]):
+            subs = tree.setdefault(row['_id'].get('t'), set())
+            st = row['_id'].get('s')
+            if st and st != 'UNDEFINED' and TYPE_SEP not in str(st):
+                subs.add(st)
+        return [{'type': t, 'sub_types': sorted(tree[t]) if len(tree[t]) > 1 else []} for t in sorted(tree)]
+
+    @classmethod
     def resolve_ids(cls, ids) -> dict:
         """一堆 uuid（可能是藍圖本身，也可能是產出物品）→ `{輸入的 uuid: 藍圖 uuid}`。
 
@@ -1194,8 +1209,7 @@ class BlueprintMaster(_MasterBase):
         if not types:
             return []
         rows = cls._col().find(
-            {'is_current': True,
-             'output_type': types[0] if len(types) == 1 else {'$in': types}}, {'_id': 1},
+            {'is_current': True, **_type_filter(types, 'output_type', 'output_sub_type')}, {'_id': 1},
         ).limit(max(1, min(limit, 5000)))
         return [r['_id'] for r in rows]
 

@@ -1082,7 +1082,7 @@ body > .scifi-page { display: contents; }
   box-shadow: var(--sf-popover-shadow);
 }
 .scifi-page .sf-popover .sf-popover__item {
-  display: block; width: 100%; padding: .35rem .55rem; border: 0; border-radius: .25rem;
+  display: block; width: 100%; min-height: 40px; padding: .5rem .7rem; border: 0; border-radius: .25rem;
   background: none; color: inherit; text-align: left; cursor: pointer;
 }
 .scifi-page .sf-popover .sf-popover__item:hover { background: var(--sf-popover-hover); }

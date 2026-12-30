@@ -28,7 +28,7 @@
             @input="onSearchInput" @keydown="onSearchKeydown" @blur="onSearchBlur">
 
           <ul v-if="showResults" :id="listId" class="list-group position-absolute w-100 shadow"
-            style="z-index: 20; max-height: 16rem; overflow-y: auto" role="listbox">
+            style="z-index: 20; max-height: min(26rem, 60vh); overflow-y: auto" role="listbox">
             <li v-if="searching" class="list-group-item small hint">搜尋中…</li>
             <li v-else-if="!results.length" class="list-group-item small hint">
               找不到符合的藍圖

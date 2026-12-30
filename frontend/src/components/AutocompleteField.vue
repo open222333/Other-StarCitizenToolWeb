@@ -160,7 +160,7 @@ function clear() {
 const rootEl = ref(null)
 const listEl = ref(null)
 const { style: floatStyle, themed: floatThemed } = useFloatingPanel(rootEl, listEl, showResults, {
-  maxHeight: 224, gap: 2, matchWidth: true, onAway: () => { showResults.value = false },
+  maxHeight: 416, gap: 2, matchWidth: true, onAway: () => { showResults.value = false },
 })
 function onDocClick(event) {
   if (showResults.value && rootEl.value && !rootEl.value.contains(event.target) && !listEl.value?.contains(event.target)) {
@@ -192,13 +192,15 @@ onBeforeUnmount(() => { document.removeEventListener('click', onDocClick); clear
   box-shadow: var(--sf-popover-shadow, 0 .4rem 1rem rgba(0, 0, 0, .18));
 }
 .autocomplete-field__item {
-  padding: .3rem .5rem;
+  min-height: 40px;
+  padding: .5rem .7rem;
   border-radius: .25rem;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+@media (pointer: coarse) { .autocomplete-field__item { min-height: 44px; padding-block: .65rem; } }
 .autocomplete-field__item:hover { background: var(--sf-popover-hover, var(--bs-tertiary-bg)); }
 .autocomplete-field__item.is-active { background: var(--sf-popover-active, rgba(var(--bs-primary-rgb), .14)); }
 .autocomplete-field__hint {

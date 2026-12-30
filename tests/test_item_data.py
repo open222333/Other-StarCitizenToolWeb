@@ -238,3 +238,25 @@ def test_player_item_facets_skip_placeholder_manufacturer(client, auth_headers, 
     ])
     codes = lambda h: {m['value'] for m in client.get('/item/facets', headers=h).get_json()['data']['manufacturers']}  # noqa: E731
     assert codes(player_headers) == {'ACOM'} and codes(auth_headers) == {'ACOM', 'PH'}
+
+
+def test_sub_type_filter_in_match_and_blueprints(client, auth_headers, items):
+    """貼上清單比對、藍圖列表的類型條件也支援「類型/子類型」；藍圖類型樹只有一種子類型的不細分。"""
+    def match(types):
+        got = client.post('/item/match', json={'names': ['Sniper X'], 'types': types}, headers=auth_headers)
+        return got.get_json()['data'][0]['item']
+    get_db()['item_master'].insert_one({'_id': 'sx', 'name': 'Sniper X', 'name_lower': 'sniper x', 'type': 'WeaponPersonal',
+                                        'sub_type': 'Sniper', 'is_current': True})
+    assert match(['WeaponPersonal/Sniper'])['_id'] == 'sx'
+    assert match(['WeaponPersonal'])['_id'] == 'sx'
+    assert match(['WeaponPersonal/Pistol']) is None
+
+    get_db()['blueprint_master'].insert_many([
+        {'_id': f'b-{sub}-{t}', 'name': f'{t} {sub}', 'output_type': t, 'output_sub_type': sub, 'is_current': True}
+        for t, sub in [('Char_Armor_Helmet', 'Heavy'), ('Char_Armor_Helmet', 'Light'), ('WeaponGun', 'Gun')]])
+    tree = client.get('/blueprint/master/types?with_sub=1', headers=auth_headers).get_json()['data']
+    assert tree == [{'type': 'Char_Armor_Helmet', 'sub_types': ['Heavy', 'Light']}, {'type': 'WeaponGun', 'sub_types': []}]
+    rows = client.get('/blueprint/master?output_type=Char_Armor_Helmet/Heavy&output_type=WeaponGun', headers=auth_headers).get_json()['data']
+    assert {r['_id'] for r in rows} == {'b-Heavy-Char_Armor_Helmet', 'b-Gun-WeaponGun'}
+    from src.models.item import BlueprintMaster
+    assert BlueprintMaster.uuids_of_type(['Char_Armor_Helmet/Light']) == ['b-Light-Char_Armor_Helmet']

@@ -118,7 +118,7 @@ onBeforeUnmount(() => { observer?.disconnect(); close() })
 }
 /* 選單裡的按鈕：一行一顆、整排寬、文字靠左（保留各自的底色） */
 .scifi-page .sf-rowact__menu > .btn {
-  display: flex; align-items: center; width: 100%; min-height: 36px; margin: 0 !important;
+  display: flex; align-items: center; width: 100%; min-height: 40px; margin: 0 !important;
   justify-content: flex-start; text-align: left; white-space: nowrap;
 }
 @media (pointer: coarse) {

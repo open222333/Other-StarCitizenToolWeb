@@ -294,10 +294,14 @@ def master_output_types():
     tags: [Blueprint]
     security:
       - Bearer: []
+    parameters:
+      - {in: query, name: with_sub, type: integer, description: "1＝連子類型一起回：[{type, sub_types}]（output_type 篩選值可用「類型/子類型」）"}
     responses:
       200:
         description: 成功
     """
+    if request.args.get('with_sub') == '1':
+        return jsonify({'success': True, 'data': BlueprintMaster.output_type_tree(visible_only=not viewer_sees_hidden())})
     return jsonify({'success': True, 'data': BlueprintMaster.output_types(visible_only=not viewer_sees_hidden())})
 
 

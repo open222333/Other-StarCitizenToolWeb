@@ -59,6 +59,7 @@ def list_my_blueprints():
             'name': master.get('name'),
             'name_zh': master.get('name_zh'),
             'output_type': master.get('output_type'),
+            'output_sub_type': master.get('output_sub_type'),
             'output_type_label': master.get('output_type_label'),
             'craft_time_label': master.get('craft_time_label'),
             'craft_time_seconds': master.get('craft_time_seconds'),

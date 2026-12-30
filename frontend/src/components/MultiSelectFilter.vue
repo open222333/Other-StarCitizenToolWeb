@@ -14,6 +14,9 @@
   子項目要緊接在父選項後面；勾了父選項＝整類都要，子項目顯示為已勾、不能單獨取消（勾父選項時會清掉已勾的子項目）。
   搜尋時子項目符合也會帶出它的父選項；群組標題整組勾選只勾父選項。
 
+  快選：{value, label, preset, short, members: [選項 value…]} 不是真的選項，點一下一起勾／取消 members
+  （例如個人護甲「整套 重型」＝頭盔、軀幹、手臂、腿部的重型），排在所屬群組標題下面，同一個 preset 排成一列。
+
   已選時欄位右側有一顆 ×（清除已選），不用打開下拉就能清掉。
 
   選項少（block 模式、1～4 個、沒有分組與子項目）時不做下拉：選項直接排成一列按鈕，點一下選、再點取消，可以複選
@@ -48,30 +51,38 @@
     <div v-if="open" :class="{ 'scifi-page': floatThemed }">
     <div ref="panelEl" class="multi-select-filter__panel" :class="{ 'multi-select-filter__panel--block': block }"
       :style="floatStyle" role="listbox" :aria-label="label">
-      <input v-if="searchable" ref="searchEl" v-model="query" type="search"
-        class="form-control form-control-sm mb-1" :aria-label="`篩選${label}選項`">
+      <div v-if="searchable" class="multi-select-filter__search">
+        <input ref="searchEl" v-model="query" type="search"
+        class="form-control form-control-sm" :aria-label="`篩選${label}選項`">
+      </div>
       <div v-if="!visibleOptions.length" class="small hint px-2 py-2">沒有選項</div>
       <!-- 選項有 group 時分段：群組標題可整組勾選（部分勾選時顯示半選） -->
       <template v-for="g in visibleGroups" :key="g.key">
         <label v-if="g.label" class="multi-select-filter__item multi-select-filter__group">
           <input
-            type="checkbox" class="form-check-input me-1"
+            type="checkbox" class="form-check-input"
             :checked="groupState(g) === 'all'" :indeterminate="groupState(g) === 'some'"
             @change="toggleGroup(g, $event.target.checked)"
           >
-          <span class="small fw-semibold">{{ g.label }}</span>
-          <span class="small ms-1 multi-select-filter__count">{{ g.options.length }}</span>
+          <span class="fw-semibold">{{ g.label }}</span>
+          <span class="ms-1 multi-select-filter__count">{{ g.options.length }}</span>
         </label>
+        <div v-for="row in presetRows(g)" :key="row.name" class="multi-select-filter__presets sf-pills" role="group" :aria-label="row.name">
+          <span>{{ row.name }}</span>
+          <button v-for="p in row.items" :key="p.value" type="button" class="sf-pill multi-select-filter__preset"
+            :class="{ active: presetOn(p) }" :aria-pressed="presetOn(p) ? 'true' : 'false'" :aria-label="p.label"
+            :disabled="presetImplied(p)" @click="togglePreset(p)">{{ p.short }}</button>
+        </div>
         <label v-for="opt in g.options" :key="opt.value" class="multi-select-filter__item"
           :class="{ 'multi-select-filter__item--sub': g.label, 'multi-select-filter__item--child': opt.parent != null,
                     'is-implied': opt.parent != null && modelValue.includes(opt.parent) }">
           <input
-            type="checkbox" class="form-check-input me-1"
+            type="checkbox" class="form-check-input"
             :checked="modelValue.includes(opt.value) || (opt.parent != null && modelValue.includes(opt.parent))"
             :disabled="opt.parent != null && modelValue.includes(opt.parent)"
             @change="toggle(opt.value, $event.target.checked)"
           >
-          <span class="small">{{ opt.label }}</span>
+          <span>{{ opt.label }}</span>
         </label>
       </template>
     </div>
@@ -106,11 +117,13 @@ const searchEl = ref(null)
 const panelEl  = ref(null)
 const query    = ref('')
 const { style: floatStyle, themed: floatThemed } = useFloatingPanel(rootEl, panelEl, open, {
-  matchWidth: props.block, onAway: () => { open.value = false; query.value = '' },
+  maxHeight: 560, matchWidth: props.block, onAway: () => { open.value = false; query.value = '' },
 })
 
-const normalizedOptions = computed(() => props.options.map((o) =>
+const presetOptions = computed(() => props.options.filter(o => o?.members))
+const normalizedOptions = computed(() => props.options.filter(o => !o?.members).map((o) =>
   (o !== null && typeof o === 'object') ? o : { value: o, label: String(o) }))
+const parentOf = computed(() => new Map(normalizedOptions.value.map(o => [o.value, o.parent])))
 
 const inline = computed(() => props.block && !props.searchable && props.inlineMax > 0 && normalizedOptions.value.length > 0
   && normalizedOptions.value.length <= props.inlineMax
@@ -119,7 +132,8 @@ const inline = computed(() => props.block && !props.searchable && props.inlineMa
 const visibleOptions = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return normalizedOptions.value
-  const hit = o => `${o.label} ${o.value}`.toLowerCase().includes(q)
+  const presetMembers = new Set(presetOptions.value.filter(p => p.label.toLowerCase().includes(q)).flatMap(p => p.members))
+  const hit = o => `${o.label} ${o.value}`.toLowerCase().includes(q) || presetMembers.has(o.value)
   // 子項目符合時把父選項也帶出來（不然看不出是哪一類底下的）；父選項符合時子項目全部列出
   const keepParents = new Set(normalizedOptions.value.filter(o => o.parent != null && hit(o)).map(o => o.parent))
   const hitParents = new Set(normalizedOptions.value.filter(o => o.parent == null && hit(o)).map(o => o.value))
@@ -156,7 +170,31 @@ function toggleGroup(g, checked) {
   emit('update:modelValue', Array.from(next))
 }
 
-// 已選摘要：整組都選了就只寫群組名稱
+// 快選：全部 members 都勾了（或父選項已勾）＝選取中；父選項全部已勾時不能再點
+const impliedByParent = v => parentOf.value.get(v) != null && props.modelValue.includes(parentOf.value.get(v))
+const presetImplied = p => p.members.every(impliedByParent)
+const presetOn = p => p.members.every(v => props.modelValue.includes(v) || impliedByParent(v))
+function presetRows(g) {
+  const shown = new Set(g.options.map(o => o.value))
+  const rows = new Map()
+  for (const p of presetOptions.value) {
+    if ((p.group || '') !== g.label || !p.members.some(v => shown.has(v))) continue
+    if (!rows.has(p.preset)) rows.set(p.preset, { name: p.preset, items: [] })
+    rows.get(p.preset).items.push(p)
+  }
+  return [...rows.values()]
+}
+function togglePreset(p) {
+  const next = new Set(props.modelValue)
+  const on = presetOn(p)
+  for (const v of p.members) {
+    if (on) next.delete(v)
+    else if (!impliedByParent(v)) next.add(v)
+  }
+  emit('update:modelValue', Array.from(next))
+}
+
+// 已選摘要：整組都選了就只寫群組名稱，快選的項目都選了就寫快選名稱
 const selectedSummary = computed(() => {
   const byValue = new Map(normalizedOptions.value.map(o => [o.value, o.label]))
   const selected = new Set(props.modelValue)
@@ -167,6 +205,11 @@ const selectedSummary = computed(() => {
       parts.push(g.label)
       g.options.forEach(o => selected.delete(o.value))
     }
+  }
+  for (const p of presetOptions.value) {
+    if (!p.members.every(v => selected.has(v))) continue
+    parts.push(p.label)
+    p.members.forEach(v => selected.delete(v))
   }
   return [...parts, ...[...selected].map(v => byValue.get(v) ?? String(v))].join('、')
 })
@@ -261,8 +304,8 @@ onBeforeUnmount(() => {
 .multi-select-filter__panel {
   position: fixed;
   z-index: 1090;
-  min-width: 12rem;
-  max-width: min(18rem, calc(100vw - 16px));
+  min-width: 15rem;
+  max-width: min(24rem, calc(100vw - 16px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: .35rem;
@@ -280,18 +323,33 @@ onBeforeUnmount(() => {
 .multi-select-filter__item {
   display: flex;
   align-items: center;
-  padding: .25rem .35rem;
+  gap: .55rem;
+  min-height: 40px;
+  padding: .3rem .6rem;
+  font-size: var(--sf-fs-base, .9375rem);
   border-radius: .25rem;
   cursor: pointer;
   white-space: nowrap;
   color: inherit;
 }
+.multi-select-filter__item .form-check-input { flex: none; width: 1.2em; height: 1.2em; margin: 0; }
+/* 選項很多要捲動時，搜尋框留在最上面 */
+.multi-select-filter__search {
+  position: sticky; top: -.35rem; z-index: 1; margin: -.35rem -.35rem 0; padding: .35rem;
+  background: var(--bs-body-bg);
+}
+.multi-select-filter__search > input { min-height: 40px; }
+.multi-select-filter__presets { padding: .25rem .6rem .4rem 1.6rem; font-size: var(--sf-fs-base, .9375rem); }
+.multi-select-filter__preset { min-height: 36px; }
+@media (pointer: coarse) {
+  .multi-select-filter__item, .multi-select-filter__search > input, .multi-select-filter__preset { min-height: 44px; }
+}
 .multi-select-filter__group { margin-top: .2rem; border-top: 1px solid var(--bs-border-color); }
 .multi-select-filter__group:first-of-type { margin-top: 0; border-top: 0; }
-.multi-select-filter__item--sub { padding-left: 1.4rem; }
+.multi-select-filter__item--sub { padding-left: 1.6rem; }
 /* 子項目（例如物品類型「附件」底下的「瞄具」）再縮一層；父選項已勾時顯示為已含、不能單獨取消 */
-.multi-select-filter__item--child { padding-left: 2.2rem; }
-.multi-select-filter__item--sub.multi-select-filter__item--child { padding-left: 3rem; }
+.multi-select-filter__item--child { padding-left: 2.4rem; }
+.multi-select-filter__item--sub.multi-select-filter__item--child { padding-left: 3.4rem; }
 .multi-select-filter__item.is-implied { opacity: .6; cursor: default; }
 .multi-select-filter__count { opacity: .7; }
 .multi-select-filter__item:hover { background: var(--sf-popover-hover, var(--bs-tertiary-bg)); }

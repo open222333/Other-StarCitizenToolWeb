@@ -197,8 +197,8 @@ def test_fill_name_zh_on_read(app, seed_translations):
     ])
     assert ItemMaster.get('fav')['name_zh'] == '維克洛的人情'
     assert ItemMaster.names_by_ids(['fav', 'kept']) == {
-        'fav': {'name': 'Wikelo Favor', 'name_zh': '維克洛的人情', 'type': None, 'output_type': None, 'is_available_by_default': None},
-        'kept': {'name': 'Other', 'name_zh': '原本的中文', 'type': None, 'output_type': None, 'is_available_by_default': None}}
+        'fav': {'name': 'Wikelo Favor', 'name_zh': '維克洛的人情', 'type': None, 'sub_type': None, 'output_type': None, 'is_available_by_default': None},
+        'kept': {'name': 'Other', 'name_zh': '原本的中文', 'type': None, 'sub_type': None, 'output_type': None, 'is_available_by_default': None}}
     rows, _ = ItemMaster.list_all(ids=['fav'])
     assert rows[0]['name_zh'] == '維克洛的人情'
 

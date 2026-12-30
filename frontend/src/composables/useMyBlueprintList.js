@@ -1,3 +1,4 @@
+import { typeMatches } from '@/utils/typeFilter'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { loadTranslations } from '@/utils/translations'
@@ -87,7 +88,7 @@ export function useMyBlueprintList($p) {
     const q = rawQ.toLowerCase()
     if (!q && !types.length && !hasMissions) return visibleBlueprints.value
     return visibleBlueprints.value.filter(bp => {
-      if (types.length && !types.includes(bp.master?.output_type)) return false
+      if (!typeMatches(types, bp.master?.output_type, bp.master?.output_sub_type)) return false
       if (hasMissions && !bp.master?.mission_count) return false
       if (!q) return true
       return [bp.name, bp.master?.name, bp.master?.name_zh]
