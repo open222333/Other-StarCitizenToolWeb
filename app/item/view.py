@@ -13,7 +13,7 @@ import hashlib
 from flask import Blueprint, current_app, g, jsonify, make_response, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
-from app._shared import paging
+from app._shared import multi_arg, paging
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models import name_search
 from src.models.item import BlueprintMaster, CommodityMaster, ItemMaster, SyncRun, VehicleMaster
@@ -58,6 +58,9 @@ def list_items():
       - {in: query, name: item_class,        type: array, items: {type: string}, description: "組件類別（Civilian／Industrial／Military／Stealth／Competition），可重複帶多個"}
       - {in: query, name: source,            type: string,  description: "vehicle＝只看飛船組件、personal＝只看其他物品"}
       - {in: query, name: acquire,           type: array, items: {type: string}, description: "buy（UEX 有地方買得到）／sell（有地方收），可重複帶多個（取聯集）"}
+      - {in: query, name: buy_system,        type: array, items: {type: string}, description: "只看在這些星系買得到的，可重複帶多個（選項見 /item/buy-areas）；有帶購買地點條件時 uex_price 的購買價只算那裡的"}
+      - {in: query, name: buy_planet,        type: array, items: {type: string}, description: "只看在這些行星買得到的，可重複帶多個"}
+      - {in: query, name: buy_place,         type: array, items: {type: string}, description: "只看在這些地點買得到的，可重複帶多個"}
       - {in: query, name: dismantlable,      type: integer, description: "1 = 只看可拆解的物品（有藍圖且藍圖有拆解回收），每筆附 dismantle_hits（全部拆解回收）"}
       - {in: query, name: dismantle,         type: array, items: {type: string}, description: "拆解後會回收這些材料的物品（取聯集；見 /blueprint/master/dismantle-materials），每筆附 dismantle_hits"}
       - {in: query, name: player_visible,    type: integer, description: "後台用：1 = 只看玩家頁面顯示的、0 = 只看不顯示的"}
@@ -74,6 +77,11 @@ def list_items():
     hide = not viewer_sees_hidden()
     acquire = [a for a in request.args.getlist('acquire') if a in uex_item_price.ACQUIRE_FIELDS]
     ids = set(uex_item_price.item_ids_with(acquire)) if acquire else None
+    # 購買地點（星系／行星／地點，要在同一個終端符合）
+    area = [multi_arg(k)[:100] for k in ('buy_system', 'buy_planet', 'buy_place')]
+    bought = uex_item_price.bought_in(*area) if any(area) else None
+    if bought is not None:
+        ids = set(bought) if ids is None else ids & set(bought)
     # 依拆解材料找物品：拆解回收記在藍圖上（blueprint_master.dismantle_returns → output_item_uuid）
     dismantle = [m.strip() for m in request.args.getlist('dismantle') if m.strip()][:50]
     hits = BlueprintMaster.dismantle_by_item(dismantle, visible_only=hide) if dismantle else {}
@@ -123,6 +131,9 @@ def list_items():
     if request.args.get('with_prices') == '1':
         # 購買價 UEX 價格表沒有的再看 Wiki 內嵌的（uex_price.buy_source 'wiki'；收購價只有價格表有）
         uex_item_price.attach_summaries(rows, fallback=True)
+        if bought is not None:
+            for row in rows:
+                row['uex_price'] = {**(row.get('uex_price') or {'sell_max': None, 'sell_count': 0}), **bought[row['_id']]}
     # has_alt：有其他來源的不同值或同名的其他來源物品（玩家頁「更多 › 其他來源資料」，src/source_merge.py）
     from src import source_merge
     source_merge.attach_alt_flags('item', rows)
@@ -148,6 +159,22 @@ def item_facets():
     """
     return jsonify({'success': True, 'data': ItemMaster.facets(visible_only=not viewer_sees_hidden(),
                                                                 source=request.args.get('source', ''))})
+
+
+@app_item.route('/buy-areas', methods=['GET'])
+@public_api
+@limiter.limit(HEAVY_LIMIT)
+def item_buy_areas():
+    """買得到物品的「星系／行星／地點」（物品列表「購買地點」篩選的選項）。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: [{system, planet, place}]"
+    """
+    return jsonify({'success': True, 'data': uex_item_price.buy_areas()})
 
 
 @app_item.route('/search', methods=['GET'])

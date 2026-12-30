@@ -47,6 +47,13 @@
               <SfToggle :model-value="dismantlable" @update:model-value="$emit('update:dismantlable', $event)">只看可拆解</SfToggle>
             </div>
           </div>
+          <!-- 購買地點（物品資料用）：在選的星系／行星／地點買得到的物品 -->
+          <LocationAreaFilter v-if="buyAreas" :areas="buyAreas" col-class="col-12 col-sm-4 col-lg-3"
+            system-title="購買星系" planet-title="購買行星" location-title="購買地點"
+            :systems="systems" :planets="planets" :locations="locations"
+            @update:systems="$emit('update:systems', $event)"
+            @update:planets="$emit('update:planets', $event)"
+            @update:locations="$emit('update:locations', $event)" />
         </SfFilterSheet>
       </div>
 
@@ -95,7 +102,9 @@ const props = defineProps({
   dismantle:        { type: Array, default: () => [] },
   dismantleOptions: { type: Array, default: () => [] },
   showBuyable: { type: Boolean, default: false },
-  // 物品資料分頁、新增／異動挑物品用：沒有地點條件
+  // 購買地點的選項 [{ system, planet, place }]（GET /item/buy-areas）；null＝沒有這三欄。跟庫存地點共用 systems／planets／locations
+  buyAreas: { type: Array, default: null },
+  // 物品資料分頁、新增／異動挑物品用：沒有庫存地點條件
   showLocations: { type: Boolean, default: true },
 })
 

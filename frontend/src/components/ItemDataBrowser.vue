@@ -2,6 +2,7 @@
   玩家頁「物品 › 物品資料」：瀏覽物品主檔（item_master），唯讀。
 
   篩選用「物品資料」自己的搜尋卡（MyPlayerView 傳進 filters：{ q, types, buyable, dismantlable, dismantle }），
+  buySystems／buyPlanets／buyPlaces（購買地點）＝ buy_system／buy_planet／buy_place，最低價只算那裡的；
   dismantlable（「只看可拆解」）＝ dismantlable=1、dismantle（拆解材料）＝ dismantle=…，兩者都會附 dismantle_hits；名稱＋類型跟
   物品庫存同一組條件；buyable（「只看買得到」勾選，物品資料展開時才出現在搜尋卡上）＝ acquire=buy。
   資料是 GET /item/?with_prices=1（後端分頁，玩家只看得到「玩家頁面顯示」的物品），每筆帶 uex_price
@@ -159,6 +160,9 @@ async function reload(nextOffset = 0) {
   if (f.q) params.set('q', f.q)
   ;(f.types || []).forEach(v => params.append('type', v))
   if (f.buyable) params.append('acquire', 'buy')
+  ;(f.buySystems || []).forEach(v => params.append('buy_system', v))
+  ;(f.buyPlanets || []).forEach(v => params.append('buy_planet', v))
+  ;(f.buyPlaces || []).forEach(v => params.append('buy_place', v))
   ;(f.dismantle || []).forEach(v => params.append('dismantle', v))
   if (f.dismantlable) params.append('dismantlable', '1')
   for (const [k, v] of Object.entries(sort.params.value)) params.set(k, v)

@@ -29,7 +29,7 @@
         <SearchBox v-model="nameQuery" placeholder="輸入物品名稱" />
       </AdminSearchField>
       <!-- 星系／行星／位置三格（星系、行星由後端透過地點資料庫換成位置名稱） -->
-      <LocationAreaFilter location-title="位置" col-class="col-6 col-md-3 col-xl" :names="locationNames" :loc-label="locationLabel"
+      <LocationAreaFilter location-title="位置" col-class="admin-search__area" :names="locationNames" :loc-label="locationLabel"
         :systems="selectedSystems" :planets="selectedPlanets" :locations="selectedLocations"
         @update:systems="v => { selectedSystems = v; reload(0) }"
         @update:planets="v => { selectedPlanets = v; reload(0) }"

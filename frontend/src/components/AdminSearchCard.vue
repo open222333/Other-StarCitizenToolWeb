@@ -59,6 +59,11 @@ async function copySearchLink() {
   --sf-accent: var(--bs-primary); --sf-accent-rgb: var(--bs-primary-rgb); --sf-border: var(--bs-border-color);
 }
 .admin-search__fields { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-start; }
+/* LocationAreaFilter（一次放三格，不能包 AdminSearchField）：col-class="admin-search__area"，寬度同 AdminSearchField */
+.admin-search__fields :deep(.admin-search__area) { flex: 1 1 11rem; min-width: 10rem; max-width: 20rem; }
+.admin-search__fields :deep(.admin-search__area:has(> .sf-pills)) { flex: 0 0 auto; min-width: 0; max-width: none; }
+.admin-search__fields :deep(.admin-search__area .form-label) { display: block; font-size: .875rem; white-space: nowrap; }
+@media (max-width: 575.98px) { .admin-search__fields :deep(.admin-search__area) { flex-basis: 100%; max-width: none; } }
 .admin-search__foot {
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
   margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--bs-border-color-translucent);

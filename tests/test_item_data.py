@@ -260,3 +260,33 @@ def test_sub_type_filter_in_match_and_blueprints(client, auth_headers, items):
     assert {r['_id'] for r in rows} == {'b-Heavy-Char_Armor_Helmet', 'b-Gun-WeaponGun'}
     from src.models.item import BlueprintMaster
     assert BlueprintMaster.uuids_of_type(['Char_Armor_Helmet/Light']) == ['b-Light-Char_Armor_Helmet']
+
+
+def test_buy_area_filter(client, auth_headers, items):
+    """購買地點篩選（星系／行星／地點）：同一個終端要全部符合；價格只算所選地點；Wiki 內嵌購買價的也算。"""
+    db = get_db()
+    db['item_master_raw'].insert_many([
+        # b 價格表只有收購價：購買地點看內嵌的，終端查得到時用 uex_terminals 的地點名稱
+        {'_id': 'b', 'raw': {'uex_prices': {'purchase': [
+            {'price_buy': 500, 'terminal_id': 10, 'terminal_name': 'CM', 'starmap_location': {'name': 'Area 18', 'star_system_name': 'Stanton'}},
+            {'price_buy': 450, 'terminal_name': 'Ruin', 'starmap_location': {'name': 'Ruin Station', 'star_system_name': 'Pyro', 'parent_name': 'Pyro VI'}}]}}},
+        # a 價格表已有購買價：內嵌的不看
+        {'_id': 'a', 'raw': {'uex_prices': {'purchase': [
+            {'price_buy': 1, 'starmap_location': {'name': 'Ruin Station', 'star_system_name': 'Pyro', 'parent_name': 'Pyro VI'}}]}}},
+    ])
+    areas = client.get('/item/buy-areas', headers=auth_headers).get_json()['data']
+    assert areas == [{'system': 'Pyro', 'planet': 'Pyro VI', 'place': 'Ruin Station'},
+                     {'system': 'Stanton', 'planet': 'ArcCorp', 'place': 'Area18'},
+                     {'system': 'Stanton', 'planet': 'microTech', 'place': 'Port Tressler'}]
+    assert _ids(client, auth_headers, 'buy_system=Stanton') == ['a', 'b']
+    assert _ids(client, auth_headers, 'buy_system=Pyro') == ['b']
+    assert _ids(client, auth_headers, 'buy_planet=microTech') == ['a']
+    assert _ids(client, auth_headers, 'buy_place=Area18&buy_place=Ruin Station') == ['a', 'b']
+    assert _ids(client, auth_headers, 'buy_planet=microTech&buy_place=Area18') == [], '要同一個終端符合'
+    assert _ids(client, auth_headers, 'buy_place=Area18&type=Cooler') == ['b']
+    assert _ids(client, auth_headers, 'acquire=buy') == ['a', 'b'], '只有內嵌購買價的也算買得到'
+    rows = {r['_id']: r['uex_price'] for r in client.get('/item/?buy_place=Area18&with_prices=1', headers=auth_headers).get_json()['data']}
+    assert (rows['a']['buy_min'], rows['a']['buy_count']) == (9000, 1), '只算 Area18（全部最低是 8500）'
+    assert rows['b']['buy_min'] == 500
+    detail = client.get('/item/b/uex-prices', headers=auth_headers).get_json()
+    assert [r['price'] for r in detail['data']['buy']] == [450, 500] and [r['price'] for r in detail['data']['sell']] == [300]

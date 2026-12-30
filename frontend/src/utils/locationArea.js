@@ -53,6 +53,17 @@ export function matchArea(name, { systems = [], planets = [], locations = [] } =
   return (!systems.length || systems.includes(a.system)) && (!planets.length || planets.includes(a.planet))
 }
 
+/** 三段下拉的選項：資料自己就是 [{ system, planet, place }]（交易終端分布，例如 GET /item/buy-areas） */
+export function areaRowOptions(rows, { systems = [], planets = [] } = {}) {
+  const inSystem = rows.filter(a => !systems.length || systems.includes(a.system))
+  const inPlanet = inSystem.filter(a => !planets.length || planets.includes(a.planet))
+  return {
+    systems: uniqueOptions(rows.map(a => a.system), placeLabel),
+    planets: uniqueOptions(inSystem.map(a => a.planet), placeLabel),
+    locations: uniqueOptions(inPlanet.map(a => a.place), placeLabel),
+  }
+}
+
 /**
  * 三段下拉的選項。names：候選地點名稱；sel：目前已選的 { systems, planets }。
  * 也可以傳 areaFor(name) 自己給星系／行星（例如 UEX 終端，資料自己就帶）。

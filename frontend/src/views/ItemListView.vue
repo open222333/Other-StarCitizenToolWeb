@@ -51,6 +51,11 @@
         <MultiSelectFilter id="item-acquire" :model-value="selectedAcquire" label="取得方式" :options="ITEM_ACQUIRE_OPTIONS" block placeholder="全部"
           @update:model-value="v => { selectedAcquire = v; reload(0) }" />
       </AdminSearchField>
+      <LocationAreaFilter :areas="buyAreas" system-title="購買星系" planet-title="購買行星" location-title="購買地點" col-class="admin-search__area"
+        :systems="buySystems" :planets="buyPlanets" :locations="buyPlaces"
+        @update:systems="v => { buySystems = v; reload(0) }"
+        @update:planets="v => { buyPlanets = v; reload(0) }"
+        @update:locations="v => { buyPlaces = v; reload(0) }" />
       <AdminSearchField label="玩家頁面" for-id="item-visible" col="col-6 col-md-3 col-xl">
         <SfChoice id="item-visible" :model-value="playerVisible" :options="VISIBLE_CHOICES" label="玩家頁面"
           @update:model-value="v => { playerVisible = v; reload(0) }" />
@@ -141,11 +146,12 @@ import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { urlArr, urlStr } from '@/composables/useUrlSync'
 import AdminSearchField from '@/components/AdminSearchField.vue'
 import ItemDetail from '@/components/ItemDetail.vue'
+import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { itemClassOption, itemClassZh, itemSubTypeOption, itemSubTypeZh, itemTypeOption, itemTypeZh, loadItemClassZh,
   loadItemTypeZh } from '@/utils/itemType'
-import { fmtAuec, ITEM_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
+import { fmtAuec, ITEM_ACQUIRE_OPTIONS, loadLocationZh } from '@/utils/uexCommodity'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
 
 const COLUMNS = [
@@ -184,6 +190,11 @@ const selectedSizes = ref([])
 const selectedGrades = ref([])
 const selectedAcquire = ref([])
 const selectedClasses = ref([])
+// 購買地點：選項是買得到物品的星系／行星／地點（GET /item/buy-areas）
+const buyAreas = ref([])
+const buySystems = ref([])
+const buyPlanets = ref([])
+const buyPlaces = ref([])
 const source = ref('')
 const playerVisible = ref('')
 // 後端排序：點同一欄升冪↔降冪（不取消），換欄從升冪開始，改了就回第一頁重查
@@ -206,6 +217,9 @@ const imUrl = useAdminUrlState('im_', {
     selectedClasses.value = urlArr(q.cls)
     selectedManufacturers.value = urlArr(q.mfr)
     selectedAcquire.value = urlArr(q.acq).filter(v => ITEM_ACQUIRE_OPTIONS.some(o => o.value === v))
+    buySystems.value = urlArr(q.bs)
+    buyPlanets.value = urlArr(q.bp)
+    buyPlaces.value = urlArr(q.bl)
     if (['0', '1'].includes(urlStr(q.vis))) playerVisible.value = urlStr(q.vis)
     if (SORT_FIELDS.includes(urlStr(q.s))) {
       sort.sortKey.value = urlStr(q.s)
@@ -224,6 +238,9 @@ const imUrl = useAdminUrlState('im_', {
     cls: selectedClasses.value,
     mfr: selectedManufacturers.value,
     acq: selectedAcquire.value,
+    bs: buySystems.value,
+    bp: buyPlanets.value,
+    bl: buyPlaces.value,
     vis: playerVisible.value,
     // 預設排序（名稱升冪）不寫
     s: sortBy.value === 'name' && sortDir.value === 'asc' ? '' : sortBy.value,
@@ -235,6 +252,7 @@ const imUrl = useAdminUrlState('im_', {
 const hasActiveFilters = computed(() => !!(nameQuery.value.trim() || selectedTypes.value.length
   || selectedSubTypes.value.length || selectedManufacturers.value.length || selectedSizes.value.length
   || selectedGrades.value.length || selectedAcquire.value.length || selectedClasses.value.length
+  || buySystems.value.length || buyPlanets.value.length || buyPlaces.value.length
   || source.value || playerVisible.value))
 
 function fmtNum(v) {
@@ -250,6 +268,9 @@ function resetFilters() {
   selectedGrades.value = []
   selectedAcquire.value = []
   selectedClasses.value = []
+  buySystems.value = []
+  buyPlanets.value = []
+  buyPlaces.value = []
   source.value = ''
   playerVisible.value = ''
   reload(0)
@@ -270,6 +291,9 @@ async function reload(newOffset = 0) {
     grade: selectedGrades.value,
     acquire: selectedAcquire.value,
     item_class: selectedClasses.value,
+    buy_system: buySystems.value,
+    buy_planet: buyPlanets.value,
+    buy_place: buyPlaces.value,
     source: source.value,
     player_visible: playerVisible.value,
     sort_by: sortBy.value,
@@ -300,8 +324,17 @@ watch(nameQuery, () => {
 })
 onBeforeUnmount(() => clearTimeout(timer))
 
+async function loadBuyAreas() {
+  const res = await itemApi.buyAreas()
+  const body = res?.ok ? await res.json().catch(() => null) : null
+  if (!body?.success) return
+  buyAreas.value = body.data || []
+  loadLocationZh([...new Set(buyAreas.value.flatMap(a => [a.system, a.planet, a.place]))])
+}
+
 onMounted(async () => {
   reload(startOffset)
+  loadBuyAreas()
   const res = await itemApi.facets()
   const body = res?.ok ? await res.json().catch(() => null) : null
   if (body?.success) {

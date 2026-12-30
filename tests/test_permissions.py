@@ -337,6 +337,7 @@ UNGUARDED_ALLOWLIST = {
     'app_item.ship_prices',           # 船的商店價與上架狀況（RSI＋Open Hangar，公開資料）
     'app_item.ship_price_detail',     # 同上，一艘船的上架期間
     'app_item.item_facets',           # 物品篩選選單選項，公開遊戲資料
+    'app_item.item_buy_areas',        # 物品「購買地點」篩選的選項，公開遊戲資料
     'app_item.get_item_uex_prices',   # 物品 UEX 買賣價格與終端，公開遊戲資料
     'app_item.list_commodities',
     # 製造藍圖主檔（同樣是公開遊戲資料，玩家端的藍圖自動完成要用）

@@ -13,6 +13,7 @@ from typing import Optional
 
 from src.models.uex_commodity_price import TERMINALS, _id_variants, _num, terminal_summary
 from src.mongo import get_db
+from src.sync_version import LatestCache, run_ids
 
 ITEMS = 'uex_items'
 PRICES = 'uex_items_prices'
@@ -42,11 +43,11 @@ def _price_rows(uex_ids: list) -> list:
 def prices_for(item_id: str) -> dict:
     """{buy: [...], sell: [...], source: 'uex'|'wiki'|None}；buy 由便宜到貴、sell 由高到低。
     每筆 {terminal（見 terminal_summary）, price, date_modified}。"""
+    buy, sell = [], []
     rows = _price_rows(_uex_ids([item_id]).get(str(item_id), []))
     if rows:
         terminals = {str(t.get('id', t.get('_id'))): t for t in get_db()[TERMINALS].find(
             {'id': {'$in': [v for r in rows for v in _id_variants(r.get('id_terminal'))]}})}
-        buy, sell = [], []
         for r in rows:
             term = terminal_summary(terminals.get(str(r.get('id_terminal'))), r)
             for key, out in (('price_buy', buy), ('price_sell', sell)):
@@ -55,22 +56,90 @@ def prices_for(item_id: str) -> dict:
                     out.append({'terminal': term, 'price': price, 'date_modified': r.get('date_modified')})
         buy.sort(key=lambda x: x['price'])
         sell.sort(key=lambda x: -x['price'])
-        return {'buy': buy, 'sell': sell, 'source': 'uex'}
+        if buy:
+            return {'buy': buy, 'sell': sell, 'source': 'uex'}
 
+    # 價格表沒有購買價（可能只有收購價）：購買地點看 Wiki 內嵌的，跟列表的最低價、地點篩選同一套規則
     from src.models import item_raw
-    buy = []
-    for r in embedded_purchase(item_raw.get(item_id, ['uex_prices'])):
-        price = _num(r.get('price_buy'))
-        loc = r.get('starmap_location') or {}
-        place, system, parent = loc.get('name'), loc.get('star_system_name'), loc.get('parent_name')
-        path = [x for x in dict.fromkeys((system, parent, place)) if x]
-        buy.append({'terminal': {'id': str(r['terminal_id']) if r.get('terminal_id') is not None else None,
-                                 'name': r.get('terminal_name') or '', 'star_system': system or None,
-                                 'planet': parent if parent and parent != system else None, 'place': place,
-                                 'location': path},
-                    'price': price, 'date_modified': _unix(r.get('date_updated'))})
+    buy = [{'terminal': _embedded_terminal(r), 'price': _num(r.get('price_buy')), 'date_modified': _unix(r.get('date_updated'))}
+           for r in embedded_purchase(item_raw.get(item_id, ['uex_prices']))]
     buy.sort(key=lambda x: x['price'])
-    return {'buy': buy, 'sell': [], 'source': 'wiki' if buy else None}
+    return {'buy': buy, 'sell': sell, 'source': 'wiki' if buy else 'uex' if sell else None}
+
+
+def _embedded_terminal(r: dict) -> dict:
+    """Wiki 內嵌購買紀錄的終端（欄位同 terminal_summary 用得到的那幾個）。"""
+    loc = r.get('starmap_location') or {}
+    place, system, parent = loc.get('name'), loc.get('star_system_name'), loc.get('parent_name')
+    return {'id': str(r['terminal_id']) if r.get('terminal_id') is not None else None,
+            'name': r.get('terminal_name') or '', 'star_system': system or None,
+            'planet': parent if parent and parent != system else None, 'place': place,
+            'location': [x for x in dict.fromkeys((system, parent, place)) if x]}
+
+
+# ── 購買地點索引：依「星系／行星／地點」篩物品 ────────────────────
+
+def _build_buy_index() -> dict:
+    """{物品 id: [(星系, 行星, 地點, 購買價)]}，全部買得到的物品。
+    購買價的規則同 attach_summaries(fallback=True)：先看 UEX 價格表，沒有購買價的才看 Wiki 內嵌的；
+    內嵌的終端在 uex_terminals 查得到時用那邊的地點名稱，兩種來源的選項才會是同一個。"""
+    from src.models import item_raw
+    db = get_db()
+    terminals = {str(t.get('id', t.get('_id'))): t for t in db[TERMINALS].find({})}
+    areas: dict = {}
+
+    def area(tid, fallback):
+        if tid not in areas or tid is None:
+            t = terminals.get(tid)
+            term = terminal_summary(t) if t else fallback()
+            areas[tid] = (term['star_system'], term['planet'], term['place'])
+        return areas[tid]
+
+    by_uex: dict = {}
+    for p in db[PRICES].find({'price_buy': {'$gt': 0}}):
+        by_uex.setdefault(str(p.get('id_item')), []).append(p)
+    out: dict = {}
+    for row in db[ITEMS].find({'wiki_uuid': {'$nin': [None, '']}}, {'id': 1, 'wiki_uuid': 1}):
+        for p in by_uex.get(str(row.get('id')), []):
+            tid = str(p['id_terminal']) if p.get('id_terminal') not in (None, '') else None
+            out.setdefault(row['wiki_uuid'], []).append(
+                (*area(tid, lambda p=p: terminal_summary(None, p)), _num(p.get('price_buy'))))
+    for doc in item_raw.iter_docs({'is_current': {'$ne': False}}, {'_id': 1}, ['uex_prices']):
+        if doc['_id'] in out:
+            continue
+        rows = [(*area(str(r['terminal_id']) if r.get('terminal_id') is not None else None,
+                       lambda r=r: _embedded_terminal(r)), _num(r.get('price_buy')))
+                for r in embedded_purchase(doc.get('raw'))]
+        if rows:
+            out[doc['_id']] = rows
+    return out
+
+
+_buy_index_cache = LatestCache(lambda: _build_buy_index())
+
+
+def _buy_index() -> dict:
+    """只在「UEX 價格」「物品」同步後才會變，依 run_id 快取。"""
+    return _buy_index_cache.get(run_ids('uex', 'items'))
+
+
+def buy_areas() -> list:
+    """買得到物品的「星系／行星／地點」（三段篩選的選項，去重）：[{system, planet, place}]。"""
+    seen = {row[:3] for rows in _buy_index().values() for row in rows if any(row[:3])}
+    return [{'system': s, 'planet': p, 'place': x}
+            for s, p, x in sorted(seen, key=lambda a: tuple((v or '').lower() for v in a))]
+
+
+def bought_in(star_systems=None, planets=None, places=None) -> dict:
+    """在所選地點買得到的物品：{物品 id: {buy_min, buy_count}}（只算所選地點的）。
+    三段之間要同時符合（同一個終端），同一段多選取聯集。"""
+    wants = [{v for v in vals or [] if v} for vals in (star_systems, planets, places)]
+    out = {}
+    for item_id, rows in _buy_index().items():
+        prices = [r[3] for r in rows if all(not w or r[i] in w for i, w in enumerate(wants))]
+        if prices:
+            out[item_id] = {'buy_min': min(prices), 'buy_count': len(prices)}
+    return out
 
 
 def attach_summaries(rows: list, fallback: bool = False) -> list:
@@ -142,15 +211,18 @@ def priced_ids(item_ids) -> set:
 
 
 def item_ids_with(acquire) -> list:
-    """有 UEX 價格（buy＝買得到、sell＝能賣，多個取聯集）的 item_master._id。"""
-    fields = [ACQUIRE_FIELDS[a] for a in acquire or [] if a in ACQUIRE_FIELDS]
+    """有 UEX 價格（buy＝買得到、sell＝能賣，多個取聯集）的 item_master._id。
+    買得到的跟列表的最低價一致，包含只有 Wiki 內嵌購買價的。"""
+    acquire = [a for a in acquire or [] if a in ACQUIRE_FIELDS]
+    bought = set(_buy_index()) if 'buy' in acquire else set()
+    fields = [ACQUIRE_FIELDS[a] for a in acquire if a != 'buy']
     if not fields:
-        return []
+        return sorted(bought)
     db = get_db()
     uex_ids = set()
     for field in fields:
         uex_ids |= {str(v) for v in db[PRICES].distinct('id_item', {field: {'$gt': 0}})}
-    out = set()
+    out = bought
     for row in db[ITEMS].find({'wiki_uuid': {'$ne': None}}, {'id': 1, 'wiki_uuid': 1}):
         if str(row.get('id')) in uex_ids and row.get('wiki_uuid'):
             out.add(row['wiki_uuid'])

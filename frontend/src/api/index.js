@@ -399,6 +399,7 @@ export const itemApi = {
   // 物品資料（item_master）：列表（q／type／manufacturer_code／size／grade／acquire／player_visible…，見 app/item/view.py）
   list:          (params)    => apiFetch(`/item/${qs(params)}`),
   facets:        ()          => apiFetch('/item/facets'),
+  buyAreas:      ()          => apiFetch('/item/buy-areas'),
   syncStatus:    ()          => apiFetch('/item/sync-status'),
   // filters：{ offset, ok: '1'|'0'|'', job: [key…] }
   syncRuns:      (limit, filters = {}) => {

@@ -467,7 +467,8 @@
       <InventoryFilterBar :rows="[]" :show-locations="false" show-buyable :type-options="itemTypeTreeOpts"
         v-model:q="itemDataFilter.q" v-model:types="itemDataFilter.types" v-model:buyable="itemDataFilter.buyable"
         v-model:dismantlable="itemDataFilter.dismantlable" v-model:dismantle="itemDataFilter.dismantle"
-        :dismantle-options="dismantleOptions" />
+        v-model:systems="itemDataFilter.buySystems" v-model:planets="itemDataFilter.buyPlanets" v-model:locations="itemDataFilter.buyPlaces"
+        :buy-areas="itemBuyAreas" :dismantle-options="dismantleOptions" />
       <ItemDataBrowser v-if="paneOnce('data')" url-prefix="di_" :fetcher="playerAuth.playerFetch" :filters="itemDataFilters"
         :active="activeTab === 'items' && activeSub === 'data'" />
     </div>
@@ -1198,6 +1199,7 @@ function loadForTab(tab, sub) {
   // 資料庫（不用登入）：搜尋卡的類型、尺寸、廠商等選項
   if (pane === 'data' && !itemTypeTree.value.length) loadItemTypeTree()
   if (pane === 'data' && !dismantleMaterials.value.length) loadDismantleMaterials()
+  if (pane === 'data' && !itemBuyAreas.value.length) loadItemBuyAreas()
   if (pane === 'bpdata' && !blueprintOutputTypes.value.length) loadBlueprintOutputTypes()
   if (pane === 'vehicles' && !vehicleFacetsLoaded) loadVehicleFacets()
   // 沒登入：「艦長室」、查詢持有資訊、戰術小隊是登入提示，沒有東西要載
@@ -1468,10 +1470,20 @@ async function loadBlueprintOutputTypes() {
 }
 
 // 物品資料分頁自己的搜尋條件（名稱、類型、只看買得到、只看可拆解、拆解材料）
-const itemDataFilter = reactive({ q: '', types: [], buyable: false, dismantlable: false, dismantle: [] })
+const itemDataFilter = reactive({ q: '', types: [], buyable: false, dismantlable: false, dismantle: [],
+  buySystems: [], buyPlanets: [], buyPlaces: [] })
 const itemDataFilters = computed(() => ({
   q: itemDataFilter.q.trim(), types: itemDataFilter.types, buyable: itemDataFilter.buyable,
-  dismantlable: itemDataFilter.dismantlable, dismantle: itemDataFilter.dismantle }))
+  dismantlable: itemDataFilter.dismantlable, dismantle: itemDataFilter.dismantle,
+  buySystems: itemDataFilter.buySystems, buyPlanets: itemDataFilter.buyPlanets, buyPlaces: itemDataFilter.buyPlaces }))
+// 購買地點的選項：買得到物品的星系／行星／地點
+const itemBuyAreas = ref([])
+async function loadItemBuyAreas() {
+  const { ok, data } = await getJson(playerAuth.playerFetch, '/item/buy-areas')
+  if (!ok) return
+  itemBuyAreas.value = data || []
+  loadTranslations('location', [...new Set(itemBuyAreas.value.flatMap(a => [a.system, a.planet, a.place]).filter(Boolean))])
+}
 
 // ── 篩選區（倉庫分頁頂端共用一張：同一組條件同時篩物品庫存與庫存紀錄）──────
 // 庫存紀錄已經併成同一頁的展開區塊，上下兩份清單看同一個物品／地點才直覺。
@@ -1764,9 +1776,13 @@ useUrlSync('di_', {
     itemDataFilter.buyable = urlBool(q.buy)
     itemDataFilter.dismantlable = urlBool(q.dl)
     itemDataFilter.dismantle = urlArr(q.dm)
+    itemDataFilter.buySystems = urlArr(q.bs)
+    itemDataFilter.buyPlanets = urlArr(q.bp)
+    itemDataFilter.buyPlaces = urlArr(q.bl)
   },
   write: () => ({ q: itemDataFilter.q.trim(), t: itemDataFilter.types, buy: itemDataFilter.buyable,
-    dl: itemDataFilter.dismantlable, dm: itemDataFilter.dismantle }),
+    dl: itemDataFilter.dismantlable, dm: itemDataFilter.dismantle,
+    bs: itemDataFilter.buySystems, bp: itemDataFilter.buyPlanets, bl: itemDataFilter.buyPlaces }),
 })
 useUrlSync('db_', {
   active: () => itemsBpActive.value,
