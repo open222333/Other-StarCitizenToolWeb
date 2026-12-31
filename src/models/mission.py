@@ -17,6 +17,7 @@ from pymongo import ASCENDING
 
 from src.models import name_search
 from src.models.item import BlueprintMaster
+from src.scdata_contracts import CONTRACT_SCOPES
 from src.sync_version import VersionedTtlCache, run_ids
 from src.mongo import get_db
 from src.models.visibility import add_filter as add_visibility_filter
@@ -54,7 +55,7 @@ class Mission:
         'faction_uuid': 1, 'faction_name': 1, 'faction_name_zh': 1,
         'reward_scope': 1, 'illegal': 1, 'shareable': 1, 'once_only': 1,
         'reward_min': 1, 'reward_max': 1, 'reward_currency': 1, 'reward_calculated': 1, 'time_to_complete_minutes': 1,
-        'reputation_gained': 1, 'cooldown_label': 1, 'cooldown_seconds': 1, 'star_systems': 1,
+        'contract_scope': 1, 'reputation_gained': 1, 'cooldown_label': 1, 'cooldown_seconds': 1, 'star_systems': 1,
         'blueprint_pools': 1, 'released': 1, 'not_for_release': 1, 'work_in_progress': 1,   # 玩家頁標「未發佈」「開發中」
     }
 
@@ -66,11 +67,11 @@ class Mission:
     def _filter(cls, *, query: str = '', reward_scopes=None, star_systems=None,
                 faction_uuids=None, legality=None, released: str = '', has_blueprints: bool = False, has_reward: bool = False,
                 missing_zh: bool = False, mission_id: str = '', blueprint_uuid: str = '',
-                rep_scopes=None, rep_min=None, rep_max=None, standings=None,
+                rep_scopes=None, rep_min=None, rep_max=None, standings=None, contract_scopes=None, guilds=None,
                 visible_only: bool = False, visibility=None) -> dict:
         """rep_scopes＝完成後給的聲望種類（reputation_gained.scope，多選）；rep_min／rep_max＝得到的聲望數量
         （reputation_gained 裡有一筆落在範圍內，有選種類時要同一筆）；standings＝聲望門檻（min_standing_name，
-        多選，STANDING_NONE＝沒有門檻）。"""
+        多選，STANDING_NONE＝沒有門檻）；contract_scopes／guilds＝任務板的合約範圍、公會（faction uuid），多選。"""
         filt: dict = {'is_current': True}
         add_visibility_filter(filt, visible_only=visible_only, visibility=visibility)
         if (mission_id or '').strip():
@@ -84,6 +85,10 @@ class Mission:
         factions = _clean_list(faction_uuids)
         if factions:
             filt['faction_uuid'] = _in(factions)
+        for field, values in (('contract_scope', contract_scopes), ('guild_uuid', guilds)):
+            values = _clean_list(values)
+            if values:
+                filt[field] = _in(values)
         legal = _clean_list(legality)
         wants = {v for v in legal if v in ('legal', 'illegal')}
         if len(wants) == 1:
@@ -236,6 +241,13 @@ class Mission:
         cur = add_visibility_filter({'is_current': True}, visible_only=visible_only)
         scopes = sorted(v for v in col.distinct('reward_scope', cur) if v)
         systems = sorted(v for v in col.distinct('star_systems', cur) if v)
+        # 任務板的合約範圍（照 當地→區域→全域→星系內）、公會
+        present = set(col.distinct('contract_scope', cur))
+        guilds: dict = {}
+        for row in col.find({**cur, 'guild_uuid': {'$nin': [None, '']}}, {'guild_uuid': 1, 'guild_name': 1, 'guild_name_zh': 1}):
+            g = guilds.setdefault(row['guild_uuid'], {'uuid': row['guild_uuid'], 'name': row.get('guild_name') or '',
+                                                      'name_zh': row.get('guild_name_zh'), 'count': 0})
+            g['count'] += 1
         factions = {}
         # 玩家端：後台設成不顯示的勢力、名稱是佔位文字的（<= PLACEHOLDER =>）不列進「勢力」選項
         from src.models.visibility import hidden_ids, option_visible
@@ -269,6 +281,8 @@ class Mission:
         return {
             'reward_scopes': scopes,
             'star_systems': systems,
+            'contract_scopes': [s for s in CONTRACT_SCOPES.values() if s in present],
+            'guilds': sorted(guilds.values(), key=lambda g: g['name'].lower()),
             'factions': sorted(factions.values(), key=lambda f: f['name'].lower()),
             'rep_scopes': [{'scope': k, 'count': v} for k, v in sorted(rep_scopes.items(), key=lambda kv: kv[0].lower())],
             'standings': [{'name': k, 'count': v} for k, v in sorted(standings.items(), key=lambda kv: kv[0].lower())],
@@ -392,10 +406,10 @@ class Mission:
         from pymongo import UpdateOne
         from src.sc_zh import faction_name_zh, mission_giver_zh, mission_text_zh
 
-        fields = ('title_zh', 'title_key', 'description_zh', 'mission_giver_zh', 'faction_name_zh')
+        fields = ('title_zh', 'title_key', 'description_zh', 'mission_giver_zh', 'faction_name_zh', 'guild_name_zh')
         ops = []
         from src.models.master_raw import MISSIONS   # raw 另外存在 mission_master_raw
-        for row in MISSIONS.iter_docs({}, {'mission_giver': 1, 'faction_name': 1, 'title': 1, 'description': 1,
+        for row in MISSIONS.iter_docs({}, {'mission_giver': 1, 'faction_name': 1, 'guild_name': 1, 'title': 1, 'description': 1,
                                            **{f: 1 for f in fields}}, ['title', 'description']):
             raw = row.get('raw') or {}
             # 補充任務（合約解包，src/source_merge.py 的 supplement_missions）沒有 raw，用主檔存的英文
@@ -407,6 +421,7 @@ class Mission:
                 'description_zh': texts['description_zh'],
                 'mission_giver_zh': mission_giver_zh(row['mission_giver']) if row.get('mission_giver') else None,
                 'faction_name_zh': faction_name_zh(row['faction_name']) if row.get('faction_name') else None,
+                'guild_name_zh': faction_name_zh(row['guild_name']) if row.get('guild_name') else None,
             }
             if any(row.get(f) != new[f] for f in fields):
                 ops.append(UpdateOne({'_id': row['_id']}, {'$set': new}))

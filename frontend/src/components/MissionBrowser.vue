@@ -1,7 +1,7 @@
 <!--
   玩家頁「任務」分頁的任務列表（唯讀，mission_master）。
 
-  條件全部來自分頁頂端的共用搜尋卡（filters：{ q, scopes, systems, factions, legality, release, hasBlueprints, hasReward,
+  條件全部來自分頁頂端的共用搜尋卡（filters：{ q, scopes, contractScopes（合約範圍）, guilds（公會）, systems, factions, legality, release, hasBlueprints, hasReward,
   repScopes（聲望種類）, standings（聲望門檻，__none__＝沒有門檻）, rep（得到的聲望 { min, max }）}），
   走後端分頁／排序（GET /mission/，玩家 token 只看得到玩家頁面顯示的）。
   欄位：任務、類型、勢力、星系、報酬、聲望異動（每個勢力一行）、冷卻時間（秒數換成中文時間）、藍圖。
@@ -58,7 +58,8 @@
                         <span v-if="m.title_zh" class="sf-name__en">{{ m.title }}</span>
                       </span>
                     </td>
-                    <td v-if="cols.show('type')" data-label="類型">{{ m.reward_scope ? typeLabel(m.reward_scope) : '—' }}</td>
+                    <td v-if="cols.show('type')" data-label="類型">{{ m.reward_scope ? typeLabel(m.reward_scope) : '—' }}
+                      <span v-if="m.contract_scope" class="sf-chip sf-chip--accent ms-1 mb-0 me-0">{{ contractScopeLabel(m.contract_scope) }}</span></td>
                     <!-- 勢力：點名稱跳出那個勢力的聲望階級（MyPlayerView 的「勢力聲望」視窗） -->
                     <td v-if="cols.show('faction')" class="d-none d-md-table-cell" data-label="勢力">
                       <button v-if="m.faction_uuid" type="button" class="btn btn-sm btn-info ms-faction"
@@ -117,7 +118,7 @@ import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
 import { loadTranslations } from '@/utils/translations'
 import { scrollToListTop } from '@/utils/scrollAnchor'
 import RepGainList from '@/components/RepGainList.vue'
-import { cooldownLabel, missionSystemLabel, missionTypeLabel } from '@/utils/mission'
+import { contractScopeLabel, cooldownLabel, missionSystemLabel, missionTypeLabel } from '@/utils/mission'
 
 defineEmits(['registered', 'faction'])
 const props = defineProps({
@@ -198,6 +199,8 @@ async function reload(newOffset = 0) {
     star_system: f.systems || [],
     faction_uuid: f.factions || [],
     legality: f.legality || [],
+    contract_scope: f.contractScopes || [],
+    guild: f.guilds || [],
     released: f.release || '',
     has_blueprints: f.hasBlueprints ? 1 : '',
     has_reward: f.hasReward ? 1 : '',
@@ -215,6 +218,7 @@ async function reload(newOffset = 0) {
     total.value = body.total || 0
     looseMatch.value = body.match === 'loose'
     expandedId.value = listUrl.takeOpen(rows.value)
+    loadTranslations('contract_scope', rows.value.map(m => m.contract_scope))
     loadTranslations('mission_type', rows.value.map(m => m.reward_scope))
     loadTranslations('location', rows.value.flatMap(m => m.star_systems || []))
     loadTranslations('faction', rows.value.flatMap(m => (m.reputation_gained || []).map(r => r.faction)))

@@ -660,5 +660,30 @@
     "Subscriber": {
       "zh-TW": "訂閱者"
     }
+  },
+  "contract_scope": {
+    "Intra-System": {
+      "zh-TW": "星系內"
+    }
+  },
+  "mission_type": {
+    "Refueling": {
+      "zh-TW": "加油"
+    },
+    "Hand Mining": {
+      "zh-TW": "手持採礦"
+    },
+    "PvP Missions": {
+      "zh-TW": "玩家對戰"
+    },
+    "RSI Discovery Event": {
+      "zh-TW": "RSI 探索活動"
+    },
+    "Wikelo - Vehicles": {
+      "zh-TW": "維克洛 - 載具"
+    },
+    "Wikelo - Other Items": {
+      "zh-TW": "維克洛 - 其他物品"
+    }
   }
 }

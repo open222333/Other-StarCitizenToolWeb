@@ -55,8 +55,17 @@ export function keepIn(selected, options) {
   return selected.some(v => !ok.has(v)) ? selected.filter(v => ok.has(v)) : null
 }
 
+/** 任務板的合約範圍、公會選項（GET /mission/facets 的 contract_scopes／guilds）；中文從 contract_scope 翻譯查，公會後端給 */
+export const contractScopeOptions = facets => (facets?.contract_scopes || []).map((v) => {
+  const zh = translate('contract_scope', v)
+  return { value: v, label: zh && zh !== v ? `${zh}（${v}）` : v }
+})
+export const guildOptions = facets => (facets?.guilds || []).map(g => ({
+  value: g.uuid, label: g.name_zh ? `${g.name_zh}（${g.name}）` : g.name }))
+
 /** /mission/facets 的預設值（沒回的欄位補空，AB3：後台任務、玩家頁任務共用） */
 export const EMPTY_MISSION_FACETS = Object.freeze({ reward_scopes: [], star_systems: [], factions: [], rep_scopes: [],
+  contract_scopes: [], guilds: [],
   standings: [], standing_none: 0, rep_amount_max: 0 })
 export const withFacetDefaults = data => ({ ...EMPTY_MISSION_FACETS, ...(data || {}) })
 

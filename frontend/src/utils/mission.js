@@ -42,18 +42,21 @@ export function reputationLabel(m, { pair = false } = {}) {
   const reps = m?.reputation_gained || []
   if (!reps.length) return ''
   return reps.map(r => {
-    const amount = Number(r.amount)
-    const sign = amount > 0 ? '+' : ''
-    return `${sign}${fmtInt(amount)}${r.faction ? `（${pair ? repFactionPair(r.faction) : repFactionLabel(r.faction)}）` : ''}`
+    return `${fmtRep(r.amount)}${r.faction ? `（${pair ? repFactionPair(r.faction) : repFactionLabel(r.faction)}）` : ''}`
   }).join('、')
 }
 
 /** 任務類型（Hauling → 貨運）、星系：有中文顯示中文，沒有顯示原文（玩家頁） */
 export const missionTypeLabel = s => translate('mission_type', s) || s
 export const missionSystemLabel = s => translate('location', s) || s
+/** 任務板的合約範圍（Local → 當地…）：有中文顯示中文 */
+export const contractScopeLabel = s => translate('contract_scope', s) || s
+/** 公會名稱（中文優先） */
+export const guildLabel = m => m?.guild_name_zh || m?.guild_name || ''
 /** 後台用「中文（英文）」 */
 const pairOf = (domain, s) => { const zh = translate(domain, s); return zhPair(s, zh && zh !== s ? zh : '') }
 export const missionTypePair = s => pairOf('mission_type', s)
+export const contractScopePair = s => pairOf('contract_scope', s)
 export const missionSystemPair = s => pairOf('location', s)
 
 /** 冷卻：上游的文字標籤優先，沒有就把秒數換成中文（補充任務只有秒數）；都沒有回空字串 */
@@ -68,6 +71,7 @@ export function factionLabel(m) {
 
 /** 聲望異動數字：+1,500／-250 */
 export function fmtRep(v) {
+  if (v === null || v === undefined || v === '') return '—'   // 來源沒給數字，不要寫成 0
   const n = Number(v)
   return Number.isFinite(n) ? `${n > 0 ? '+' : ''}${fmtInt(n)}` : '—'
 }
@@ -95,7 +99,7 @@ export function missionConditions(m) {
     parts.push(lo || hi ? `戰鬥（敵人 ${lo ?? '?'}–${hi ?? '?'}）` : '戰鬥')
   }
   if (m.has_chain) parts.push('任務鏈')
-  if (m.has_prerequisites) parts.push('有前置條件')
+  if (m.has_prerequisites || m.reputation_prerequisite) parts.push('有前置條件')
   if (m.max_players_per_instance > 1) parts.push(`最多 ${m.max_players_per_instance} 人`)
   return parts.join(' · ')
 }

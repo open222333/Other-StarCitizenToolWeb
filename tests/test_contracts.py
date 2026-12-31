@@ -46,7 +46,7 @@ def test_slim_and_map_contract():
     assert [s['UUID'] for s in slim] == ['c1', 'c2', 'c3', 'c4', 'c5'], '沒有 UUID 的（索引檔）不收'
     assert 'MissionTokens' not in slim[0] and 'EntitySpawns' not in slim[0] and slim[0]['title'] == 'The Price of Freedom'
     mapped = [C.map_contract(s) for s in slim]
-    assert [m and m['_id'] for m in mapped] == ['c1', 'c2', None, None, None], '佔位標題不收'
+    assert [m['title'] for m in mapped] == ['The Price of Freedom', 'Deep space hit', '', '', ''], '佔位標題當沒有標題（不補成任務）'
     a, b = mapped[0], mapped[1]
     assert a['reward_min'] == 25000 and a['reward_max'] == 25000 and a['reward_currency'] == 'UEC' and not a['reward_calculated']
     assert b['reward_min'] is None and b['reward_calculated'] is True
@@ -210,3 +210,64 @@ def test_self_dump_contracts_jsonl(client, auth_headers, tmp_path, monkeypatch):
     assert S.choose(offline, force=True)['key'] == 'self'
     rows = list(scdata.fetch_scunpacked_rows(offline, C.CONTRACTS_PATH))
     assert [r['UUID'] for r in rows] == ['n-1', 'n-2'] and 'EntitySpawns' not in rows[0]
+
+
+def test_contract_scope():
+    f = C.contract_scope
+    assert f('CB_MG_L_Eckhart_KillHVT_E') == 'Local' and f('CB_URWG_R_Cornerstone_x') == 'Regional'
+    assert f('CB_ITG_Covalex_G_HaulCargo_1') == 'Global' and f('MG_S_BountyHuntersGuild_Bounty') == 'Intra-System'
+    assert f('CB_AOS_L_ICC_SurveyLocations_Short') == 'Local' and f('NB_R_Local_CampsiteTake_HDD') == 'Local'
+    assert f('HH_Pyro_L_x') is None and f('') is None and f(None) is None
+
+
+GUILD_REP = [{'Faction': 'Mercenary Guild', 'FactionUUID': 'g-mg', 'Scope': 'Guild', 'Amount': 200},
+             {'Faction': 'Miles Eckhart', 'FactionUUID': 'f-me', 'Scope': 'FactionReputation', 'Amount': 400}]
+GUILD_PRE = {'Faction': 'Mercenary Guild', 'FactionUUID': 'g-mg', 'Scope': 'Guild',
+             'MinStanding': {'Name': 'Sr. Contractor', 'MinReputation': 2600}, 'MaxStanding': {'Name': '<= PLACEHOLDER =>', 'MinReputation': 9}}
+
+
+def test_enrich_missions_from_contracts(client, auth_headers, seed_translations):
+    """Wiki 有任務但沒給的欄位：聲望數字、公會門檻、合約範圍、前置任務，從同 uuid 的合約補；Wiki 有值的不動。"""
+    seed_translations({'ContractScope_PlanetryBody': ('Global', '全域'), 'MercenaryGuild_RepUI_Name': ('Mercenary Guild', '僱傭兵公會')})
+    db = get_db()
+    base = {'is_current': True, '_source': 'missions', 'player_visible': True}
+    db['mission_master'].insert_many([
+        {**base, '_id': 'w-1', 'title': 'Chase Down', 'title_lower': 'chase down', 'reward_scope': 'Other', 'has_prerequisites': False,
+         'prerequisite_groups': [], 'reputation_gained': [
+             {'faction': 'Mercenary Guild', 'faction_uuid': 'g-mg', 'scope': 'Guild', 'amount': None},
+             {'faction': 'Miles Eckhart', 'faction_uuid': 'other-uuid', 'scope': 'FactionReputation', 'amount': None}]},
+        {**base, '_id': 'w-2', 'title': 'Intro', 'title_lower': 'intro', 'reward_scope': 'Hauling',
+         'reputation_gained': [{'faction': 'X', 'scope': 'Guild', 'amount': 7}]},
+        {**base, '_id': 'w-3', 'title': 'No Rep', 'title_lower': 'no rep', 'reputation_gained': []}])
+    # 前置任務的 uuid 是 w-2 的變體
+    db['mission_master_raw'].insert_one({'_id': 'w-2', 'raw': {'variants': [{'uuid': 'w-2b'}]}})
+    pre = [{'RequiredCount': 2, 'RequiredMissions': [{'UUID': 'w-2', 'Title': 'x'}, {'UUID': 'w-2b'}, {'UUID': 'unknown'}]},
+           {'RequiredCount': 1, 'ExcludedTags': [{'Name': 'Done'}], 'RequiredMissions': []}]
+    _seed_contracts([
+        _contract('w-1', 'Chase Down', debug='CB_MG_G_Eckhart_KillHVT_H', ReputationGained=GUILD_REP, ReputationPrerequisite=GUILD_PRE,
+                  Prerequisites=pre, CalculatedReward=True),
+        _contract('w-2', '', debug='CB_ITG_L_x', ReputationGained=GUILD_REP),
+        _contract('w-3', 'No Rep', debug='Old_1', ReputationGained=[*GUILD_REP, {**GUILD_REP[0], 'Amount': 50}])])
+    assert sm.run(['missions'])['missions']['enriched'] == 3
+    m = db['mission_master'].find_one({'_id': 'w-1'})
+    assert [r['amount'] for r in m['reputation_gained']] == [200, 400], '勢力 uuid 不同時比名稱'
+    assert m['contract_scope'] == 'Global' and m['reward_scope'] == 'Mercenary', 'Other 改用遊戲的合約分類'
+    assert (m['guild_uuid'], m['guild_name'], m['guild_name_zh']) == ('g-mg', 'Mercenary Guild', '僱傭兵公會')
+    assert m['reputation_prerequisite']['min'] == {'name': 'Sr. Contractor', 'min_reputation': 2600.0}
+    assert m['reputation_prerequisite']['max'] is None, '佔位名稱不收'
+    assert m['has_prerequisites'] is True and m['prerequisite_uuids'] == ['w-2'] and m['reward_calculated'] is True
+    assert m['prerequisite_groups'] == [{'required_count': 1, 'missions': [{'uuid': 'w-2', 'title': 'Intro'}],
+                                         'required_tags': [], 'excluded_tags': []}], '變體換成代表的那筆、找不到名稱的不列'
+    w2, w3 = (db['mission_master'].find_one({'_id': i}) for i in ('w-2', 'w-3'))
+    assert w2['reputation_gained'][0]['amount'] == 7 and w2['reward_scope'] == 'Hauling' and w2['contract_scope'] == 'Local'
+    assert [r['amount'] for r in w3['reputation_gained']] == [200, 400] and w3.get('contract_scope') is None
+    assert sm.run(['missions'])['missions']['enriched'] == 0, '沒變的不重寫'
+
+    ids = lambda qs: [r['_id'] for r in client.get(f'/mission/?{qs}', headers=auth_headers).get_json()['data']]   # noqa: E731
+    assert ids('contract_scope=Global') == ['w-1'] and set(ids('contract_scope=Global&contract_scope=Local')) == {'w-1', 'w-2'}
+    assert set(ids('guild=g-mg')) == {'w-1', 'w-2', 'w-3'}
+    f = client.get('/mission/facets', headers=auth_headers).get_json()['data']
+    assert f['contract_scopes'] == ['Local', 'Global'] and f['guilds'] == [
+        {'uuid': 'g-mg', 'name': 'Mercenary Guild', 'name_zh': '僱傭兵公會', 'count': 3}]
+    zh = client.get('/item/translations?domain=contract_scope&text=Global&text=Regional').get_json()['data']
+    assert zh.get('Global') == '全域'

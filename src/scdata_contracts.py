@@ -1,6 +1,7 @@
 """任務的解包資料：遊戲的合約定義（ScDataDumper `load:contracts` 輸出的 contracts/*.json）。
 
-Wiki API 的任務還停在舊版時，用這份補上新任務（src/source_merge.py 的 supplement_missions）：
+Wiki API 的任務還停在舊版時，用這份補上新任務（src/source_merge.py 的 supplement_missions）；Wiki 有任務、但沒給的欄位
+（5.0 起的新任務：聲望數字是空的、公會門檻、合約範圍）也從這份補（enrich_missions）：
 - 社群鏡像（Azharran/sc-unpacked-data）放成 `contracts.jsonl.xz`：一行一筆 {"path", "data"}，xz 壓縮；
 - 自己解包（src/scdump.py）的解包助手把 contracts/*.json 串成 `contracts.jsonl`（不壓縮，整包 zip 上傳）。
 兩種都在讀的時候一行一行解析、只留用得到的欄位（slim_contract），轉成 JSON 陣列存進資料庫快取
@@ -15,7 +16,7 @@ import re
 from typing import Iterable, Iterator, Optional
 
 #: slim_contract 留的欄位改了就加 1（資料庫快取用這個當 key 的一部分，舊格式的快取不會被誤用）
-SLIM_VERSION = 1
+SLIM_VERSION = 2
 #: 鏡像上的檔名；自己解包上傳的是沒壓縮的 contracts.jsonl
 CONTRACTS_PATH = 'contracts.jsonl.xz'
 LOCAL_CONTRACTS_PATH = 'contracts.jsonl'
@@ -62,6 +63,61 @@ def _name(value) -> Optional[str]:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+def _slim_prerequisites(groups) -> list:
+    """前置任務組 → [{required_count, missions: [{uuid, title}], required_tags}]（同 Wiki 任務的 prerequisite_groups）。
+    只有「不能做過」（ExcludedTags）、沒有要先完成什麼的組不收。"""
+    out = []
+    for g in groups or []:
+        if not isinstance(g, dict):
+            continue
+        missions = []
+        for m in g.get('RequiredMissions') or []:
+            if isinstance(m, dict) and m.get('UUID'):
+                title = _token_text(m.get('Title'), {})
+                missions.append({'uuid': m['UUID'], 'title': '' if '~mission(' in title or '<=' in title else title})
+        tags = [n for n in (_name(t) for t in g.get('RequiredTags') or []) if n]
+        if missions:
+            count = g.get('RequiredCount')
+            out.append({'required_count': count if isinstance(count, int) and count > 0 else len(missions),
+                        'missions': missions, 'required_tags': tags, 'excluded_tags': []})
+    return out
+
+
+#: 5.0 起的任務板合約：debug 名稱帶公會與範圍，例如 CB_MG_G_Eckhart_…（僱傭兵公會、全域）、CB_ITG_Covalex_S_…
+#: 範圍跟遊戲任務板的「當地／區域／全域合約」一致（L／R／G），S 是同星系內；NB_*（告示板）都是當地的
+_SCOPE_RE = re.compile(r'^(?:CB_)?(?:MG|URWG?|ITG|AOS)_(?:[A-Za-z]+_)?([LRGS])_')
+CONTRACT_SCOPES = {'L': 'Local', 'R': 'Regional', 'G': 'Global', 'S': 'Intra-System'}
+#: 公會聲望的種類代號（ReputationGained／ReputationPrerequisite 的 Scope）
+GUILD_SCOPE = 'Guild'
+
+
+def contract_scope(debug: Optional[str]) -> Optional[str]:
+    """合約範圍：Local／Regional／Global／Intra-System；看不出來回 None。"""
+    debug = debug or ''
+    if debug.startswith('NB_'):
+        return 'Local'
+    m = _SCOPE_RE.match(debug)
+    return CONTRACT_SCOPES[m.group(1)] if m else None
+
+
+def _standing(value) -> Optional[dict]:
+    name = _name(value)
+    if not name or '<=' in name:
+        return None
+    return {'name': name, 'min_reputation': _num(value.get('MinReputation')) if isinstance(value, dict) else None}
+
+
+def _reputation_prerequisite(value) -> Optional[dict]:
+    """另外要求的聲望（多半是公會階級）：{faction, faction_uuid, scope, min, max}（min／max＝{name, min_reputation}）。"""
+    if not isinstance(value, dict):
+        return None
+    low, high = _standing(value.get('MinStanding')), _standing(value.get('MaxStanding'))
+    if not (low or high):
+        return None
+    return {'faction': value.get('Faction'), 'faction_uuid': value.get('FactionUUID'), 'scope': value.get('Scope'),
+            'min': low, 'max': high}
+
+
 def slim_contract(data: dict) -> Optional[dict]:
     """一筆合約（ScDataDumper 的格式）→ 只留任務用得到的欄位；標題、說明先代入好（MissionTokens 很大，不存）。"""
     if not isinstance(data, dict) or not data.get('UUID'):
@@ -78,11 +134,12 @@ def slim_contract(data: dict) -> Optional[dict]:
     keep = ('UUID', 'DebugName', 'Type', 'MissionType', 'MissionGiver', 'Faction', 'ReputationGained', 'ReputationLost',
             'MinStanding', 'MaxStanding', 'RankIndex', 'FixedReward', 'CalculatedReward', 'Blueprints', 'Cooldown',
             'Shareable', 'Illegal', 'OnceOnly', 'MaxPlayersPerInstance', 'AvailableInPrison', 'TimeToComplete',
-            'NotForRelease', 'WorkInProgress', 'GeneratorClass')
+            'NotForRelease', 'WorkInProgress', 'GeneratorClass', 'ReputationPrerequisite')
     out = {k: data.get(k) for k in keep if data.get(k) is not None}
+    prerequisites = _slim_prerequisites(data.get('Prerequisites'))
     out.update(title=title, description=desc, locations=locations[:40],
                has_combat=bool(data.get('Combat')), has_hauling=bool(data.get('HaulingOrders')),
-               has_prerequisites=bool(data.get('Prerequisites') or data.get('RequiredMissions')))
+               has_prerequisites=bool(prerequisites), prerequisites=prerequisites)
     return out
 
 
@@ -168,13 +225,13 @@ def _pools(blueprints) -> tuple:
 
 def map_contract(row: dict) -> Optional[dict]:
     """slim 後的合約 → contract_master（欄位名稱跟 mission_master 一樣，補任務時直接搬；中文在補的時候才查）。
-    沒有標題的（遊戲裡看不到的子合約、空白的任務經紀條目）不收。"""
+    沒有標題的（子合約、空白的任務經紀條目）title 是空字串：不補成任務，只用來補 Wiki 任務沒給的欄位。"""
     if not isinstance(row, dict) or not row.get('UUID'):
         return None
     title = ' '.join((row.get('title') or '').split())
-    # 沒有標題、佔位文字（<= UNINITIALIZED =>）、整個標題只是一個代入欄位（[Title]）的不收
-    if not title or '<=' in title or re.fullmatch(r'\[[^\]]*\]', title):
-        return None
+    # 佔位文字（<= UNINITIALIZED =>）、整個標題只是一個代入欄位（[Title]）的當沒有標題
+    if '<=' in title or re.fullmatch(r'\[[^\]]*\]', title):
+        title = ''
     faction = row.get('Faction') if isinstance(row.get('Faction'), dict) else {}
     reward = row.get('FixedReward') if isinstance(row.get('FixedReward'), dict) else {}
     amount, top = _num(reward.get('Amount')), _num(reward.get('Max'))
@@ -186,6 +243,8 @@ def map_contract(row: dict) -> Optional[dict]:
                    'tier': r.get('Tier'), 'amount': r.get('Amount')}
                   for r in row.get('ReputationGained') or [] if isinstance(r, dict)]
     ttc = _num(row.get('TimeToComplete'))
+    rep_pre = _reputation_prerequisite(row.get('ReputationPrerequisite'))
+    guild = next((r for r in [*reputation, rep_pre or {}] if r.get('scope') == GUILD_SCOPE), {})
     return {
         '_id': row['UUID'],
         'title': title,
@@ -197,6 +256,12 @@ def map_contract(row: dict) -> Optional[dict]:
         'faction_uuid': faction.get('UUID'),
         'faction_name': (faction.get('Name') or '').strip(),
         'reward_scope': _name(row.get('MissionType')),
+        # 任務板的合約範圍與公會（5.0 起）
+        'contract_scope': contract_scope(debug),
+        'guild_uuid': guild.get('faction_uuid'),
+        'guild_name': guild.get('faction'),
+        'reputation_prerequisite': rep_pre,
+        'prerequisite_groups': row.get('prerequisites') or [],
         'illegal': bool(row.get('Illegal')),
         'rank_index': row.get('RankIndex'),
         'shareable': row.get('Shareable'),

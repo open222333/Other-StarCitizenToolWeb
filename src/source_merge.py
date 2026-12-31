@@ -535,7 +535,7 @@ def _merge_contract_group(group: list) -> dict:
     lows = [d['reward_min'] for d in group if d.get('reward_min')]
     highs = [d.get('reward_max') or d['reward_min'] for d in group if d.get('reward_min')]
     doc.update(blueprint_pools=pools, blueprint_uuids=uuids, has_blueprints=bool(uuids), star_systems=systems,
-               locations=places[:60], variant_count=len(group),
+               locations=places[:60], variant_count=len(group), variant_ids=[d['_id'] for d in group[1:]],
                reward_min=min(lows) if lows else None, reward_max=max(highs) if highs else None,
                reward_currency=base.get('reward_currency') or ('UEC' if lows else None),
                reward_calculated=not lows and any(d.get('reward_calculated') for d in group))
@@ -600,6 +600,104 @@ def supplement_missions(stamp: Optional[datetime] = None) -> dict:
             'supplement_current': len(present), 'blueprint_counts': supplement_blueprint_mission_counts()}
 
 
+def _fill_reputation(gained, contract: list) -> Optional[list]:
+    """Wiki 任務的聲望異動缺數字（amount 是空的）時，用合約同勢力、同種類的補；Wiki 完全沒給就整份用合約的（有數字的）。
+    沒有要補的回 None。勢力 uuid 兩邊可能不同，所以再比名稱，最後只剩一筆同種類的也算。"""
+    rows = [r for r in contract or [] if r.get('amount')]
+    if not rows:
+        return None
+    gained = [dict(r) for r in gained or [] if isinstance(r, dict)]
+    if not gained:
+        out: dict = {}
+        for r in rows:   # 同一勢力同一種類列好幾次（不同結果）取最多的
+            key = (r.get('faction_uuid') or r.get('faction'), r.get('scope'))
+            if key not in out or abs(r['amount']) > abs(out[key]['amount']):
+                out[key] = r
+        return list(out.values())
+    changed = False
+    for g in gained:
+        if g.get('amount') is not None:
+            continue
+        same = [r for r in rows if r.get('scope') == g.get('scope')]
+        hit = next((r for r in same if r.get('faction_uuid') and r['faction_uuid'] == g.get('faction_uuid')), None) \
+            or next((r for r in same if norm_name(r.get('faction')) == norm_name(g.get('faction'))), None) \
+            or (same[0] if len(same) == 1 else None)
+        if hit:
+            g['amount'] = hit['amount']
+            changed = True
+    return gained if changed else None
+
+
+def enrich_missions() -> int:
+    """任務補上合約解包資料才有的欄位（contract_master，同 uuid）：合約範圍、公會、另外要求的聲望（公會階級）、
+    Wiki 沒給的聲望數字與前置任務、類型只寫「Other」的改用遊戲的合約分類。Wiki 同步會把自己的欄位寫回原值，
+    所以每次同步後重做。前置任務的 uuid 可能是某個變體：換成主檔裡代表它的那一筆，換完重複的合併。回傳更新筆數。"""
+    from src.models.master_raw import MISSIONS
+    from src.sc_zh import faction_name_zh
+    db = get_db()
+    col = db['mission_master']
+    fields = {'contract_scope': 1, 'guild_uuid': 1, 'guild_name': 1, 'reputation_prerequisite': 1, 'prerequisite_groups': 1,
+              'reputation_gained': 1, 'reward_scope': 1, 'title': 1, 'has_prerequisites': 1, 'reward_calculated': 1,
+              'reward_min': 1, 'reward_max': 1}
+    contracts = {c['_id']: c for c in db['contract_master'].find({'is_current': {'$ne': False}}, fields)}
+    if not contracts:
+        return 0
+    docs, alias = [], {}
+    for m in MISSIONS.iter_docs({'is_current': {'$ne': False}}, {**fields, '_source': 1, 'guild_name_zh': 1, 'prerequisite_uuids': 1,
+                                                                 'variant_ids': 1}, ['variants']):
+        docs.append(m)
+        variants = [v.get('uuid') for v in (m.get('raw') or {}).get('variants') or [] if isinstance(v, dict)]
+        for v in [*variants, *(m.get('variant_ids') or [])]:
+            if v:
+                alias.setdefault(v, m['_id'])
+    titles = {m['_id']: m.get('title') or '' for m in docs}
+
+    def resolve(groups) -> list:
+        out = []
+        for g in groups or []:
+            missions: dict = {}
+            for p in g.get('missions') or []:
+                uid = p['uuid'] if p['uuid'] in titles else alias.get(p['uuid'], p['uuid'])
+                title = titles.get(uid) or p.get('title') or (contracts.get(p['uuid']) or {}).get('title') or ''
+                if title:
+                    missions.setdefault(uid, {'uuid': uid, 'title': title})
+            if missions:
+                out.append({**g, 'missions': list(missions.values()), 'required_count': min(g['required_count'], len(missions))})
+        return out
+
+    zh: dict = {}
+    ops: list = []
+    updated = 0
+    for m in docs:
+        c = contracts.get(m['_id'])
+        if not c:
+            continue
+        guild = c.get('guild_name')
+        if guild and guild not in zh:
+            zh[guild] = faction_name_zh(guild)
+        new = {'contract_scope': c.get('contract_scope'), 'guild_uuid': c.get('guild_uuid'), 'guild_name': guild,
+               'guild_name_zh': zh.get(guild), 'reputation_prerequisite': c.get('reputation_prerequisite')}
+        rep = _fill_reputation(m.get('reputation_gained'), c.get('reputation_gained'))
+        if rep is not None:
+            new['reputation_gained'] = rep
+        if m.get('reward_scope') == 'Other' and c.get('reward_scope'):
+            new['reward_scope'] = c['reward_scope']
+        if c.get('reward_calculated') and not (m.get('reward_min') or m.get('reward_max')):
+            new['reward_calculated'] = True   # 沒有固定報酬：畫面寫「依情況計算」，不是沒有資料
+        # Wiki 有前置任務的以 Wiki 為主；補充任務一律用合約的
+        if m.get('_source') == 'scunpacked' or not m.get('prerequisite_groups'):
+            groups = resolve(c.get('prerequisite_groups'))
+            if groups:
+                new.update(prerequisite_groups=groups, has_prerequisites=True,
+                           prerequisite_uuids=list(dict.fromkeys(p['uuid'] for g in groups for p in g['missions'])))
+        diff = {k: v for k, v in new.items() if m.get(k) != v}
+        if diff:
+            ops.append(UpdateOne({'_id': m['_id']}, {'$set': diff}))
+            updated += 1
+    _flush(col, ops)
+    return updated
+
+
 def supplement_blueprint_mission_counts() -> int:
     """補充藍圖（Wiki 沒有的）的「解鎖任務數」：Wiki 才有這個欄位，這裡用任務資料庫的藍圖池自己算
     （跟藍圖列表的任務數同一套，Mission.counts_for_blueprints）。回傳有變動的筆數。"""
@@ -648,6 +746,7 @@ def run(targets) -> dict:
     if 'missions' in targets:
         out['missions'] = supplement_missions()
         m = out['missions']
+        m['enriched'] = enrich_missions()
         if m.get('supplement_added') or m.get('supplement_revived') or m.get('supplement_retired'):
             from src.models import visibility
             m['visibility_updated'] = visibility.apply('missions')

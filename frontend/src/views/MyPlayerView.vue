@@ -555,6 +555,16 @@
                 label="勢力" placeholder="全部" block searchable />
             </div>
             <div class="col-12 col-md-6">
+              <label class="form-label small fw-semibold mb-1" for="ms-filter-range">合約範圍</label>
+              <MultiSelectFilter id="ms-filter-range" v-model="msFilter.contractScopes" :options="msContractScopeOptions"
+                label="合約範圍" placeholder="全部" block />
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label small fw-semibold mb-1" for="ms-filter-guild">公會</label>
+              <MultiSelectFilter id="ms-filter-guild" v-model="msFilter.guilds" :options="msGuildOptions"
+                label="公會" placeholder="全部" block :inline-max="0" />
+            </div>
+            <div class="col-12 col-md-6">
               <label class="form-label small fw-semibold mb-1" for="ms-filter-system">星系</label>
               <MultiSelectFilter id="ms-filter-system" v-model="msFilter.systems" :options="msSystemOptions"
                 label="星系" placeholder="全部" block />
@@ -753,7 +763,7 @@ import { itemTypeTreeOptions, loadItemTypeZh } from '@/utils/itemType'
 import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut, urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { copyText } from '@/utils/clipboard'
 import { getJson } from '@/utils/getJson'
-import { REP_PRESETS, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
+import { REP_PRESETS, contractScopeOptions, guildOptions, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
 import { auecPerUsd, fmtAuec, fmtAuecPerUsd, fmtUsd, locationLabel, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
@@ -1621,7 +1631,7 @@ function openFactionRep(f) {
   factionRepOpen.value = true
 }
 const MS_LEGALITY_OPTIONS = [{ value: 'legal', label: '合法' }, { value: 'illegal', label: '違法' }]
-const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], release: '', hasBlueprints: true, hasReward: false,
+const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], release: '', contractScopes: [], guilds: [], hasBlueprints: true, hasReward: false,
   repScopes: [], standings: [], rep: { min: '', max: '' } })
 const msFacets = ref(withFacetDefaults())
 // 聲望篩選：種類、門檻（選了勢力時只列那幾個勢力有的）、得到的聲望範圍（utils/missionRepFilter.js，後台任務資料庫共用）
@@ -1642,13 +1652,15 @@ const msFactionOptions = computed(() => msFacets.value.factions.map(f => ({
 // 類型、星系選項：中文（英文），中文從翻譯資料庫查（見 utils/translations.js）
 const zhOption = (domain, en) => { const zh = translate(domain, en); return { value: en, label: zh ? `${zh}（${en}）` : en } }
 const msScopeOptions = computed(() => msFacets.value.reward_scopes.map(s => zhOption('mission_type', s)))
+const msContractScopeOptions = computed(() => contractScopeOptions(msFacets.value))
+const msGuildOptions = computed(() => guildOptions(msFacets.value))
 const msSystemOptions = computed(() => msFacets.value.star_systems.map(s => zhOption('location', s)))
 const msSheetCount = computed(() => msFilter.scopes.length + msFilter.systems.length + msFilter.factions.length
-  + msFilter.legality.length + (msFilter.release ? 1 : 0) + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0)
+  + msFilter.contractScopes.length + msFilter.guilds.length + msFilter.legality.length + (msFilter.release ? 1 : 0) + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0)
   + msFilter.repScopes.length + msFilter.standings.length + (msFilter.rep.min !== '' || msFilter.rep.max !== '' ? 1 : 0))
 const msFilterActive = computed(() => !!msFilter.q.trim() || msSheetCount.value > 0)
 function clearMsFilter() {
-  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], release: '', hasBlueprints: false, hasReward: false,
+  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], release: '', contractScopes: [], guilds: [], hasBlueprints: false, hasReward: false,
     repScopes: [], standings: [], rep: { min: '', max: '' } })
 }
 let msFacetsLoaded = false
@@ -1658,6 +1670,7 @@ watch(activePane, async (tab) => {
   const { ok, data } = await getJson(playerAuth.playerFetch, '/mission/facets')
   if (ok) {
     msFacets.value = withFacetDefaults(data)
+    loadTranslations('contract_scope', msFacets.value.contract_scopes)
     loadTranslations('mission_type', [...msFacets.value.reward_scopes, ...msFacets.value.rep_scopes.map(r => r.scope)])
     loadTranslations('rep_rank', msFacets.value.standings.map(r => r.name))
     loadTranslations('location', msFacets.value.star_systems)
@@ -1850,13 +1863,14 @@ useUrlSync('dm_', {
   read(q) {
     Object.assign(msFilter, {
       q: urlStr(q.q), scopes: urlArr(q.t), systems: urlArr(q.sys), factions: urlArr(q.fac), legality: urlArr(q.legal),
-      release: releaseFromUrl(q.rel),
+      release: releaseFromUrl(q.rel), contractScopes: urlArr(q.cs), guilds: urlArr(q.gd),
       hasBlueprints: urlBool(q.bp, true), hasReward: urlBool(q.reward), repScopes: urlArr(q.rs), standings: urlArr(q.st),
       rep: q.rep ? rangeIn(q.rep) : { min: '', max: '' },
     })
   },
   write: () => ({
     q: msFilter.q.trim(), t: msFilter.scopes, sys: msFilter.systems, fac: msFilter.factions, legal: msFilter.legality, rel: msFilter.release,
+    cs: msFilter.contractScopes, gd: msFilter.guilds,
     bp: boolOff(msFilter.hasBlueprints, true), reward: msFilter.hasReward, rs: msFilter.repScopes, st: msFilter.standings,
     rep: rangeOut(msFilter.rep),
   }),

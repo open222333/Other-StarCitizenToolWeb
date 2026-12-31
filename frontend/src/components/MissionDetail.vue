@@ -13,6 +13,8 @@
         <span v-for="s in m.star_systems || []" :key="s" class="sf-chip">{{ systemLabel(s) }}</span>
         <span v-if="m.faction_name || m.mission_giver" class="sf-chip">{{ factionLabel(m) }}</span>
         <span v-if="m.reward_scope" class="sf-chip">{{ typeLabel(m.reward_scope) }}</span>
+        <span v-if="m.contract_scope" class="sf-chip sf-chip--accent">{{ contractScopeLabel(m.contract_scope) }}</span>
+        <span v-if="guildLabel(m)" class="sf-chip">{{ guildLabel(m) }}</span>
         <span v-for="f in missionFlags(m)" :key="f.label" class="sf-chip sf-chip--warn" :title="f.title">{{ f.label }}</span>
         <span v-if="m.illegal" class="sf-chip sf-chip--warn">違法</span>
       </div>
@@ -41,7 +43,14 @@
             <span v-if="standing.min !== null" class="md-chance ms-1">{{ fmtInt(standing.min) }} 聲望以上</span>
             <span v-if="standing.max" class="text-muted ms-1">（上限 {{ rankLabel(standing.max) }}）</span>
           </template>
-          <span v-else class="text-muted">不需聲望</span>
+          <span v-else-if="!repPre" class="text-muted">不需聲望</span>
+          <!-- 另外要求的聲望（任務板合約多半是公會階級） -->
+          <div v-if="repPre">
+            {{ repFactionLabel(repPre.faction) }} · <span class="fw-semibold">{{ rankLabel((repPre.min || repPre.max).name) }}</span>
+            <span v-if="rankLabel((repPre.min || repPre.max).name) !== (repPre.min || repPre.max).name" class="small text-muted ms-1">{{ (repPre.min || repPre.max).name }}</span>
+            <span v-if="repPre.min?.min_reputation != null" class="md-chance ms-1">{{ fmtInt(repPre.min.min_reputation) }} 聲望以上</span>
+            <span v-if="repPre.min && repPre.max" class="text-muted ms-1">（上限 {{ rankLabel(repPre.max.name) }}）</span>
+          </div>
         </dd>
         <dt>接取地點</dt>
         <dd>{{ (m.star_systems || []).map(systemLabel).join('、') || '—' }}</dd>
@@ -108,10 +117,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'
 import { getJson } from '@/utils/getJson'
-import { cooldownLabel, factionLabel, fmtChance, fmtInt, missionConditions, missionFlags, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
+import { contractScopeLabel, cooldownLabel, factionLabel, fmtChance, fmtInt, guildLabel, missionConditions, missionFlags, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
 import RepGainList from '@/components/RepGainList.vue'
 import { loadTranslations } from '@/utils/translations'
-import { repRankZh } from '@/utils/repLabel'
+import { repFactionLabel, repRankZh } from '@/utils/repLabel'
 import { bpUuid, isBpRegistered, missionPool, registeredInPool } from '@/utils/missionBlueprints'
 import BlueprintChip from '@/components/BlueprintChip.vue'
 import { usePlayerAuthStore } from '@/stores/playerAuth'
@@ -165,6 +174,13 @@ const standing = computed(() => {
   const step = (props.ladders[m.value.faction_uuid] || []).find(x => (x.name || '').toLowerCase() === name.toLowerCase())
   return { name, min: step?.min_reputation ?? null, max: realStanding(m.value.max_standing_name) }
 })
+const repPre = computed(() => m.value.reputation_prerequisite || null)
+watch(repPre, (r) => {
+  if (!r) return
+  loadTranslations('faction', [r.faction].filter(Boolean))
+  loadTranslations('rep_rank', [r.min?.name, r.max?.name].filter(Boolean))
+}, { immediate: true })
+watch(() => m.value.contract_scope, s => { if (s) loadTranslations('contract_scope', [s]) }, { immediate: true })
 watch(standing, s => { if (s) loadTranslations('rep_rank', [s.name, s.max]) }, { immediate: true })
 
 // 前置任務組：required_count 少於列出的任務數＝「其中幾個」，否則全部都要

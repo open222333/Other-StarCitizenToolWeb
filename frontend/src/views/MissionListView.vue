@@ -24,6 +24,14 @@
         <MultiSelectFilter id="mission-scope" :model-value="scopes" label="類型" :options="scopeOptions" searchable block placeholder="全部"
           @update:model-value="v => { scopes = v; reload(0) }" />
       </AdminSearchField>
+      <AdminSearchField label="合約範圍" for-id="mission-range">
+        <MultiSelectFilter id="mission-range" :model-value="contractScopes" label="合約範圍" :options="contractScopeOpts" block placeholder="全部"
+          @update:model-value="v => { contractScopes = v; reload(0) }" />
+      </AdminSearchField>
+      <AdminSearchField label="公會" for-id="mission-guild">
+        <MultiSelectFilter id="mission-guild" :model-value="guilds" label="公會" :options="guildOpts" block placeholder="全部" :inline-max="0"
+          @update:model-value="v => { guilds = v; reload(0) }" />
+      </AdminSearchField>
       <AdminSearchField label="勢力／NPC" for-id="mission-faction">
         <MultiSelectFilter id="mission-faction" :model-value="factions" label="勢力" :options="factionOptions" searchable block placeholder="全部"
           @update:model-value="v => { factions = v; pruneRep(); reload(0) }" />
@@ -98,7 +106,8 @@
                       <span v-else class="text-muted">—</span>
                       <span v-for="f in missionFlags(m)" :key="f.label" class="badge bg-danger ms-1" :title="f.title">{{ f.label }}</span>
                     </td>
-                    <td>{{ m.reward_scope ? missionTypePair(m.reward_scope) : '—' }}</td>
+                    <td>{{ m.reward_scope ? missionTypePair(m.reward_scope) : '—' }}
+                      <span v-if="m.contract_scope" class="badge text-bg-info ms-1">{{ contractScopePair(m.contract_scope) }}</span></td>
                     <td>
                       <RouterLink v-if="m.faction_uuid" :to="{ path: adminPath('/factions'), query: { id: m.faction_uuid } }"
                         @click.stop>{{ zhPair(m.faction_name, m.faction_name_zh) }}</RouterLink>
@@ -178,7 +187,7 @@ import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import { getJson } from '@/utils/getJson'
-import { REP_PRESETS, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
+import { REP_PRESETS, contractScopeOptions, guildOptions, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
 import { loadTranslations } from '@/utils/translations'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -194,7 +203,7 @@ import { useTableSort } from '@/composables/useTableSort'
 import { useAdminUrlState } from '@/composables/useAdminUrlState'
 import { rangeIn, rangeOut, urlArr, urlStr } from '@/composables/useUrlSync'
 import { adminPath } from '@/router'
-import { RELEASE_OPTIONS, cooldownLabel, fmtChance, fmtInt, missionFlags, missionSystemPair, missionTypePair, releaseFromUrl, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
+import { RELEASE_OPTIONS, contractScopePair, cooldownLabel, fmtChance, fmtInt, missionFlags, missionSystemPair, missionTypePair, releaseFromUrl, reputationLabel, rewardLabel, zhPair } from '@/utils/mission'
 import { repFactions } from '@/utils/repLabel'
 // 玩家頁面：膠囊單選（再點一次取消＝全部）
 
@@ -224,6 +233,10 @@ const systems = ref([])
 const factions = ref([])
 const legality = ref([])
 const release = ref('')
+const contractScopes = ref([])
+const guilds = ref([])
+const contractScopeOpts = computed(() => contractScopeOptions(facets.value))
+const guildOpts = computed(() => guildOptions(facets.value))
 const hasBlueprints = ref(false)
 const missingZh = ref(false)
 const playerVisible = ref('')
@@ -256,7 +269,7 @@ const factionOptions = computed(() => facets.value.factions.map(f => ({
 })))
 
 const hasActiveFilters = computed(() => !!query.value.trim() || scopes.value.length > 0
-  || systems.value.length > 0 || factions.value.length > 0 || legality.value.length > 0 || !!release.value
+  || systems.value.length > 0 || factions.value.length > 0 || legality.value.length > 0 || !!release.value || contractScopes.value.length > 0 || guilds.value.length > 0
   || hasBlueprints.value || missingZh.value || !!playerVisible.value || !!onlyId.value
   || hasReward.value || repScopes.value.length > 0 || standings.value.length > 0 || rep.value.min !== '' || rep.value.max !== '')
 
@@ -275,6 +288,8 @@ const urlState = useAdminUrlState('ms_', {
     factions.value = urlArr(q.fac)
     systems.value = urlArr(q.sys)
     release.value = releaseFromUrl(q.rel)
+    contractScopes.value = urlArr(q.cs)
+    guilds.value = urlArr(q.gd)
     legality.value = urlArr(q.leg).filter(v => LEGALITY_OPTIONS.some(o => o.value === v))
     repScopes.value = urlArr(q.rscope)
     standings.value = urlArr(q.stand)
@@ -297,6 +312,8 @@ const urlState = useAdminUrlState('ms_', {
     sys: systems.value,
     leg: legality.value,
     rel: release.value,
+    cs: contractScopes.value,
+    gd: guilds.value,
     rscope: repScopes.value,
     stand: standings.value,
     rep: rangeOut(rep.value),
@@ -323,6 +340,8 @@ async function reload(newOffset = 0) {
     faction_uuid: factions.value,
     legality: legality.value,
     released: release.value,
+    contract_scope: contractScopes.value,
+    guild: guilds.value,
     has_blueprints: hasBlueprints.value ? 1 : '',
     missing_zh: missingZh.value ? 1 : '',
     has_reward: hasReward.value ? 1 : '',
@@ -360,6 +379,8 @@ function resetFilters() {
   factions.value = []
   legality.value = []
   release.value = ''
+  contractScopes.value = []
+  guilds.value = []
   hasBlueprints.value = false
   missingZh.value = false
   playerVisible.value = ''
@@ -397,6 +418,9 @@ function conditions(m) {
   }
   if (m.min_standing_name && !m.min_standing_name.includes('PLACEHOLDER')) parts.push(`聲望門檻 ${m.min_standing_name}`)
   if (m.has_chain) parts.push('任務鏈')
+  const pre = m.reputation_prerequisite
+  if (pre) parts.push(`另外要求 ${pre.faction} ${(pre.min || pre.max).name}`)
+  if (m.guild_name) parts.push(`公會 ${zhPair(m.guild_name, m.guild_name_zh)}`)
   if (m.has_prerequisites) parts.push('有前置條件')
   if (m.max_players_per_instance > 1) parts.push(`最多 ${m.max_players_per_instance} 人`)
   return parts.join(' · ')
@@ -414,6 +438,7 @@ async function loadFacets() {
     facets.value = withFacetDefaults(data)
     loadTranslations('mission_type', [...facets.value.rep_scopes.map(r => r.scope), ...(facets.value.reward_scopes || [])])
     loadTranslations('location', facets.value.star_systems || [])
+    loadTranslations('contract_scope', facets.value.contract_scopes)
     loadTranslations('rep_rank', facets.value.standings.map(r => r.name))
   }
 }

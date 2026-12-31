@@ -742,6 +742,33 @@ _SCOPE_KEY_ALIASES = {
 }
 
 
+#: 遊戲合約分類（MissionType）的英文跟翻譯包 key 拼法不同的 → 直接指定 key（小寫比對）
+_SCOPE_KEY_ALIASES.update({
+    'hauling - local':         ['mobiGlas_ui_MissionType_Hauling_Local'],
+    'hauling - planetary':     ['mobiGlas_ui_MissionType_Hauling_Planetary'],
+    'hauling - stellar':       ['mobiGlas_ui_MissionType_Hauling_Solar'],
+    'hauling - interstellar':  ['mobiGlas_ui_MissionType_Hauling_Interstellar'],
+    'service beacons':         ['mobiGlas_ui_MissionType_ServiceBeacon'],
+    'ground vehicle mining':   ['mobiglas_ui_GroundMining'],
+    'racing':                  ['mobiglas_ui_Race'],
+    'ecn alert':               ['mobiglas_ui_ECN'],
+})
+
+
+#: 任務板的合約範圍（src/scdata_contracts.py 的 CONTRACT_SCOPES）→ 翻譯包 key
+_CONTRACT_SCOPE_KEYS = {'local': 'ContractScope_Cluster', 'regional': 'ContractScope_Sector',
+                        'global': 'ContractScope_PlanetryBody'}
+
+
+def contract_scope_zh(scope: str, lang: str = DEFAULT_LANG) -> Optional[str]:
+    """合約範圍（Local／Regional／Global／Intra-System）→ 翻譯；人工條目優先（星系內翻譯包沒有中文）。"""
+    text = (scope or '').strip()
+    if not text:
+        return None
+    key = _CONTRACT_SCOPE_KEYS.get(text.lower())
+    return T.by_english(text, [_manual('contract_scope')], lang) or (T.by_keys([key], lang) if key else None)
+
+
 def mission_type_zh(scope: str, lang: str = DEFAULT_LANG) -> Optional[str]:
     """任務類型／聲望種類 → 翻譯，查不到回 None。
 
@@ -758,7 +785,7 @@ def mission_type_zh(scope: str, lang: str = DEFAULT_LANG) -> Optional[str]:
         return value
     ident = re.sub(r'[^0-9A-Za-z_]', '', text)
     if ident:
-        keys = list(_SCOPE_KEY_ALIASES.get(ident.lower(), []))
+        keys = list(_SCOPE_KEY_ALIASES.get(ident.lower(), []) or _SCOPE_KEY_ALIASES.get(text.lower(), []))
         keys += [f'RepScope_{ident}_Name', f'RepScope_{ident}_Default_Name',
                  f'mobiGlas_Reputation_ScopeTitle_{ident}']
         value = T.by_keys(keys, lang)
@@ -917,6 +944,7 @@ LOOKUPS = {
     'faction':         faction_name_zh,
     'mission_giver':   mission_giver_zh,
     'mission_type':    mission_type_zh,
+    'contract_scope':  contract_scope_zh,
     'rep_rank':        rep_rank_zh,
     'starmap_type':    starmap_type_zh,
     'amenity':         amenity_zh,
