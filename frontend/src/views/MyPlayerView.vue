@@ -268,7 +268,7 @@
         <select v-else :id="`fleet-auec-${row._id}`" class="form-select form-select-sm w-auto mw-100"
           :value="row.auec_terminal || ''" :disabled="savingFleetId === row._id"
           @change="setAuecTerminal(row, $event.target.value)">
-          <option value="">最低價{{ row.vehicle?.uex_price?.buy_min ? `（${fmtAuec(row.vehicle.uex_price.buy_min)}）` : '' }}</option>
+          <option value="">最低價{{ row.vehicle?.uex_price?.buy_min ? `（${auecWithPlace(row.vehicle.uex_price)}）` : '' }}</option>
           <option v-for="o in auecOptions[row.vehicle_uuid]" :key="o.value" :value="o.value">{{ o.label }}</option>
           <option v-if="row.auec_terminal && !auecOptions[row.vehicle_uuid].some(o => o.value === row.auec_terminal)"
             :value="row.auec_terminal" disabled>之前選的地點已經不賣（改用最低價）</option>
@@ -764,7 +764,7 @@ import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut
 import { copyText } from '@/utils/clipboard'
 import { getJson } from '@/utils/getJson'
 import { REP_PRESETS, contractScopeOptions, guildOptions, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
-import { auecPerUsd, fmtAuec, fmtAuecPerUsd, fmtUsd, locationLabel, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
+import { auecPerUsd, auecWithPlace, fmtAuec, fmtAuecPerUsd, fmtUsd, locationLabel, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfBackToTop from '@/components/SfBackToTop.vue'

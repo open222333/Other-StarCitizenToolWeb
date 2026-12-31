@@ -1,5 +1,5 @@
 import { buyAreaCount, emptyBuyArea } from '@/utils/buyArea'
-import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, loadLocationZh, locationLabel, PRICE_CURRENCIES, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
+import { auecPerUsd, emptyVehicleRange, auecWithPlace, fmtAuec, fmtAuecPerUsd, fmtUsd, loadLocationZh, locationLabel, PRICE_CURRENCIES, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
 import { computed, reactive, ref } from 'vue'
 import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 import { toast } from '@/utils/toast'
@@ -159,6 +159,8 @@ export function useMyFleet($p) {
 
   /** 這款算遊戲幣總價用的單價：自己選的購買地點（auec_price，後端照 auec_terminal 查）優先，否則最低價 */
   const fleetAuecPrice = r => Number(r.auec_price) || Number(r.vehicle?.uex_price?.buy_min) || null
+  /** 上面那個價格是哪個地點的（components/BuyPlace.vue） */
+  const fleetAuecAt = r => (Number(r.auec_price) ? r.auec_at : r.vehicle?.uex_price?.buy_at) || null
 
   /**
    * 依每艘的標籤分開算總價（標籤預設「遊戲幣」「現金」，見 src/models/fleet.py TAG_PRESETS）：
@@ -396,7 +398,7 @@ export function useMyFleet($p) {
       { label: '角色', value: vehicleRoleLabel(v.role, v.role_zh) || '—' },
       { label: '載貨', value: scuLabel(v.cargo_capacity_scu) },
       { label: '官網售價', value: fmtUsd(v.msrp) },
-      { label: '遊戲內購買', value: p.buy_min ? `${fmtAuec(p.buy_min)} 起` : '—' },
+      { label: '遊戲內購買', value: p.buy_min ? auecWithPlace(p) : '—' },
       { label: 'aUEC／美金', value: fmtAuecPerUsd(auecPerUsd(v)) },
       { label: '租船', value: p.rent_min ? `${fmtAuec(p.rent_min)} 起` : '—' },
     ]
@@ -434,7 +436,7 @@ export function useMyFleet($p) {
     const data = res?.ok ? await res.json().catch(() => null) : null
     const rows = (data?.data?.purchase || []).filter(p => p.price > 0 && p.terminal?.id)
     await loadLocationZh(rows.map(p => p.terminal.name))
-    auecOptions[uuid] = rows.map(p => ({ value: String(p.terminal.id), price: p.price,
+    auecOptions[uuid] = rows.map(p => ({ value: String(p.terminal.id), price: p.price, at: { location: p.terminal.location, count: 1 },
       label: `${locationLabel(p.terminal.name)} · ${fmtAuec(p.price)}` }))
   }
   async function setAuecTerminal(row, value) {
@@ -449,6 +451,7 @@ export function useMyFleet($p) {
       const opts = Array.isArray(auecOptions[row.vehicle_uuid]) ? auecOptions[row.vehicle_uuid] : []
       row.auec_terminal = id || null
       row.auec_price = id ? (opts.find(o => o.value === id)?.price ?? null) : null
+      row.auec_at = id ? (opts.find(o => o.value === id)?.at ?? null) : null
       toast(id ? '遊戲幣總價改用這個地點的價格' : '遊戲幣總價改用最低價', 'success')
     } else {
       showFleetError(data?.message || '儲存失敗，請稍後再試')
@@ -614,6 +617,7 @@ export function useMyFleet($p) {
     auecOptions,
     setAuecTerminal,
     fleetAuecPrice,
+    fleetAuecAt,
     openMyFleet,
     toggleMyFleet,
     saveUnitNameFromInput,

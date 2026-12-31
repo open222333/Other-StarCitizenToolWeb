@@ -43,8 +43,10 @@ def test_vehicle_links(app):
 def test_summary_map(app):
     _seed(get_db())
     s = P.summary_map()
-    assert s['uuid-cutlass'] == {'buy_min': 1_950_000, 'buy_count': 2, 'rent_min': 90_000, 'rent_count': 1}
-    assert s['uuid-aurora'] == {'buy_min': None, 'buy_count': 0, 'rent_min': 12_000, 'rent_count': 1}, \
+    assert s['uuid-cutlass'] == {
+        'buy_min': 1_950_000, 'buy_count': 2, 'buy_at': {'location': ['Stanton', 'Area18'], 'count': 1},
+        'rent_min': 90_000, 'rent_count': 1}
+    assert s['uuid-aurora'] == {'buy_min': None, 'buy_count': 0, 'buy_at': None, 'rent_min': 12_000, 'rent_count': 1}, \
         '買價 0 不算買得到'
     assert 'uuid-nox' not in s
     assert set(P.summary_map(['uuid-aurora'])) == {'uuid-aurora'}
@@ -106,6 +108,7 @@ def test_player_fleet_has_prices(client, app):
     assert client.put(f'/player/fleet/{fid}', json={'auec_terminal': '10'}, headers=headers).status_code == 200
     row = client.get('/player/fleet', headers=headers).get_json()['data'][0]
     assert row['auec_terminal'] == '10' and row['auec_price'] == 2_100_000
+    assert row['auec_at'] == {'location': ['Stanton', 'Lorville'], 'count': 1}
     # 選的地點不賣了 → None（前端退回最低價）；空字串清掉
     get_db()['uex_vehicles_purchases'].delete_one({'_id': '1:10'})
     assert client.get('/player/fleet', headers=headers).get_json()['data'][0]['auec_price'] is None
@@ -204,12 +207,23 @@ def test_buy_area_filter(client, auth_headers, app):
     assert set(rows('buy_system=Stanton')) == {'uuid-cutlass', 'uuid-aurora'} and set(rows('buy_place=Area18')) == {'uuid-cutlass'}
     got = rows('buy_place=Lorville')
     assert (got['uuid-cutlass']['buy_min'], got['uuid-cutlass']['buy_count'], got['uuid-cutlass']['rent_min']) == (2_100_000, 1, 90_000)
+    assert got['uuid-cutlass']['buy_at'] == {'location': ['Stanton', 'Lorville'], 'count': 1}, '選了地點就是那裡的價格與地點'
     assert rows('buy_place=Lorville&auec_max=2000000').keys() == {'uuid-aurora'}, '最低價 195 萬在 Area18，不算'
     assert list(rows('buy_place=Lorville&sort_by=auec&sort_dir=desc')) == ['uuid-cutlass', 'uuid-aurora']
     assert rows('buy_place=Nowhere') == {}
     # 只賣「玩家頁面不顯示」艦船的地點：玩家端選項不列
     db['vehicle_master'].update_one({'_id': 'uuid-aurora'}, {'$set': {'player_visible': False}})
     db['uex_vehicles_purchases'].delete_one({'_id': '1:10'})
+    P._buy_index_cache.clear()
     from src.sync_version import clear_ttl_caches
     clear_ttl_caches()
     assert [a['place'] for a in client.get('/item/vehicles/facets').get_json()['data']['buy_areas']] == ['Area18']
+
+
+def test_buy_at_same_price_in_two_places(app):
+    """好幾個地方同價：buy_at 給一個地點＋同價幾處；同一個地點有兩個終端只算一處。"""
+    from src.models import buy_area
+    rows = [('Stanton', 'microTech', 'New Babbage', 5), ('Stanton', 'ArcCorp', 'Area18', 5),
+            ('Stanton', 'ArcCorp', 'Area18', 5), ('Pyro', None, None, 9)]
+    assert buy_area.cheapest(rows) == {'buy_min': 5, 'buy_count': 4,
+                                       'buy_at': {'location': ['Stanton', 'ArcCorp', 'Area18'], 'count': 2}}

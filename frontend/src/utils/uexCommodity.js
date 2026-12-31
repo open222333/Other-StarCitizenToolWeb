@@ -158,6 +158,17 @@ export function locationPathFull(path) {
   return (path || []).filter(Boolean).map(locationLabel).join(' › ')
 }
 
+/** 最低價的地點（uex_price.buy_at）：「18 區（Area18）」，好幾處同價是「18 區（Area18）等 n 處」；沒有回空字串 */
+export function buyAtLabel(at) {
+  const place = locationLabel(at?.location?.at(-1))
+  return place && at.count > 1 ? `${place}${place.endsWith('）') ? '' : ' '}等 ${at.count} 處` : place
+}
+
+/** 詳細資料的文字：「1,950,000 aUEC · 18 區（Area18）」 */
+export function auecWithPlace(price) {
+  return [fmtAuec(price?.buy_min), price?.buy_min ? buyAtLabel(price.buy_at) : ''].filter(Boolean).join(' · ')
+}
+
 export function loadLocationZh(names) {
   loadTranslations('location', (names || []).filter(Boolean))
 }

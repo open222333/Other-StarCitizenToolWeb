@@ -122,6 +122,7 @@ def clean_db():
     item_view._job_counts_cache.clear()
     from src.models import uex_vehicle_price
     uex_vehicle_price._links_cache.clear()
+    uex_vehicle_price._buy_index_cache.clear()
     from src.models import uex_commodity_price
     uex_commodity_price._buyable_cache.clear()
     from src.models import uex_item_price

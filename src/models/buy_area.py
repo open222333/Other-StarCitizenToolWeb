@@ -23,15 +23,24 @@ def unlisted_ids(collection: str, ids, visible_only: bool) -> set:
     return {d['_id'] for d in get_db()[collection].find({'_id': {'$in': list(ids)}, '$or': conds}, {'_id': 1})}
 
 
+def cheapest(rows: list) -> dict:
+    """索引的幾列（同一個東西）→ {buy_min, buy_count, buy_at}；
+    buy_at＝最低價在哪裡：{location: [星系, 行星, 地點]（沒有的不放）, count: 同價的有幾處}。"""
+    low = min(r[3] for r in rows)
+    places = sorted({r[:3] for r in rows if r[3] == low}, key=lambda a: tuple((v or '').lower() for v in a))
+    return {'buy_min': low, 'buy_count': len(rows),
+            'buy_at': {'location': [x for x in places[0] if x], 'count': len(places)}}
+
+
 def bought_in(index: dict, star_systems=None, planets=None, places=None) -> dict:
-    """在所選地點買得到的：{id: {buy_min, buy_count}}（只算所選地點的）。
+    """在所選地點買得到的：{id: cheapest 的結果}（只算所選地點的）。
     三段之間要同時符合（同一個終端），同一段多選取聯集。"""
     wants = [{v for v in vals or [] if v} for vals in (star_systems, planets, places)]
     out = {}
     for key, rows in index.items():
-        prices = [r[3] for r in rows if all(not w or r[i] in w for i, w in enumerate(wants))]
-        if prices:
-            out[key] = {'buy_min': min(prices), 'buy_count': len(prices)}
+        hits = [r for r in rows if all(not w or r[i] in w for i, w in enumerate(wants))]
+        if hits:
+            out[key] = cheapest(hits)
     return out
 
 

@@ -47,11 +47,12 @@ def list_my_fleet():
     rows = Fleet.find_for_player(player['_id'])
     # 每艘船附遊戲內最低購買價／租船價（vehicle.uex_price；官網美金價是 vehicle.msrp）
     uex_vehicle_price.attach_summaries(rows, key='vehicle_uuid', target='vehicle')
-    # 遊戲幣總價用自己選的購買地點（auec_terminal）：auec_price＝那裡目前的價格；那裡不再賣了就是 None（前端退回最低價）
+    # 遊戲幣總價用自己選的購買地點（auec_terminal）：auec_price／auec_at＝那裡目前的價格與地點；那裡不再賣了就是 None（前端退回最低價）
     chosen = uex_vehicle_price.buy_prices_at({r['vehicle_uuid']: r['auec_terminal'] for r in rows
                                               if r.get('auec_terminal') and r.get('vehicle_uuid')})
     for r in rows:
-        r['auec_price'] = chosen.get(r.get('vehicle_uuid')) if r.get('auec_terminal') else None
+        picked = (chosen.get(r.get('vehicle_uuid')) if r.get('auec_terminal') else None) or {}
+        r['auec_price'], r['auec_at'] = picked.get('price'), picked.get('buy_at')
     # 維克洛可換、官網商店販售中、有借用船、有貨物網格／配裝資料（vehicle.features，跟資料庫 › 艦船同一套條件）
     from src.models import vehicle_features
     vehicle_features.attach(rows)

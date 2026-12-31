@@ -25,6 +25,8 @@
       </div>
       <dl v-if="priceRows.length" class="vc-card__prices">
         <div v-for="p in priceRows" :key="p.label"><dt>{{ p.label }}</dt><dd>{{ p.text }}</dd></div>
+        <!-- 遊戲幣價格在哪裡買：一格放不下，自己一整列 -->
+        <div v-if="!prices && vehicle.uex_price?.buy_at" class="vc-card__place"><dt>遊戲幣購買地點</dt><dd><BuyPlace :at="vehicle.uex_price.buy_at" /></dd></div>
       </dl>
       <slot name="extra" />
     </div>
@@ -33,6 +35,7 @@
 </template>
 
 <script setup>
+import BuyPlace from '@/components/BuyPlace.vue'
 import { computed } from 'vue'
 import MfrTag from '@/components/MfrTag.vue'
 import ShipImage from '@/components/ShipImage.vue'
@@ -63,6 +66,7 @@ const priceRows = computed(() => props.prices || [
 .vc-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-top: .35rem;
   font-size: var(--sf-fs-sm); color: var(--sf-text-muted); }
 .vc-card__prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; margin: .5rem 0 0; }
+.vc-card__place { grid-column: 1 / -1; }
 .vc-card__prices dt { font-weight: 400; font-size: var(--sf-fs-xs); color: var(--sf-text-muted); }
 .vc-card__prices dd { margin: 0; font-weight: 600; color: var(--sf-text-strong); font-size: var(--sf-fs-sm); }
 .vc-card__actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }

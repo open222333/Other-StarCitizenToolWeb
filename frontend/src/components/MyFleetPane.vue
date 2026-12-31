@@ -246,7 +246,7 @@
           <td class="text-end text-nowrap" data-label="載貨">{{ scuLabel(row.vehicle?.cargo_capacity_scu) }}</td>
           <td class="text-end text-nowrap" data-label="美金">{{ fmtUsd(row.vehicle?.msrp) }}</td>
           <td class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(fleetAuecPrice(row)) }}<i v-if="row.auec_price"
-            class="bi bi-geo-alt ms-1 small" title="用編輯裡選的購買地點價格" aria-label="用選的購買地點價格"></i></td>
+            class="bi bi-pin-angle ms-1 small" title="用編輯裡選的購買地點價格" aria-label="用選的購買地點價格"></i><BuyPlace :at="fleetAuecAt(row)" /></td>
           <td class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(row.vehicle?.uex_price?.rent_min) }}</td>
           <td class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(row.vehicle)) }}</td>
           <td class="text-end" data-label="數量">{{ row.quantity }}</td>
@@ -356,6 +356,7 @@
 </template>
 
 <script setup>
+import BuyPlace from '@/components/BuyPlace.vue'
 import FleetPriceTotals from '@/components/FleetPriceTotals.vue'
 import { computed, inject, ref } from 'vue'
 import BuyAreaFilter from '@/components/BuyAreaFilter.vue'
@@ -384,8 +385,9 @@ import { useShipView } from '@/composables/useShipView'
 // 顯示方式（資料列／卡片，全站艦船列表共用）與卡片模式的「詳細」視窗
 const shipView = useShipView()
 const cardDetail = ref(null)
-// 卡片用的載具資料：主檔對不到時用登記的名稱
-const cardVehicle = row => ({ ...(row.vehicle || {}), name: row.vehicle?.name || row.name })
+// 卡片用的載具資料：主檔對不到時用登記的名稱；遊戲幣價格跟列表一樣，選了購買地點就用那裡的
+const cardVehicle = row => ({ ...(row.vehicle || {}), name: row.vehicle?.name || row.name,
+  uex_price: { ...row.vehicle?.uex_price, buy_min: fleetAuecPrice(row), buy_at: fleetAuecAt(row) } })
 
 
 const {
@@ -398,7 +400,7 @@ const {
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
   fleetInfoFields, fleetPicking, fleetPicked, fleetPickedRows, fleetPickedShips, fleetTagBusy, fleetTagMaxLen,
-  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals, fleetAuecPrice,
+  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals, fleetAuecPrice, fleetAuecAt,
 } = inject('myFleet')
 const {
   fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,

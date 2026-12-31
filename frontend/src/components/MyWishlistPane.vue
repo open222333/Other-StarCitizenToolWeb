@@ -78,6 +78,7 @@
                   <td class="text-end text-nowrap" data-label="最低買價">
                     <template v-if="row.price">
                       {{ fmtAuec(row.price.buy_min) }}<span v-if="row.kind === 'commodity'" class="text-muted">／SCU</span>
+                      <BuyPlace :at="row.price.buy_at" />
                       <span class="d-block small text-muted">{{ row.price.buy_count }} 處販售</span>
                     </template>
                     <span v-else class="text-muted">—</span>
@@ -202,6 +203,7 @@
 </template>
 
 <script setup>
+import BuyPlace from '@/components/BuyPlace.vue'
 import { lastStockLocation, rememberStockLocation } from '@/utils/stockLocation'
 import { computed, inject, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import SfState from '@/components/SfState.vue'

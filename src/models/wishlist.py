@@ -262,7 +262,7 @@ def list_for_player(player_id) -> dict:
     """{rows: [...], totals: {auec, auec_missing, usd, usd_missing}}；新加入的在前。
 
     每列：_id, kind, kind_label, ref_id, name, name_zh, quantity, note, created_at,
-          price（{buy_min, buy_count}，遊戲內最低買價 aUEC；商品是每 SCU）, usd（艦船官網價）,
+          price（{buy_min, buy_count}，遊戲內最低買價 aUEC；商品是每 SCU；艦船另有 buy_at＝最低價的地點）, usd（艦船官網價）,
           subtotal_auec, subtotal_usd, missing（主檔已經找不到）, register（已購買登記到 'fleet'／'inventory'／None）
     """
     from src.models import uex_item_price, uex_vehicle_price
@@ -306,7 +306,7 @@ def list_for_player(player_id) -> dict:
                                           game_name=master.get('game_name') or '')
                 usd = _num(master.get('msrp'))
             p = vehicle_prices.get(ref)
-            price = {'buy_min': p['buy_min'], 'buy_count': p['buy_count']} if p and p.get('buy_min') else None
+            price = {'buy_min': p['buy_min'], 'buy_count': p['buy_count'], 'buy_at': p['buy_at']} if p and p.get('buy_min') else None
         else:
             master = commodities.get(ref)
             if master:

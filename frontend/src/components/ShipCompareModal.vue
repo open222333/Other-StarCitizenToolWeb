@@ -36,7 +36,7 @@
               <tr class="scm-group"><th :colspan="ships.length + 1">{{ g.title }}</th></tr>
               <tr v-for="r in g.rows" :key="r.label">
                 <th scope="row" class="scm-label-col">{{ r.label }}</th>
-                <td v-for="(c, i) in r.cells" :key="ships[i]._id" :class="{ 'scm-best': r.best.has(i) }">{{ c.text }}</td>
+                <td v-for="(c, i) in r.cells" :key="ships[i]._id" :class="{ 'scm-best': r.best.has(i) }">{{ c.text }}<BuyPlace :at="c.at" /></td>
               </tr>
             </template>
             <tr v-if="loadingStats"><td :colspan="ships.length + 1" class="scm-muted">讀取船體數值…</td></tr>
@@ -48,6 +48,7 @@
 </template>
 
 <script setup>
+import BuyPlace from '@/components/BuyPlace.vue'
 import { computed, ref, watch } from 'vue'
 import SfModal from '@/components/SfModal.vue'
 import ShipImage from '@/components/ShipImage.vue'
@@ -113,7 +114,7 @@ const groups = computed(() => [
   ] },
   { title: '價格', rows: [
     row('官網售價', s => ({ text: fmtUsd(s.msrp), value: s.msrp || null }), 'low'),
-    row('遊戲內購買', s => ({ text: fmtAuec(s.uex_price?.buy_min), value: s.uex_price?.buy_min || null }), 'low'),
+    row('遊戲內購買', s => ({ text: fmtAuec(s.uex_price?.buy_min), value: s.uex_price?.buy_min || null, at: s.uex_price?.buy_at }), 'low'),
     row('租船', s => ({ text: fmtAuec(s.uex_price?.rent_min), value: s.uex_price?.rent_min || null }), 'low'),
     row('aUEC／美金', s => ({ text: fmtAuecPerUsd(auecPerUsd(s)), value: auecPerUsd(s) || null }), 'low'),
   ] },

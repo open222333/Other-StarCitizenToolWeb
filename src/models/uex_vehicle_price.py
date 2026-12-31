@@ -21,6 +21,7 @@ from typing import Optional
 
 from src.mongo import get_db
 from src.models import buy_area
+from src.sync_version import LatestCache, run_ids
 from src.models.uex_commodity_price import TERMINALS, _id_variants, _num, terminal_summary
 
 VEHICLES = 'uex_vehicles'
@@ -42,7 +43,6 @@ def _norm(text) -> str:
 def vehicle_links() -> dict:
     """{UEX 載具 id（字串）: vehicle_master._id}；對不到的不列。
     只在載具或 UEX 同步後才會變：依 run_id 快取（艦船列表每頁、我的艦隊每次都會用到，原本每次讀兩整張表）。"""
-    from src.sync_version import run_ids
     return _links_cache.get(run_ids('vehicles', 'uex', 'loadout'))
 
 
@@ -73,12 +73,7 @@ def _vehicle_links() -> dict:
     return out
 
 
-def _make_links_cache():
-    from src.sync_version import LatestCache
-    return LatestCache(_vehicle_links)
-
-
-_links_cache = _make_links_cache()
+_links_cache = LatestCache(_vehicle_links)
 
 
 def _uex_ids_by_vehicle(links: dict) -> dict:
@@ -89,7 +84,8 @@ def _uex_ids_by_vehicle(links: dict) -> dict:
 
 
 def summary_map(vehicle_uuids=None) -> dict:
-    """{vehicle_uuid: {buy_min, buy_count, rent_min, rent_count}}，只列有價格的載具。
+    """{vehicle_uuid: {buy_min, buy_count, buy_at, rent_min, rent_count}}，只列有價格的載具；
+    buy_at＝最低購買價在哪裡（buy_area.cheapest）。
 
     vehicle_uuids 給了就只算這些（列表頁一頁 50 筆用）。
     """
@@ -99,25 +95,25 @@ def summary_map(vehicle_uuids=None) -> dict:
         links = {k: v for k, v in links.items() if v in wanted}
     if not links:
         return {}
+    empty = {'buy_min': None, 'buy_count': 0, 'buy_at': None, 'rent_min': None, 'rent_count': 0}
+    index = _buy_index()
+    out = {uuid: {**empty, **buy_area.cheapest(index[uuid])} for uuid in set(links.values()) if uuid in index}
     variants = [v for uex_id in links for v in _id_variants(uex_id)]
-    out: dict = {}
-    for kind, (collection, field) in KINDS.items():
-        short = 'buy' if kind == 'purchase' else 'rent'
-        for row in get_db()[collection].find({'id_vehicle': {'$in': variants}, field: {'$gt': 0}},
-                                             {'id_vehicle': 1, field: 1}):
-            uuid = links.get(str(row.get('id_vehicle')))
-            price = _num(row.get(field))
-            if not uuid or not price:
-                continue
-            s = out.setdefault(uuid, {'buy_min': None, 'buy_count': 0, 'rent_min': None, 'rent_count': 0})
-            s[f'{short}_count'] += 1
-            if s[f'{short}_min'] is None or price < s[f'{short}_min']:
-                s[f'{short}_min'] = price
+    for row in get_db()[RENTALS].find({'id_vehicle': {'$in': variants}, 'price_rent': {'$gt': 0}},
+                                      {'id_vehicle': 1, 'price_rent': 1}):
+        uuid = links.get(str(row.get('id_vehicle')))
+        price = _num(row.get('price_rent'))
+        if not uuid or not price:
+            continue
+        s = out.setdefault(uuid, dict(empty))
+        s['rent_count'] += 1
+        if s['rent_min'] is None or price < s['rent_min']:
+            s['rent_min'] = price
     return out
 
 
-def _buy_index() -> dict:
-    """{載具 uuid: [(星系, 行星, 地點, 購買價)]}，全部買得到的載具（全表約三百筆，不用快取）。"""
+def _build_buy_index() -> dict:
+    """{載具 uuid: [(星系, 行星, 地點, 購買價)]}，全部買得到的載具。"""
     links = vehicle_links()
     terminals = {str(t.get('id', t['_id'])): t for t in get_db()[TERMINALS].find({})}
     out: dict = {}
@@ -129,6 +125,14 @@ def _buy_index() -> dict:
     return out
 
 
+_buy_index_cache = LatestCache(lambda: _build_buy_index())
+
+
+def _buy_index() -> dict:
+    """只在載具或 UEX 同步後才會變，依 run_id 快取（同 vehicle_links）。"""
+    return _buy_index_cache.get(run_ids('vehicles', 'uex', 'loadout'))
+
+
 def buy_areas(visible_only: bool = False) -> list:
     """買得到載具的「星系／行星／地點」（三段篩選的選項）；visible_only＝玩家端，只賣不顯示載具的地點不列。"""
     index = _buy_index()
@@ -136,7 +140,7 @@ def buy_areas(visible_only: bool = False) -> list:
 
 
 def bought_in(*area) -> dict:
-    """在所選地點（星系, 行星, 地點）買得到的載具：{uuid: {buy_min, buy_count}}（規則見 buy_area）。"""
+    """在所選地點（星系, 行星, 地點）買得到的載具：{uuid: {buy_min, buy_count, buy_at}}（規則見 buy_area）。"""
     return buy_area.bought_in(_buy_index(), *area)
 
 
@@ -182,7 +186,7 @@ def attach_summaries(rows: list, key: str = '_id', target: Optional[str] = None)
 
 
 def buy_prices_at(choices: dict) -> dict:
-    """艦隊「遊戲幣總價用哪個價格」：{vehicle_uuid: 終端 id} → {vehicle_uuid: 那個終端目前的購買價}
+    """艦隊「遊戲幣總價用哪個價格」：{vehicle_uuid: 終端 id} → {vehicle_uuid: {price, buy_at}}（那個終端目前的購買價與地點）
     （終端不再賣這艘的不列，呼叫端退回最低價）。一次查完。"""
     choices = {u: str(t) for u, t in (choices or {}).items() if u and t}
     if not choices:
@@ -198,8 +202,10 @@ def buy_prices_at(choices: dict) -> dict:
         uuid = by_variant.get(r.get('id_vehicle'))
         price = _num(r.get(field))
         if uuid and price and str(r.get('id_terminal')) == choices[uuid]:
-            out[uuid] = price
-    return out
+            out[uuid] = (price, r)
+    terminals = {str(t.get('id', t['_id'])): t for t in get_db()[TERMINALS].find({'_id': {'$in': list(choices.values())}})}
+    return {uuid: {'price': price, 'buy_at': {'location': terminal_summary(terminals.get(choices[uuid]), r)['location'], 'count': 1}}
+            for uuid, (price, r) in out.items()}
 
 
 def prices_for(vehicle_uuid: str) -> dict:
