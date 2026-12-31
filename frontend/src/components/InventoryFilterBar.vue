@@ -48,12 +48,8 @@
             </div>
           </div>
           <!-- 購買地點（物品資料用）：在選的星系／行星／地點買得到的物品 -->
-          <LocationAreaFilter v-if="buyAreas" :areas="buyAreas" col-class="col-12 col-sm-4 col-lg-3"
-            system-title="購買星系" planet-title="購買行星" location-title="購買地點"
-            :systems="systems" :planets="planets" :locations="locations"
-            @update:systems="$emit('update:systems', $event)"
-            @update:planets="$emit('update:planets', $event)"
-            @update:locations="$emit('update:locations', $event)" />
+          <BuyAreaFilter v-if="buyAreas" :areas="buyAreas" col-class="col-12 col-sm-4 col-lg-3"
+            :model-value="buyArea" @update:model-value="$emit('update:buyArea', $event)" />
         </SfFilterSheet>
       </div>
 
@@ -72,10 +68,12 @@
 <script setup>
 import SfToggle from '@/components/SfToggle.vue'
 import { computed } from 'vue'
+import BuyAreaFilter from '@/components/BuyAreaFilter.vue'
 import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { buyAreaCount, emptyBuyArea } from '@/utils/buyArea'
 
 const props = defineProps({
   // 用來產生地點選項的資料列（物品庫存＋庫存紀錄合起來）
@@ -102,23 +100,24 @@ const props = defineProps({
   dismantle:        { type: Array, default: () => [] },
   dismantleOptions: { type: Array, default: () => [] },
   showBuyable: { type: Boolean, default: false },
-  // 購買地點的選項 [{ system, planet, place }]（GET /item/buy-areas）；null＝沒有這三欄。跟庫存地點共用 systems／planets／locations
+  // 購買地點的選項 [{ system, planet, place }]（GET /item/buy-areas）；null＝沒有這三欄。條件是 buyArea（utils/buyArea.js）
   buyAreas: { type: Array, default: null },
+  buyArea:  { type: Object, default: emptyBuyArea },
   // 物品資料分頁、新增／異動挑物品用：沒有庫存地點條件
   showLocations: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['update:q', 'update:types', 'update:systems', 'update:planets', 'update:locations',
-  'update:buyable', 'update:dismantle', 'update:dismantlable'])
+  'update:buyable', 'update:dismantle', 'update:dismantlable', 'update:buyArea'])
 
 const active = computed(() => !!(props.q.trim() || props.types.length || props.systems.length
-  || props.planets.length || props.locations.length || props.dismantle.length
+  || props.planets.length || props.locations.length || props.dismantle.length || buyAreaCount(props.buyArea)
   || (props.showBuyable && (props.buyable || props.dismantlable))))
 
 const { isPhone } = useBreakpoint()
 // 手機「篩選」按鈕上的數字：收進面板的條件有幾個在作用
 const sheetCount = computed(() => props.types.length + props.systems.length + props.planets.length
-  + props.locations.length + props.dismantle.length
+  + props.locations.length + props.dismantle.length + buyAreaCount(props.buyArea)
   + (props.showBuyable && props.buyable ? 1 : 0) + (props.showBuyable && props.dismantlable ? 1 : 0))
 
 const locationNames = computed(() =>
@@ -133,5 +132,6 @@ function clear() {
   emit('update:buyable', false)
   emit('update:dismantlable', false)
   emit('update:dismantle', [])
+  emit('update:buyArea', emptyBuyArea())
 }
 </script>

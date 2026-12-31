@@ -467,8 +467,7 @@
       <InventoryFilterBar :rows="[]" :show-locations="false" show-buyable :type-options="itemTypeTreeOpts"
         v-model:q="itemDataFilter.q" v-model:types="itemDataFilter.types" v-model:buyable="itemDataFilter.buyable"
         v-model:dismantlable="itemDataFilter.dismantlable" v-model:dismantle="itemDataFilter.dismantle"
-        v-model:systems="itemDataFilter.buySystems" v-model:planets="itemDataFilter.buyPlanets" v-model:locations="itemDataFilter.buyPlaces"
-        :buy-areas="itemBuyAreas" :dismantle-options="dismantleOptions" />
+        v-model:buy-area="itemDataFilter.buyArea" :buy-areas="itemBuyAreas" :dismantle-options="dismantleOptions" />
       <ItemDataBrowser v-if="paneOnce('data')" url-prefix="di_" :fetcher="playerAuth.playerFetch" :filters="itemDataFilters"
         :active="activeTab === 'items' && activeSub === 'data'" />
     </div>
@@ -735,6 +734,7 @@
 </template>
 
 <script setup>
+import { buyAreaFromUrl, buyAreaToUrl, emptyBuyArea } from '@/utils/buyArea'
 import SfChoice from '@/components/SfChoice.vue'
 import { RELEASE_OPTIONS, releaseFromUrl } from '@/utils/mission'
 import { zhEnLabel } from '@/utils/navFormat'
@@ -841,7 +841,7 @@ const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQua
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
 const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get fleetDataOpen() { return fleetDataOpen }, get isGuest() { return isGuest }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, fleetLoaded, fleetTagsPerUnit, fleetTagMaxLen, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, auecOptions, setAuecTerminal, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+  fleet, fleetLoaded, fleetTagsPerUnit, fleetTagMaxLen, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetBuy, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, auecOptions, setAuecTerminal, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
 } = myFleetState
 
 
@@ -1053,7 +1053,7 @@ const itemsVehActive = computed(() => activeTab.value === 'items' && activeSub.v
 let otherFleetFilters = null
 const fleetFilterSnapshot = () => JSON.parse(JSON.stringify({
   q: myFleetQuery.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, t: myFleetTypes.value,
-  sz: myFleetSizes.value, mf: myFleetMfrs.value, rl: myFleetRoles.value, range: myFleetRange,
+  sz: myFleetSizes.value, mf: myFleetMfrs.value, rl: myFleetRoles.value, range: myFleetRange, buy: myFleetBuy.value,
 }))
 watch(itemsVehActive, () => {
   const current = fleetFilterSnapshot()
@@ -1068,6 +1068,7 @@ watch(itemsVehActive, () => {
   myFleetMfrs.value = next.mf
   myFleetRoles.value = next.rl
   Object.assign(myFleetRange, next.range)
+  myFleetBuy.value = next.buy
 }, { flush: 'sync' })
 // ── 登入／註冊視窗（components/PlayerAuthModal.vue）──
 // ?login=1／?register=1（舊的登入頁、註冊頁導過來）開場就打開；?redirect= 是登入後要去的頁面（只接受 /player/ 底下）
@@ -1507,18 +1508,16 @@ async function loadBlueprintOutputTypes() {
 
 // 物品資料分頁自己的搜尋條件（名稱、類型、只看買得到、只看可拆解、拆解材料）
 const itemDataFilter = reactive({ q: '', types: [], buyable: false, dismantlable: false, dismantle: [],
-  buySystems: [], buyPlanets: [], buyPlaces: [] })
+  buyArea: emptyBuyArea() })
 const itemDataFilters = computed(() => ({
   q: itemDataFilter.q.trim(), types: itemDataFilter.types, buyable: itemDataFilter.buyable,
   dismantlable: itemDataFilter.dismantlable, dismantle: itemDataFilter.dismantle,
-  buySystems: itemDataFilter.buySystems, buyPlanets: itemDataFilter.buyPlanets, buyPlaces: itemDataFilter.buyPlaces }))
+  buyArea: itemDataFilter.buyArea }))
 // 購買地點的選項：買得到物品的星系／行星／地點
 const itemBuyAreas = ref([])
 async function loadItemBuyAreas() {
   const { ok, data } = await getJson(playerAuth.playerFetch, '/item/buy-areas')
-  if (!ok) return
-  itemBuyAreas.value = data || []
-  loadTranslations('location', [...new Set(itemBuyAreas.value.flatMap(a => [a.system, a.planet, a.place]).filter(Boolean))])
+  if (ok) itemBuyAreas.value = data || []
 }
 
 // ── 篩選區（倉庫分頁頂端共用一張：同一組條件同時篩物品庫存與庫存紀錄）──────
@@ -1728,6 +1727,8 @@ const vehicleSizeOptions = computed(() =>
 const manufacturerOptions = computed(() =>
   vehicleFacets.value.manufacturers.map(m => ({ value: m.value, label: manufacturerLabel(m.label, m.value) })))
 
+// 購買地點的選項：遊戲幣買得到艦船的星系／行星／地點
+const vehicleBuyAreas = computed(() => vehicleFacets.value.buy_areas || [])
 async function loadVehicleFacets() {
   vehicleFacetsLoaded = true
   const res = await playerAuth.playerFetch('/item/vehicles/facets')
@@ -1815,13 +1816,11 @@ useUrlSync('di_', {
     itemDataFilter.buyable = urlBool(q.buy)
     itemDataFilter.dismantlable = urlBool(q.dl)
     itemDataFilter.dismantle = urlArr(q.dm)
-    itemDataFilter.buySystems = urlArr(q.bs)
-    itemDataFilter.buyPlanets = urlArr(q.bp)
-    itemDataFilter.buyPlaces = urlArr(q.bl)
+    itemDataFilter.buyArea = buyAreaFromUrl(q, urlArr)
   },
   write: () => ({ q: itemDataFilter.q.trim(), t: itemDataFilter.types, buy: itemDataFilter.buyable,
     dl: itemDataFilter.dismantlable, dm: itemDataFilter.dismantle,
-    bs: itemDataFilter.buySystems, bp: itemDataFilter.buyPlanets, bl: itemDataFilter.buyPlaces }),
+    ...buyAreaToUrl(itemDataFilter.buyArea) }),
 })
 useUrlSync('db_', {
   active: () => itemsBpActive.value,
@@ -1844,6 +1843,7 @@ useUrlSync('dv_', {
     myFleetRoles.value = urlArr(q.rl)
     myFleetAcquire.value = urlArr(q.acq)
     myFleetConceptOnly.value = urlBool(q.concept)
+    myFleetBuy.value = buyAreaFromUrl(q, urlArr)
     // 持有：預設「未擁有」不寫進網址；own=all＝不限
     myFleetOwned.value = q.own === 'all' ? '' : (['0', '1'].includes(q.own) ? q.own : '0')
     myFleetRange.priceOn = urlArr(q.cur).filter(k => k in myFleetRange.price)
@@ -1853,6 +1853,7 @@ useUrlSync('dv_', {
   write: () => ({
     q: myFleetQuery.value.trim(), t: myFleetTypes.value, sz: myFleetSizes.value, mf: myFleetMfrs.value,
     rl: myFleetRoles.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, cur: myFleetRange.priceOn,
+    ...buyAreaToUrl(myFleetBuy.value),
     own: myFleetOwned.value === '0' ? '' : (myFleetOwned.value || 'all'),
     ...Object.fromEntries(myFleetRange.priceOn.map(k => [`p_${k}`, rangeOut(myFleetRange.price[k])])),
     scu: rangeOut(myFleetRange.scu),
@@ -1889,7 +1890,7 @@ provide('myPlayerPage', {
   confirmDeleteKey, deletingKey, dismantleHits, fleetDataOpen, fleetImportOpen, fmtAuec, fmtAuecPerUsd,
   fmtUsd, formatTs, historyOpen, isGuest, isPhone, itemTypeTreeOpts, itemsBpActive, itemsVehActive, locLabel,
   locations, homeLocation, ensureLocations, afterWishlistStock, nameLabel, openBpMissions, playerAuth, scuLabel, searchBlueprintNames, stockWizardRef,
-  vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel, warehouseDrawerOpen,
+  vehicleBuyAreas, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel, warehouseDrawerOpen,
 })
 </script>
 

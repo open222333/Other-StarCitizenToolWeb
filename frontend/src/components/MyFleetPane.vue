@@ -92,6 +92,8 @@
                   <SfToggle v-model="myFleetConceptOnly">只顯示概念船</SfToggle>
                 </div>
               </div>
+              <!-- 購買地點：遊戲幣在選的星系／行星／地點買得到的 -->
+              <BuyAreaFilter v-model="myFleetBuy" :areas="vehicleBuyAreas" />
             </template>
             <!-- 價格：選哪幾種貨幣就出現哪幾條範圍（拉條＋輸入框＋級距，components/SfRangeFilter.vue），條件之間 AND -->
             <div class="col-12 col-md-6 align-self-start">
@@ -356,6 +358,7 @@
 <script setup>
 import FleetPriceTotals from '@/components/FleetPriceTotals.vue'
 import { computed, inject, ref } from 'vue'
+import BuyAreaFilter from '@/components/BuyAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
@@ -390,7 +393,7 @@ const {
 } = inject('myBlueprints')
 const {
   loadFleet, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions,
-  myFleetAcquire, myFleetFeatures, fleetOwnedModel, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
+  myFleetAcquire, myFleetFeatures, myFleetBuy, fleetOwnedModel, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
   myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, fleet, myFleetHasFilter,
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
@@ -400,7 +403,7 @@ const {
 const {
   fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
   scuLabel, isPhone, MY_FLEET_SORT_OPTIONS, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd,
-  fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, confirmDeleteKey, deletingKey, isGuest, activePane,
+  fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, confirmDeleteKey, deletingKey, isGuest, activePane, vehicleBuyAreas,
 } = inject('myPlayerPage')
 
 // 依標籤分開的總價：整個艦隊（有篩選時算符合的）、勾選的

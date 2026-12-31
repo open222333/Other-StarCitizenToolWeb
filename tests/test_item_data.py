@@ -290,3 +290,7 @@ def test_buy_area_filter(client, auth_headers, items):
     assert rows['b']['buy_min'] == 500
     detail = client.get('/item/b/uex-prices', headers=auth_headers).get_json()
     assert [r['price'] for r in detail['data']['buy']] == [450, 500] and [r['price'] for r in detail['data']['sell']] == [300]
+    # 只賣「玩家頁面不顯示」物品的地點：玩家端選項不列、後台照列
+    db['item_master'].update_one({'_id': 'b'}, {'$set': {'player_visible': False}})
+    assert 'Ruin Station' not in {a['place'] for a in client.get('/item/buy-areas').get_json()['data']}
+    assert 'Ruin Station' in {a['place'] for a in client.get('/item/buy-areas', headers=auth_headers).get_json()['data']}

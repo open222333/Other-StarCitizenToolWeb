@@ -20,6 +20,7 @@ import re
 from typing import Optional
 
 from src.mongo import get_db
+from src.models import buy_area
 from src.models.uex_commodity_price import TERMINALS, _id_variants, _num, terminal_summary
 
 VEHICLES = 'uex_vehicles'
@@ -113,6 +114,30 @@ def summary_map(vehicle_uuids=None) -> dict:
             if s[f'{short}_min'] is None or price < s[f'{short}_min']:
                 s[f'{short}_min'] = price
     return out
+
+
+def _buy_index() -> dict:
+    """{載具 uuid: [(星系, 行星, 地點, 購買價)]}，全部買得到的載具（全表約三百筆，不用快取）。"""
+    links = vehicle_links()
+    terminals = {str(t.get('id', t['_id'])): t for t in get_db()[TERMINALS].find({})}
+    out: dict = {}
+    for r in get_db()[PURCHASES].find({'price_buy': {'$gt': 0}}):
+        uuid = links.get(str(r.get('id_vehicle')))
+        if uuid:
+            term = terminal_summary(terminals.get(str(r.get('id_terminal'))), r)
+            out.setdefault(uuid, []).append((term['star_system'], term['planet'], term['place'], _num(r.get('price_buy'))))
+    return out
+
+
+def buy_areas(visible_only: bool = False) -> list:
+    """買得到載具的「星系／行星／地點」（三段篩選的選項）；visible_only＝玩家端，只賣不顯示載具的地點不列。"""
+    index = _buy_index()
+    return buy_area.options(index, buy_area.unlisted_ids('vehicle_master', index, visible_only))
+
+
+def bought_in(*area) -> dict:
+    """在所選地點（星系, 行星, 地點）買得到的載具：{uuid: {buy_min, buy_count}}（規則見 buy_area）。"""
+    return buy_area.bought_in(_buy_index(), *area)
 
 
 #: 「取得方式」篩選的值 → summary_map 裡要有值的欄位

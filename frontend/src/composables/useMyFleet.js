@@ -1,3 +1,4 @@
+import { buyAreaCount, emptyBuyArea } from '@/utils/buyArea'
 import { auecPerUsd, emptyVehicleRange, fmtAuec, fmtAuecPerUsd, fmtUsd, loadLocationZh, locationLabel, PRICE_CURRENCIES, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
 import { computed, reactive, ref } from 'vue'
 import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
@@ -46,6 +47,8 @@ export function useMyFleet($p) {
   const fleetPicked = ref(new Set())
   // 只顯示概念船（資料庫 › 艦船才有這個開關）
   const myFleetConceptOnly = ref(false)
+  // 購買地點（資料庫 › 艦船、登記船艦資料才有）：遊戲幣買得到的星系／行星／地點
+  const myFleetBuy = ref(emptyBuyArea())
   const myFleetTypes = ref([])
   const myFleetSizes = ref([])
   const myFleetMfrs  = ref([])
@@ -59,7 +62,7 @@ export function useMyFleet($p) {
   const dbMode = () => $p.fleetDataOpen.value || $p.itemsVehActive.value
   const ownedNow = () => ($p.isGuest.value ? '' : fleetOwnedModel.value)
   const modeCount = computed(() => (dbMode()
-    ? (myFleetConceptOnly.value ? 1 : 0) + (ownedNow() ? 1 : 0)
+    ? (myFleetConceptOnly.value ? 1 : 0) + (ownedNow() ? 1 : 0) + buyAreaCount(myFleetBuy.value)
     : myFleetTags.value.length))
   const fleetSheetCount = computed(() => myFleetAcquire.value.length + myFleetFeatures.value.length + myFleetTypes.value.length
     + myFleetSizes.value.length + myFleetMfrs.value.length + myFleetRoles.value.length + fleetRangeCount.value
@@ -75,6 +78,7 @@ export function useMyFleet($p) {
     features: myFleetFeatures.value,
     owned: dbMode() ? ownedNow() : '',
     conceptOnly: dbMode() && myFleetConceptOnly.value,
+    buyArea: dbMode() ? myFleetBuy.value : null,
     // 範圍條件整份複製（讀到每一層，拉條改了才會重新查）
     priceOn: [...myFleetRange.priceOn],
     price: Object.fromEntries(Object.entries(myFleetRange.price).map(([k, r]) => [k, { ...r }])),
@@ -202,6 +206,7 @@ export function useMyFleet($p) {
     }
     myFleetTags.value = []
     myFleetConceptOnly.value = false
+    myFleetBuy.value = emptyBuyArea()
     myFleetTypes.value = []
     myFleetSizes.value = []
     myFleetMfrs.value = []
@@ -548,6 +553,7 @@ export function useMyFleet($p) {
     myFleetQuery,
     myFleetAcquire,
     myFleetFeatures,
+    myFleetBuy,
     myFleetOwned,
     fleetDataOwned,
     fleetOwnedModel,

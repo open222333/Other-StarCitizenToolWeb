@@ -88,6 +88,8 @@
         <MultiSelectFilter id="vehicle-acquire" :model-value="selectedAcquire" label="取得方式" :options="VEHICLE_ACQUIRE_OPTIONS"
           block placeholder="全部" @update:model-value="onAcquireChange" />
       </AdminSearchField>
+      <BuyAreaFilter :model-value="buyArea" :areas="buyAreas" col-class="admin-search__area"
+        @update:model-value="v => { buyArea = v; reload(0) }" />
       <!-- 價格、貨艙：跟玩家頁「資料庫 › 艦船」同一套（選貨幣出現那種的範圍；拉條＋輸入框＋級距，SfRangeFilter） -->
       <AdminSearchField label="價格" for-id="vehicle-price" wide>
         <div class="vl-ranges">
@@ -221,6 +223,8 @@ import SfChoice from '@/components/SfChoice.vue'
 import { groupRoleOptions } from '@/utils/vehicleRole'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { vehicleApi } from '@/api'
+import { buyAreaCount, buyAreaFromUrl, buyAreaParams, buyAreaToUrl, emptyBuyArea } from '@/utils/buyArea'
+import BuyAreaFilter from '@/components/BuyAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import AdminSearchCard from '@/components/AdminSearchCard.vue'
 import SortTh from '@/components/SortTh.vue'
@@ -261,6 +265,9 @@ const selectedManufacturers = ref([])
 const selectedSizeClasses   = ref([])
 // 取得方式：只看可用遊戲幣購買／可租船（UEX 價格，多選取聯集）
 const selectedAcquire       = ref([])
+// 購買地點：選項是遊戲幣買得到艦船的星系／行星／地點（facets 的 buy_areas）
+const buyAreas = ref([])
+const buyArea = ref(emptyBuyArea())
 const nameQuery = ref('')
 // 後端排序：點同一欄升冪↔降冪（不取消），換欄從升冪開始，改了就回第一頁重查
 const sort = useTableSort(null, { key: 'name', dir: 'asc', cycle: false, onChange: () => reload(0) })
@@ -290,6 +297,7 @@ const vmUrl = useAdminUrlState('vm_', {
     selectedRoles.value = urlArr(q.role)
     selectedSizeClasses.value = urlArr(q.size)
     selectedAcquire.value = urlArr(q.acq).filter(v => VEHICLE_ACQUIRE_OPTIONS.some(o => o.value === v))
+    buyArea.value = buyAreaFromUrl(q, urlArr)
     if (['0', '1'].includes(urlStr(q.vis))) playerVisible.value = urlStr(q.vis)
     range.priceOn = urlArr(q.cur).filter(k => PRICE_CURRENCIES.some(c => c.key === k))
     for (const k of range.priceOn) if (q[`p_${k}`]) range.price[k] = rangeIn(q[`p_${k}`])
@@ -308,6 +316,7 @@ const vmUrl = useAdminUrlState('vm_', {
     role: selectedRoles.value,
     size: selectedSizeClasses.value,
     acq: selectedAcquire.value,
+    ...buyAreaToUrl(buyArea.value),
     vis: playerVisible.value,
     cur: range.priceOn,
     ...Object.fromEntries(PRICE_CURRENCIES.map(c => [`p_${c.key}`, range.priceOn.includes(c.key) ? rangeOut(range.price[c.key]) : ''])),
@@ -386,7 +395,7 @@ async function saveNote(v) {
 const hasActiveFilters = computed(() =>
   selectedCareers.value.length || selectedRoles.value.length ||
   selectedManufacturers.value.length || selectedSizeClasses.value.length || nameQuery.value
-  || selectedAcquire.value.length || vehicleRangeCount(range)
+  || selectedAcquire.value.length || buyAreaCount(buyArea.value) || vehicleRangeCount(range)
   || playerVisible.value)
 
 function crewLabel(v) {
@@ -410,6 +419,7 @@ function onAcquireChange(values) { selectedAcquire.value = values; reload(0) }
 
 function resetFilters() {
   selectedAcquire.value = []
+  buyArea.value = emptyBuyArea()
   selectedCareers.value = []
   selectedRoles.value = []
   selectedManufacturers.value = []
@@ -431,6 +441,7 @@ async function reload(newOffset = 0) {
     manufacturer_code: selectedManufacturers.value,
     size_class: selectedSizeClasses.value,
     acquire: selectedAcquire.value,
+    ...buyAreaParams(buyArea.value),
     q: loadedQuery,
     sort_by: sortBy.value,
     sort_dir: sortDir.value,
@@ -467,7 +478,11 @@ onMounted(async () => {
   ])
   if (careersRes?.ok) careerOptions.value = (await careersRes.json()).data || []
   // 角色選項用 facets 的 [{value, label}]，label 含中文（見 VehicleMaster.role_options）
-  if (rolesRes?.ok) roleOptions.value = groupRoleOptions(((await rolesRes.json()).data || {}).roles || [])
+  if (rolesRes?.ok) {
+    const facets = (await rolesRes.json()).data || {}
+    roleOptions.value = groupRoleOptions(facets.roles || [])
+    buyAreas.value = facets.buy_areas || []
+  }
   if (manufacturersRes?.ok) {
     rawManufacturers.value = (await manufacturersRes.json()).data || []
   }

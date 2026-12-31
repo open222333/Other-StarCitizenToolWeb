@@ -11,6 +11,7 @@ UEX 沒有這個物品的價格時，退回 Wiki API 內嵌在物品原始資料
 
 from typing import Optional
 
+from src.models import buy_area
 from src.models.uex_commodity_price import TERMINALS, _id_variants, _num, terminal_summary
 from src.mongo import get_db
 from src.sync_version import LatestCache, run_ids
@@ -123,23 +124,15 @@ def _buy_index() -> dict:
     return _buy_index_cache.get(run_ids('uex', 'items'))
 
 
-def buy_areas() -> list:
-    """買得到物品的「星系／行星／地點」（三段篩選的選項，去重）：[{system, planet, place}]。"""
-    seen = {row[:3] for rows in _buy_index().values() for row in rows if any(row[:3])}
-    return [{'system': s, 'planet': p, 'place': x}
-            for s, p, x in sorted(seen, key=lambda a: tuple((v or '').lower() for v in a))]
+def buy_areas(visible_only: bool = False) -> list:
+    """買得到物品的「星系／行星／地點」（三段篩選的選項）；visible_only＝玩家端，只賣不顯示物品的地點不列。"""
+    index = _buy_index()
+    return buy_area.options(index, buy_area.unlisted_ids('item_master', index, visible_only))
 
 
-def bought_in(star_systems=None, planets=None, places=None) -> dict:
-    """在所選地點買得到的物品：{物品 id: {buy_min, buy_count}}（只算所選地點的）。
-    三段之間要同時符合（同一個終端），同一段多選取聯集。"""
-    wants = [{v for v in vals or [] if v} for vals in (star_systems, planets, places)]
-    out = {}
-    for item_id, rows in _buy_index().items():
-        prices = [r[3] for r in rows if all(not w or r[i] in w for i, w in enumerate(wants))]
-        if prices:
-            out[item_id] = {'buy_min': min(prices), 'buy_count': len(prices)}
-    return out
+def bought_in(*area) -> dict:
+    """在所選地點（星系, 行星, 地點）買得到的物品：{物品 id: {buy_min, buy_count}}（規則見 buy_area）。"""
+    return buy_area.bought_in(_buy_index(), *area)
 
 
 def attach_summaries(rows: list, fallback: bool = False) -> list:

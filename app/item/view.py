@@ -17,7 +17,7 @@ from app._shared import multi_arg, paging
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models import name_search
 from src.models.item import BlueprintMaster, CommodityMaster, ItemMaster, SyncRun, VehicleMaster
-from src.models import uex_item_price, uex_vehicle_price
+from src.models import buy_area, uex_item_price, uex_vehicle_price
 from src.models.item_stats import describe as describe_item
 from src.models.mission import Faction, Mission
 from src.models.inventory import uscu_to_scu
@@ -78,7 +78,7 @@ def list_items():
     acquire = [a for a in request.args.getlist('acquire') if a in uex_item_price.ACQUIRE_FIELDS]
     ids = set(uex_item_price.item_ids_with(acquire)) if acquire else None
     # 購買地點（星系／行星／地點，要在同一個終端符合）
-    area = [multi_arg(k)[:100] for k in ('buy_system', 'buy_planet', 'buy_place')]
+    area = [multi_arg(k)[:100] for k in buy_area.PARAMS]
     bought = uex_item_price.bought_in(*area) if any(area) else None
     if bought is not None:
         ids = set(bought) if ids is None else ids & set(bought)
@@ -131,9 +131,7 @@ def list_items():
     if request.args.get('with_prices') == '1':
         # 購買價 UEX 價格表沒有的再看 Wiki 內嵌的（uex_price.buy_source 'wiki'；收購價只有價格表有）
         uex_item_price.attach_summaries(rows, fallback=True)
-        if bought is not None:
-            for row in rows:
-                row['uex_price'] = {**(row.get('uex_price') or {'sell_max': None, 'sell_count': 0}), **bought[row['_id']]}
+        buy_area.override_prices(rows, bought, {'sell_max': None, 'sell_count': 0})
     # has_alt：有其他來源的不同值或同名的其他來源物品（玩家頁「更多 › 其他來源資料」，src/source_merge.py）
     from src import source_merge
     source_merge.attach_alt_flags('item', rows)
@@ -174,7 +172,7 @@ def item_buy_areas():
       200:
         description: "data: [{system, planet, place}]"
     """
-    return jsonify({'success': True, 'data': uex_item_price.buy_areas()})
+    return jsonify({'success': True, 'data': uex_item_price.buy_areas(visible_only=not viewer_sees_hidden())})
 
 
 @app_item.route('/search', methods=['GET'])
@@ -481,10 +479,11 @@ def _owned_vehicle_ids():
     return Fleet.registered_uuids_for_player(player['_id']) if player else None
 
 
-def _vehicle_id_limits(acquire, auec_range, rent_range=(None, None), features=(), owned=None):
+def _vehicle_id_limits(acquire, auec_range, rent_range=(None, None), features=(), owned=None, bought=None):
     """「取得方式」「其他資料」「我已擁有／未擁有」與「遊戲幣購買價／租船價範圍」先算出符合的 vehicle uuid
     （欄位之間取交集，同一欄位多選取聯集）；都沒有回 None。
-    owned＝(True／False, 我的艦隊 uuid)：False 是「未擁有」，用「全部載具 − 我的艦隊」算。"""
+    owned＝(True／False, 我的艦隊 uuid)：False 是「未擁有」，用「全部載具 − 我的艦隊」算。
+    bought＝所選購買地點買得到的 {uuid: {buy_min}}（None＝沒選地點）；有選時購買價範圍比那裡的價格。"""
     from src.models import vehicle_features
     ids = None
     if acquire:
@@ -501,6 +500,11 @@ def _vehicle_id_limits(acquire, auec_range, rent_range=(None, None), features=()
             from src.mongo import get_db
             rest = {v['_id'] for v in get_db()['vehicle_master'].find({}, {'_id': 1})} - set(mine)
             ids = rest if ids is None else ids & rest
+    if bought is not None:
+        low, high = auec_range
+        got = {u for u, s in bought.items() if (low is None or s['buy_min'] >= low) and (high is None or s['buy_min'] <= high)}
+        ids = got if ids is None else ids & got
+        auec_range = (None, None)
     for field, (low, high) in (('buy_min', auec_range), ('rent_min', rent_range)):
         if low is None and high is None:
             continue
@@ -553,6 +557,9 @@ def list_vehicles():
       - {in: query, name: sort_by,            type: string, description: "name（預設）／crew_max／cargo_capacity_scu／mass_hull／msrp／size_class"}
       - {in: query, name: sort_dir,           type: string, description: "asc（預設）／desc"}
       - {in: query, name: acquire,            type: array, items: {type: string}, description: "取得方式：buy（遊戲幣可買，UEX）／rent（可租，UEX）／wikelo（維克洛可換）／store（官網商店販售中），可重複帶多個（取聯集）"}
+      - {in: query, name: buy_system,         type: array, items: {type: string}, description: "只看在這些星系買得到的（遊戲幣），可重複帶多個（選項見 /item/vehicles/facets 的 buy_areas）；有帶購買地點條件時購買價只算那裡的"}
+      - {in: query, name: buy_planet,         type: array, items: {type: string}, description: "只看在這些行星買得到的，可重複帶多個"}
+      - {in: query, name: buy_place,          type: array, items: {type: string}, description: "只看在這些地點買得到的，可重複帶多個"}
       - {in: query, name: feature,            type: array, items: {type: string}, description: "其他資料：loaner（有借用船）／cargo_grid（有貨物網格）／loadout（有配裝資料），可重複帶多個（取聯集）"}
       - {in: query, name: owned,              type: integer, description: "帶玩家 token 時：1＝只看我的艦隊有的、0＝只看沒有的（沒登入忽略）"}
       - {in: query, name: with_prices,        type: integer, description: "1 = 每筆附 uex_price（遊戲內最低購買價／租船價與地點數，見 src/models/uex_vehicle_price.py）"}
@@ -602,10 +609,18 @@ def list_vehicles():
         return jsonify({'success': True, 'data': concepts[offset:offset + limit], 'total': len(concepts),
                         'limit': limit, 'offset': offset, 'match': ''})
 
+    # 購買地點（星系／行星／地點，要在同一個終端符合）；購買價改成那裡的最低價
+    area = [multi_arg(k)[:100] for k in buy_area.PARAMS]
+    bought = uex_vehicle_price.bought_in(*area) if any(area) else None
+
+    def attach_prices(items):
+        uex_vehicle_price.attach_summaries(items)
+        buy_area.override_prices(items, bought, {'rent_min': None, 'rent_count': 0})
+
     # 名稱搜尋規則見 src/models/name_search.py（多個關鍵字、英文比字首、中文任意位置；沒指定排序時依相符程度排）
     meta: dict = {}
     # 概念船（RSI 商店有、遊戲裡還沒有）：只在條件它們也可能符合時（沒有遊戲內數值的條件）才列
-    with_concepts = not (careers or roles or size_classes or acquire or features or owned or visibility is not None
+    with_concepts = not (careers or roles or size_classes or acquire or features or owned or visibility is not None or bought is not None
                          or any(v is not None for v in (*auec_range, *rent_range, *scu_range))
                          or (types and 'ship' not in types))
     concepts = _concept_rows(query, manufacturer_codes, usd_range) if with_concepts else []
@@ -616,8 +631,8 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by='name', sort_dir=1, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned), meta=meta)
-        uex_vehicle_price.attach_summaries(all_rows)
+            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought), meta=meta)
+        attach_prices(all_rows)
         key = PRICE_SORTS[sort_by]
         # 依美金價排序：有美金價的概念船一起排進去（其他排序概念船沒有值，接在最後）
         if sort_by == 'msrp' and concepts:
@@ -634,13 +649,13 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by=sort_by, sort_dir=sort_dir, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned),
+            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought),
             relevance=not request.args.get('sort_by'), meta=meta)
 
     for row in rows:
         row['vehicle_inventory_scu'] = uscu_to_scu(row.get('vehicle_inventory_uscu'))
     if request.args.get('with_prices') == '1' and not any('uex_price' in r for r in rows):
-        uex_vehicle_price.attach_summaries(rows)
+        attach_prices(rows)
     from src import source_merge
     source_merge.attach_alt_flags('vehicle', rows)   # has_alt（玩家頁「更多 › 其他來源資料」）
     # 其他排序：概念船接在列表最後
@@ -1026,9 +1041,11 @@ def vehicle_facets():
       - Bearer: []
     responses:
       200:
-        description: 成功（data 含 types／size_classes／manufacturers／roles／careers；玩家不列只出現在不顯示艦船上的選項）
+        description: 成功（data 含 types／size_classes／manufacturers／roles／careers／buy_areas（購買地點 [{system, planet, place}]）；玩家不列只出現在不顯示艦船上的選項）
     """
-    return jsonify({'success': True, 'data': VehicleMaster.facets(visible_only=not viewer_sees_hidden())})
+    visible_only = not viewer_sees_hidden()
+    return jsonify({'success': True, 'data': {
+        **VehicleMaster.facets(visible_only=visible_only), 'buy_areas': uex_vehicle_price.buy_areas(visible_only)}})
 
 
 #: 船價（列表、明細）的瀏覽器快取秒數：資料最快 6 小時同步一次

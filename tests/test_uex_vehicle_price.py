@@ -189,3 +189,27 @@ def test_wrong_uex_uuid_uses_name(app):
     assert set(P.summary_map()) == {'mx'}
     uex = _vehicle_sources(db)['uex']
     assert uex['qi']['cargo_capacity_scu'] == 1 and uex['mx']['cargo_capacity_scu'] == 2
+
+
+def test_buy_area_filter(client, auth_headers, app):
+    """艦船的購買地點篩選：購買價、價格範圍、排序都只算所選地點；只能租的地點不算。"""
+    db = get_db()
+    _seed(db)
+    db['uex_vehicles_purchases'].insert_one({'_id': '2:10', 'id_vehicle': 2, 'id_terminal': 10, 'price_buy': 180_000})
+
+    def rows(qs):
+        return {r['_id']: r['uex_price'] for r in client.get(f'/item/vehicles?with_prices=1&{qs}', headers=auth_headers).get_json()['data']}
+    areas = client.get('/item/vehicles/facets', headers=auth_headers).get_json()['data']['buy_areas']
+    assert [a['place'] for a in areas] == ['Area18', 'Lorville'], '只能租的 Everus Harbor 不列'
+    assert set(rows('buy_system=Stanton')) == {'uuid-cutlass', 'uuid-aurora'} and set(rows('buy_place=Area18')) == {'uuid-cutlass'}
+    got = rows('buy_place=Lorville')
+    assert (got['uuid-cutlass']['buy_min'], got['uuid-cutlass']['buy_count'], got['uuid-cutlass']['rent_min']) == (2_100_000, 1, 90_000)
+    assert rows('buy_place=Lorville&auec_max=2000000').keys() == {'uuid-aurora'}, '最低價 195 萬在 Area18，不算'
+    assert list(rows('buy_place=Lorville&sort_by=auec&sort_dir=desc')) == ['uuid-cutlass', 'uuid-aurora']
+    assert rows('buy_place=Nowhere') == {}
+    # 只賣「玩家頁面不顯示」艦船的地點：玩家端選項不列
+    db['vehicle_master'].update_one({'_id': 'uuid-aurora'}, {'$set': {'player_visible': False}})
+    db['uex_vehicles_purchases'].delete_one({'_id': '1:10'})
+    from src.sync_version import clear_ttl_caches
+    clear_ttl_caches()
+    assert [a['place'] for a in client.get('/item/vehicles/facets').get_json()['data']['buy_areas']] == ['Area18']

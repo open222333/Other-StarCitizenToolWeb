@@ -3,7 +3,7 @@
 
   篩選用「艦隊」分頁頂端的共用搜尋卡（MyPlayerView 傳進 filters：{ q, types, sizes, manufacturers, roles,
   acquire（取得方式：buy 遊戲幣可買／rent 可租／wikelo 維克洛可換／store 官網商店販售中）、
-  features（其他資料：loaner／cargo_grid／loadout）、owned（'1' 已擁有／'0' 未擁有，要登入）、conceptOnly（只顯示概念船）}），
+  buyArea（購買地點，購買價只算那裡的）、features（其他資料：loaner／cargo_grid／loadout）、owned（'1' 已擁有／'0' 未擁有，要登入）、conceptOnly（只顯示概念船）}），
   跟「我的艦隊」同一組條件。資料是 GET /item/vehicles?with_prices=1（後端分頁），每筆帶 uex_price
   （遊戲內最低購買價／租船價與地點數）；官網現金價是 msrp（美金）。
 
@@ -246,6 +246,7 @@
 </template>
 
 <script setup>
+import { buyAreaParams } from '@/utils/buyArea'
 import MfrTag from '@/components/MfrTag.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import { normTag, tagStyle, toggleTagLimited } from '@/utils/tagColor'
@@ -467,6 +468,7 @@ async function reload(nextOffset = 0) {
   ;(f.roles || []).forEach(v => params.append('role', v))
   ;(f.acquire || []).forEach(v => params.append('acquire', v))
   ;(f.features || []).forEach(v => params.append('feature', v))
+  for (const [k, vs] of Object.entries(buyAreaParams(f.buyArea))) vs.forEach(v => params.append(k, v))
   if (f.owned) params.set('owned', f.owned)
   if (f.conceptOnly) params.set('concept', 'only')
   for (const [k, v] of Object.entries(vehicleRangeParams(f))) params.set(k, v)
