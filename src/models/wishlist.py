@@ -3,7 +3,7 @@
 一筆 = 一樣東西：
     _id, player_id（players._id）, kind, ref_id, name（英文，取自主檔，不接受 client 傳的）,
     quantity（1～MAX_QUANTITY）, note（備註，最多 NOTE_MAX 字）, created_at, updated_at
-    同一位玩家的 (kind, ref_id) 不重複（索引在 src/mongo.py ensure_indexes）。
+    同一位玩家的 (kind, ref_id) 不重複；加入、移出、按鈕用的鍵值跟「關注」共用 src/models/saved_list.py。
 
 kind：
     item       物品（item_master，含飛船組件；組件只在 scunpacked ship_item_master 的也收）→ UEX 物品最低買價
@@ -18,9 +18,7 @@ kind：
 from datetime import datetime
 from typing import Optional
 
-from bson import ObjectId
-from pymongo.errors import DuplicateKeyError
-
+from src.models.saved_list import SavedList, oid as _oid
 from src.mongo import get_db
 
 COLLECTION = 'wishlist'
@@ -36,15 +34,8 @@ class WishlistError(ValueError):
     """使用者錯誤（訊息直接給玩家看）。"""
 
 
-def _col():
-    return get_db()[COLLECTION]
-
-
-def _oid(value) -> Optional[ObjectId]:
-    try:
-        return ObjectId(str(value))
-    except Exception:
-        return None
+WISHLIST = SavedList(COLLECTION, '願望清單', KINDS, MAX_ENTRIES, WishlistError)
+_col = WISHLIST.col
 
 
 def _quantity(value, default: int = 1) -> int:
@@ -99,29 +90,7 @@ def _commodity_docs(ids) -> dict:
 
 def add(player_id, kind: str, ref_id, quantity=1, note='') -> dict:
     """加入一筆；已經在清單裡回 WishlistError。回傳寫入的文件。"""
-    pid = _oid(player_id)
-    if pid is None:
-        raise WishlistError('找不到玩家資料，請重新登入。')
-    if kind not in KINDS:
-        raise WishlistError('不支援的種類')
-    ref = str(ref_id or '').strip()
-    if not ref or len(ref) > 64:
-        raise WishlistError('請從清單選擇要加入的項目')
-    name = _lookup_name(kind, ref)
-    if not name:
-        raise WishlistError('找不到這個項目，請重新選擇')
-    if _col().find_one({'player_id': pid, 'kind': kind, 'ref_id': ref}, {'_id': 1}):
-        raise WishlistError('已經在願望清單裡了')
-    if _col().count_documents({'player_id': pid}) >= MAX_ENTRIES:
-        raise WishlistError(f'願望清單最多 {MAX_ENTRIES} 筆')
-    now = datetime.utcnow()
-    doc = {'player_id': pid, 'kind': kind, 'ref_id': ref, 'name': name,
-           'quantity': _quantity(quantity), 'note': _note(note), 'created_at': now, 'updated_at': now}
-    try:
-        doc['_id'] = _col().insert_one(doc).inserted_id
-    except DuplicateKeyError as err:
-        raise WishlistError('已經在願望清單裡了') from err
-    return doc
+    return WISHLIST.add(player_id, kind, ref_id, _lookup_name, quantity=_quantity(quantity), note=_note(note))
 
 
 def update(player_id, entry_id, data: dict) -> Optional[dict]:
@@ -143,11 +112,7 @@ def update(player_id, entry_id, data: dict) -> Optional[dict]:
     return _col().find_one({'_id': eid})
 
 
-def remove(player_id, entry_id) -> bool:
-    pid, eid = _oid(player_id), _oid(entry_id)
-    if pid is None or eid is None:
-        return False
-    return _col().delete_one({'_id': eid, 'player_id': pid}).deleted_count > 0
+remove = WISHLIST.remove
 
 
 # ── 已購買：登記到對應的地方，清單扣掉買到的數量 ───────────────────────────
@@ -340,10 +305,4 @@ def list_for_player(player_id) -> dict:
     return {'rows': rows, 'totals': totals}
 
 
-def keys_for_player(player_id) -> list:
-    """[{_id, kind, ref_id}]：各頁的「加入願望清單」按鈕判斷是否已加入用（輕量，不查價格）。"""
-    pid = _oid(player_id)
-    if pid is None:
-        return []
-    return [{'_id': str(d['_id']), 'kind': d['kind'], 'ref_id': d['ref_id']}
-            for d in _col().find({'player_id': pid}, {'kind': 1, 'ref_id': 1})]
+keys_for_player = WISHLIST.keys

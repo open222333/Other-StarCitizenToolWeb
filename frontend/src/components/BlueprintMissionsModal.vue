@@ -19,7 +19,8 @@
           <div class="fw-semibold text-truncate">{{ title }}</div>
           <div class="small text-muted text-truncate">{{ subtitle }}</div>
         </div>
-        <div v-if="blueprint?.uuid" class="ms-auto">
+        <div v-if="blueprint?.uuid" class="ms-auto d-flex flex-wrap justify-content-end gap-1">
+          <FollowButton kind="blueprint" :ref-id="blueprint.uuid" :name="title" />
           <BlueprintRegisterButton :uuid="blueprint.uuid" :name="title" :default-available="currentDefault" method="任務" />
         </div>
         <button type="button" class="btn btn-sm btn-secondary" aria-label="關閉" @click="close">
@@ -37,6 +38,7 @@
               {{ m.title_zh || m.title }}
               <span v-if="m.title_zh" class="small text-muted fw-normal ms-1">{{ m.title }}</span>
               <span v-for="f in missionFlags(m)" :key="f.label" class="sf-chip sf-chip--warn ms-1" :title="f.title">{{ f.label }}</span>
+              <FollowButton kind="mission" :ref-id="m._id" :name="m.title_zh || m.title" icon class="ms-2" />
             </div>
             <!-- 上游列表沒給機率時（include=blueprints 的形狀）就不顯示 -->
             <div v-if="m.chance !== null && m.chance !== undefined" class="bpm-chance text-nowrap">
@@ -75,6 +77,7 @@
 </template>
 
 <script setup>
+import FollowButton from '@/components/FollowButton.vue'
 import { computed, nextTick, ref } from 'vue'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
 import { cooldownLabel, factionLabel, fmtChance, missionFlags, missionSystemLabel, missionTypeLabel, reputationLabel, rewardLabel } from '@/utils/mission'

@@ -614,6 +614,7 @@
 
     <MyFleetPane v-if="paneOnce('fleet') || paneOnce('vehicles')" />
     <MyWishlistPane v-if="!isGuest && paneOnce('wishlist')" />
+    <MyFollowsPane v-if="!isGuest && paneOnce('follows')" :registered-uuids="myBlueprintUuids" @registered="onBulkRegistered" />
 
     <!-- ══════════ 礦物參考查詢 ══════════ -->
 
@@ -741,7 +742,8 @@ import { zhEnLabel } from '@/utils/navFormat'
 import { toast } from '@/utils/toast'
 import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
 import { clearMyBlueprints } from '@/utils/myBlueprints'
-import { clearMyWishlist } from '@/utils/myWishlist'
+import { follows } from '@/utils/myFollows'
+import { wishlist } from '@/utils/myWishlist'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import NewsBoard from '@/components/NewsBoard.vue'
 import GameVersionBadge from '@/components/GameVersionBadge.vue'
@@ -789,8 +791,9 @@ const MiningLookup = defineAsyncComponent(() => import('@/components/MiningLooku
 const CargoLoader = defineAsyncComponent(() => import('@/components/CargoLoader.vue'))
 const PayoutCalculator = defineAsyncComponent(() => import('@/components/PayoutCalculator.vue'))
 const ReputationTracker = defineAsyncComponent(() => import('@/components/ReputationTracker.vue'))
-// 艦長室 › 願望清單：第一次切進來才載（加入按鈕的狀態在 utils/myWishlist.js，不靠這個元件）
+// 艦長室 › 願望清單、關注：第一次切進來才載（加入按鈕的狀態在 utils/savedList.js，不靠這兩個元件）
 const MyWishlistPane = defineAsyncComponent(() => import('@/components/MyWishlistPane.vue'))
+const MyFollowsPane = defineAsyncComponent(() => import('@/components/MyFollowsPane.vue'))
 const GameLogReader = defineAsyncComponent(() => import('@/components/GameLogReader.vue'))
 const ChatCodeTranslator = defineAsyncComponent(() => import('@/components/ChatCodeTranslator.vue'))
 // 資料庫各分頁、查詢持有資訊、登記視窗、勢力聲望視窗、JSON 匯入、藍圖配方試算：同上，第一次用到才下載、建立
@@ -1436,7 +1439,8 @@ function logout() {
   loggingOut = true
   playerAuth.clearAuth()
   clearMyBlueprints()
-  clearMyWishlist()
+  wishlist.clear()
+  follows.clear()
   const tab = activeTabMeta.value?.member ? undefined : activeTab.value
   window.location.replace(router.resolve({ path: PLAYER_HOME, query: tab ? { tab } : {} }).href)
 }

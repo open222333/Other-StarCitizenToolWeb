@@ -286,9 +286,10 @@ def ensure_indexes():
 
     # ── 艦隊名冊（玩家擁有的船／載具，見 src/models/fleet.py）──────────
     db['fleet'].create_index('player_id')
-    # 願望清單（src/models/wishlist.py）：同一位玩家的同一樣東西只能一筆
-    db['wishlist'].create_index([('player_id', ASCENDING), ('kind', ASCENDING), ('ref_id', ASCENDING)], unique=True)
-    db['wishlist'].create_index([('player_id', ASCENDING), ('created_at', DESCENDING)])
+    # 願望清單、關注（src/models/saved_list.py）：同一位玩家的同一樣東西只能一筆
+    from src.models.saved_list import SavedList
+    for _name in ('wishlist', 'follows'):
+        SavedList.ensure_indexes(db, _name)
     # 航線分享連結（src/models/route_share.py）：一年沒人開過就自動刪（每次開都會更新 last_used_at）
     _ensure_ttl(db['route_shares'], [('last_used_at', ASCENDING)], ROUTE_SHARE_TTL_SECONDS)
     db['fleet'].create_index('vehicle_uuid')

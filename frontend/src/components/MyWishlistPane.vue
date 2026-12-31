@@ -219,7 +219,7 @@ import { normTag, tagStyle, toggleTagLimited } from '@/utils/tagColor'
 import { persistState, readStored } from '@/composables/useStoredState'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { toast } from '@/utils/toast'
-import { onWishlistChanged, removeFromWishlist, setMyWishlist } from '@/utils/myWishlist'
+import { wishlist } from '@/utils/myWishlist'
 
 const MAX_QUANTITY = 9999
 const NOTE_MAX = 200
@@ -284,7 +284,7 @@ async function load() {
     const body = res ? await res.json().catch(() => null) : null
     if (!res?.ok || !body?.success) throw new Error(body?.message || '讀取失敗')
     rows.value = body.data || []
-    setMyWishlist(rows.value)
+    wishlist.setRows(rows.value)
     loaded.value = true
     stale = false
   } catch (e) {
@@ -298,7 +298,7 @@ watch(visible, v => { if (v && (!loaded.value || stale)) load() }, { immediate: 
 // 在資料庫各頁加入／移出：正在看就馬上重載，不然下次切進來再載
 // 這裡自己移出的不用重載（下面 remove 直接從列表拿掉）
 let selfChange = false
-const off = onWishlistChanged(() => {
+const off = wishlist.onChanged(() => {
   if (selfChange) return
   if (visible.value) load()
   else stale = true
@@ -357,7 +357,7 @@ async function saveNote(row, input) {
 async function remove(row) {
   removingId.value = row._id
   selfChange = true
-  const ok = await removeFromWishlist(playerAuth.playerFetch, row._id, row.name_zh || row.name)
+  const ok = await wishlist.remove(playerAuth.playerFetch, row._id, row.name_zh || row.name)
   selfChange = false
   removingId.value = ''
   if (ok) {
@@ -416,7 +416,7 @@ async function submitBought() {
   boughtOpen.value = false
   if (d.removed) {
     rows.value = rows.value.filter(r => r._id !== row._id)
-    setMyWishlist(rows.value)
+    wishlist.setRows(rows.value)
   } else {
     row.quantity = d.remaining
     row.subtotal_auec = row.price ? row.price.buy_min * row.quantity : null

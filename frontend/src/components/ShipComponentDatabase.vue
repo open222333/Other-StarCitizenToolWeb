@@ -99,7 +99,7 @@
                         <i class="bi bi-hammer me-1" aria-hidden="true"></i>可製作</button>
                       <template v-if="!it.buyable && !it.blueprint">—</template>
                       <!-- 願望清單（登入才有）：欄位窄，只放圖示 -->
-                      <WishlistButton kind="item" :ref-id="it.id" :name="it.name_zh || it.name" icon button-class="ms-1" />
+                      <WishlistButton kind="item" :ref-id="it.id" :name="it.name_zh || it.name" icon class="ms-1" />
                     </template>
                     <MfrTag v-else-if="c.key === 'manufacturer' && (it.manufacturer_name || it.manufacturer)" :name="it.manufacturer_name" :code="it.manufacturer" />
                     <template v-else>{{ c.fmt(c.get(it), it) }}</template>

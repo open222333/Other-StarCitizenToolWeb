@@ -57,6 +57,7 @@
                         <span v-if="m.illegal" class="sf-chip sf-chip--warn ms-1">違法</span>
                         <span v-if="m.title_zh" class="sf-name__en">{{ m.title }}</span>
                       </span>
+                      <FollowButton kind="mission" :ref-id="m._id" :name="m.title_zh || m.title" icon class="ms-2" />
                     </td>
                     <td v-if="cols.show('type')" data-label="類型">{{ m.reward_scope ? typeLabel(m.reward_scope) : '—' }}
                       <span v-if="m.contract_scope" class="sf-chip sf-chip--accent ms-1 mb-0 me-0">{{ contractScopeLabel(m.contract_scope) }}</span></td>
@@ -104,6 +105,7 @@
 </template>
 
 <script setup>
+import FollowButton from '@/components/FollowButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
 import SortSelect from '@/components/SortSelect.vue'

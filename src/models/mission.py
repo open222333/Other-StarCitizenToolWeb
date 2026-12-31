@@ -226,6 +226,13 @@ class Mission:
         return cls._attach_chain(cls._attach_blueprint_names([doc]), visible_only=visible_only)[0] if doc else None
 
     @classmethod
+    def briefs_by_ids(cls, mission_ids) -> dict:
+        """一次查多個任務的列表欄位（不含說明），回傳 {uuid: doc}；下架、不顯示的也回（帶 is_current、player_visible）。"""
+        fields = {k: 1 for k in cls.BRIEF_PROJECTION if not k.startswith('description')}
+        rows = list(cls._col().find({'_id': {'$in': list(mission_ids)}}, {**fields, 'is_current': 1, 'player_visible': 1}))
+        return {r['_id']: r for r in cls._attach_blueprint_names(rows)}
+
+    @classmethod
     def facets(cls, visible_only: bool = False) -> dict:
         """篩選下拉的選項（快取：任務同步版本＋翻譯版本，最多 60 秒；內容見 _facets）。"""
         from src.models import translation as _T

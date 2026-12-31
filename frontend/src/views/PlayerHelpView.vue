@@ -204,6 +204,16 @@ const ALL_SECTIONS = [
     ],
   },
   {
+    id: 'follows', title: '艦長室 › 關注', icon: 'bi bi-heart', tab: 'my', sub: 'follows',
+    blocks: [
+      { title: '關注', items: [
+        '在「資料庫」的任務、藍圖（列表上的愛心，或詳細裡的「關注」）加入，再按一次取消。',
+        '「艦長室 › 關注」集中列出：任務看勢力、星系、報酬、冷卻與獎勵藍圖登記了幾張，藍圖看類型、解鎖任務數與登記狀態；按「詳細」跳出視窗看完整內容，藍圖可以直接登記。',
+        '可以用名稱搜尋、只看任務或藍圖；遊戲改版後拿掉的會標「已下架」。',
+      ] },
+    ],
+  },
+  {
     id: 'news', title: '新聞', icon: 'bi bi-newspaper', tab: 'news',
     blocks: [
       { items: [

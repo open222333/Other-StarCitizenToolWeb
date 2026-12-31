@@ -135,6 +135,7 @@
                       <span v-else class="text-muted">—</span>
                     </td>
                     <td v-if="registerable" class="pe-3 text-end text-nowrap sf-stack__actions" @click.stop>
+                      <FollowButton v-if="player" kind="blueprint" :ref-id="bp._id" :name="bp.name_zh || bp.name" icon class="me-1" />
                       <!-- 手機上這兩顆只留圖示（文字 d-none d-sm-inline），不然會擠出表格 -->
                       <button type="button" class="btn btn-sm btn-info me-1" aria-label="品質試算"
                         @click="qualityRef?.open({ uuid: bp._id, name: bp.name_zh || bp.name })">
@@ -254,6 +255,7 @@
 </template>
 
 <script setup>
+import FollowButton from '@/components/FollowButton.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { VISIBLE_CHOICES, YES_NO_CHOICES } from '@/utils/adminChoices'
 import WikeloButton from '@/components/WikeloButton.vue'
