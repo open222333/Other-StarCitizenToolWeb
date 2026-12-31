@@ -163,6 +163,11 @@ def test_buy_areas(app):
         {'system': 'Stanton', 'planet': 'ArcCorp', 'place': 'Area18'},
         {'system': 'Stanton', 'planet': 'microTech', 'place': 'Port Tressler'},
     ]
+    # 只賣不顯示商品的地點不列（選了會是空的）
+    get_db()['uex_commodities'].update_many({}, {'$set': {'player_visible': False}})
+    from src.sync_version import clear_ttl_caches
+    clear_ttl_caches()
+    assert UexCommodityPrice.buy_areas() == []
 
 
 def test_sell_locations_sorted_by_price(app):

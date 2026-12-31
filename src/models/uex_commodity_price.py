@@ -336,18 +336,16 @@ class UexCommodityPrice:
 
     @staticmethod
     def buy_areas() -> list:
-        """有商品買得到的交易終端分布在哪些「星系／行星／地點」（給三段篩選的選項，去重）。"""
-        ids = [t for t in get_db()[PRICES].distinct('id_terminal', {'price_buy': {'$gt': 0}}) if t not in (None, '')]
-        terminals = _terminal_map(ids)
-        seen, out = set(), []
-        for tid in ids:
-            term = terminal_summary(terminals.get(str(tid)), {'id_terminal': tid})
-            key = (term['star_system'], term['planet'], term['place'])
-            if key in seen or not any(key):
-                continue
-            seen.add(key)
-            out.append({'system': term['star_system'], 'planet': term['planet'], 'place': term['place']})
-        return sorted(out, key=lambda a: tuple((x or '').lower() for x in (a['system'], a['planet'], a['place'])))
+        """有商品買得到的交易終端分布在哪些「星系／行星／地點」（給三段篩選的選項）；只賣不顯示商品的不列。"""
+        from src.models import buy_area
+        from src.models.visibility import hidden_ids
+        areas = {tid: terminal_summary(t) for tid, t in _terminal_map().items()}
+        index: dict = {}
+        for row in get_db()[PRICES].find({'price_buy': {'$gt': 0}},
+                                         {'id_commodity': 1, 'id_terminal': 1, 'terminal_name': 1, 'star_system_name': 1}):
+            term = areas.get(str(row.get('id_terminal'))) or terminal_summary(None, row)
+            index.setdefault(str(row.get('id_commodity')), []).append((term['star_system'], term['planet'], term['place']))
+        return buy_area.options(index, {str(i) for i in hidden_ids('commodities')})
 
     @staticmethod
     def star_systems() -> list:

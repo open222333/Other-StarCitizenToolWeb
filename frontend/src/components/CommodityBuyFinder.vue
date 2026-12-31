@@ -40,21 +40,7 @@
             <MultiSelectFilter :id="`${uid}-kind`" v-model="kinds" :options="kindOptions"
               label="類別" placeholder="全部" block searchable />
           </div>
-          <div class="col-12 col-md-4">
-            <label class="form-label small mb-1" :for="`${uid}-system`">星系</label>
-            <MultiSelectFilter :id="`${uid}-system`" :model-value="systems" :options="systemOptions"
-              label="星系" placeholder="全部" block @update:model-value="setSystems" />
-          </div>
-          <div class="col-12 col-md-4">
-            <label class="form-label small mb-1" :for="`${uid}-planet`">行星</label>
-            <MultiSelectFilter :id="`${uid}-planet`" :model-value="planets" :options="planetOptions"
-              label="行星" placeholder="全部" block searchable @update:model-value="setPlanets" />
-          </div>
-          <div class="col-12 col-md-4">
-            <label class="form-label small mb-1" :for="`${uid}-place`">地點</label>
-            <MultiSelectFilter :id="`${uid}-place`" v-model="places" :options="placeOptions"
-              label="地點" placeholder="全部" block searchable />
-          </div>
+          <LocationAreaFilter v-model:systems="systems" v-model:planets="planets" v-model:locations="places" :areas="areas" />
           </SfFilterSheet>
         </div>
 
@@ -195,6 +181,7 @@
 import { getJson } from '@/utils/getJson'
 import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
@@ -220,7 +207,6 @@ const maxSelected = 20
 const uid = `cbf-${Math.random().toString(36).slice(2, 8)}`
 
 const commodities = ref([])
-const starSystems = ref([])
 const loading = ref(false)
 const loadFailed = ref(false)
 
@@ -233,7 +219,7 @@ const kinds = ref([])
 const systems = ref([])
 const planets = ref([])
 const places = ref([])
-/** 交易終端分布（[{system, planet, place}]，/player/commodities/buyable 的 areas），給行星／地點的選項 */
+/** 交易終端分布（[{system, planet, place}]，/player/commodities/buyable 的 areas），三段篩選的選項 */
 const areas = ref([])
 /** 勾選的商品 id（依勾選順序，結果裡每個終端的商品也照這個順序） */
 const selected = ref([])
@@ -253,28 +239,6 @@ const selectedCommodities = computed(() => selected.value.map(id => byId.value.g
 
 const kindOptions = computed(() =>
   [...new Set(commodities.value.map(c => c.kind).filter(Boolean))].sort().map(k => ({ value: k, label: k })))
-const areaLabel = locationLabel
-const uniqOpts = vals => [...new Set(vals.filter(Boolean))].sort((a, b) => a.localeCompare(b))
-  .map(v => ({ value: v, label: areaLabel(v) }))
-const systemOptions = computed(() => starSystems.value.map(s => ({ value: s, label: areaLabel(s) })))
-const areasIn = (sys, pl) => areas.value.filter(a =>
-  (!sys.length || sys.includes(a.system)) && (!pl.length || pl.includes(a.planet)))
-const planetOptions = computed(() => uniqOpts(areasIn(systems.value, []).map(a => a.planet)))
-const placeOptions = computed(() => uniqOpts(areasIn(systems.value, planets.value).map(a => a.place)))
-
-// 改了上一段，下一段已選但不在新選項裡的拿掉
-function setSystems(v) {
-  systems.value = v
-  const ok = new Set(areasIn(v, []).map(a => a.planet))
-  planets.value = planets.value.filter(p => ok.has(p))
-  setPlanets(planets.value)
-}
-function setPlanets(v) {
-  planets.value = v
-  const ok = new Set(areasIn(systems.value, v).map(a => a.place))
-  places.value = places.value.filter(p => ok.has(p))
-}
-
 const filteredCommodities = computed(() => commodities.value.filter(matchesCommodity))
 
 // 細節區塊黏在頂端時要讓出的高度（工具列＋主分頁列＋下層分頁列）由 MyPlayerView 量好放在 --sf-sticky-top
@@ -320,10 +284,9 @@ async function loadCommodities() {
     return
   }
   commodities.value = r.data || []
-  starSystems.value = r.body.star_systems || []
   areas.value = r.body.areas || []
   loadCommodityZh(commodities.value.map(c => c.name))
-  loadLocationZh([...starSystems.value, ...areas.value.flatMap(a => [a.planet, a.place])].filter(Boolean))
+  loadLocationZh(areas.value.flatMap(a => [a.system, a.planet, a.place]))
 }
 
 // ── 查同時買得到的地點 ───────────────────────────────────────
