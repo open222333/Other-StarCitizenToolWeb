@@ -421,6 +421,8 @@ export const itemApi = {
   sourcePriority:    ()             => apiFetch('/item/source-priority'),
   setSourcePriority: (group, order) => apiFetch(`/item/source-priority/${group}`, { method: 'PUT', body: JSON.stringify({ order }) }),
   sourceConflicts:   (group)        => apiFetch(`/item/source-priority/${group}/conflicts`),
+  // UEX 對應檢查（src/uex_check.py）：價格不見、共用 UUID、名稱不一致、對不到
+  uexCheck:          ()             => apiFetch('/item/uex-check'),
   // scunpacked 解包資料的來源（官方或同格式鏡像，src/scunpacked_source.py）：設定、立刻重新檢查各鏡像版本
   scunpackedSource:      ()     => apiFetch('/item/scunpacked-source'),
   setScunpackedSource:   (data) => apiFetch('/item/scunpacked-source', { method: 'PUT', body: JSON.stringify(data || {}) }),

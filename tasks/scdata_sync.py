@@ -61,6 +61,7 @@ from src.models import translation as translation_model
 from src.models.mission import Faction, Mission
 from src.models import visibility
 from src import source_merge
+from src import uex_check
 from src.models.item import VehicleMaster
 from src.models.starmap import Starmap
 from src import SCDATA_REQUEST_DELAY
@@ -1012,6 +1013,13 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
         except Exception:
             logger.exception('scdata_sync: 特殊礦物 Wiki 說明讀取失敗')
 
+    if key == 'uex' and not errors:
+        # 沒填 uuid 的物品用名稱補對應（要在多來源合併之前，src/uex_check.py）
+        try:
+            logger.info('scdata_sync: UEX 物品依名稱補對應 %d 筆', uex_check.fill_item_uuids())
+        except Exception:
+            logger.exception('scdata_sync: UEX 物品依名稱補對應失敗')
+
     if key in source_merge.MERGE_AFTER_JOBS:
         # 多來源合併（艦船美金價、基本數值、物品基本資料＋補上缺少的物品），依後台設定的來源優先順序（src/source_merge.py）
         try:
@@ -1028,6 +1036,13 @@ def _run_job(key: str, run_id: str, stamp: datetime, clients: dict) -> tuple:
             logger.info('scdata_sync: %s 玩家頁面顯示更新 %d 筆', key, visibility.apply_for_job(key))
         except Exception:
             logger.exception('scdata_sync: %s 整理玩家頁面顯示失敗', key)
+
+    if key == 'uex' and not errors:
+        try:
+            _report(force=True, phase='檢查 UEX 對應')
+            logger.info('scdata_sync: UEX 對應檢查 %s', uex_check.run())
+        except Exception:
+            logger.exception('scdata_sync: UEX 對應檢查失敗')
 
     return stats, errors, not errors
 

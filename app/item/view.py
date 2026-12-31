@@ -1436,6 +1436,22 @@ def list_source_conflicts(group):
     return jsonify({'success': True, 'data': data})
 
 
+@app_item.route('/uex-check', methods=['GET'])
+@admin_api(*READ_ROLES)
+def get_uex_check():
+    """UEX 對應檢查的最近一次結果（「UEX 價格」同步後產生，src/uex_check.py）。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "{at, groups: [{key: lost／shared／mismatch／unlinked, label, total, rows（最多 200）}]}；還沒檢查過 at 是 null"
+    """
+    from src import uex_check
+    return jsonify({'success': True, 'data': uex_check.latest()})
+
+
 @app_item.route('/scunpacked-source', methods=['GET'])
 @admin_api(*READ_ROLES)
 def get_scunpacked_source():
