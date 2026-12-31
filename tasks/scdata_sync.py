@@ -62,6 +62,7 @@ from src.models.mission import Faction, Mission
 from src.models import visibility
 from src import source_merge
 from src import uex_check
+from src import source_watch
 from src.models.item import VehicleMaster
 from src.models.starmap import Starmap
 from src import SCDATA_REQUEST_DELAY
@@ -297,6 +298,9 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
     # 任務有前置條件的約 670 筆，每筆都打明細＋間隔，光等待就約 170 秒，大部分晚上其實都沒變。
     cached = _cached_details(db[collection_name], partial_keys, scope) if partial_when else {}
     detail_fetched = detail_reused = 0
+    # 對接來源檢查：記欄位概況，跟上次同步比（src/source_watch.py）
+    watch = source_watch.Profile(f'wiki:{resource}', mapper)
+    watch_detail = source_watch.Profile(f'wiki:{resource}/明細', partial=True)
 
     for row in wiki_rows(client, resource):
         seen += 1
@@ -321,10 +325,12 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
                 detail = wiki_detail(client, resource, row['uuid'])
                 detail_sig = None
                 if detail:
+                    watch_detail.add(detail)
                     row = {**row, **{k: detail.get(k) for k in partial_keys}}
                     detail_sig = {'sig': sig, 'at': stamp}
                 detail_fetched += 1
                 time.sleep(SCDATA_REQUEST_DELAY)
+        watch.add(row)
         doc = mapper(row)
         if doc is None:
             skipped += 1
@@ -400,6 +406,8 @@ def _sync_wiki_resource(client, resource: str, run_id: str, stamp: datetime) -> 
     #    首次同步（before == 0）沒有基準，只要有資料就放行。
     before_current = db[collection_name].count_documents({**scope, 'is_current': {'$ne': False}})
     _guard_count(resource, seen, before_current, action='跳過下架步驟以免清空主檔')
+    watch.finish(stamp)
+    watch_detail.finish(stamp)
 
     # 這輪沒碰到的 → 目前 patch 已不存在，但保留紀錄
     retired = _retire_missing(db[collection_name], run_id, stamp, scope)
@@ -484,6 +492,7 @@ def _sync_uex_resource(client, resource: str, run_id: str, stamp: datetime) -> d
             logger.warning('scdata_sync: UEX %s 這次只有 %d 筆（上次 %d 筆），不刪舊列',
                            resource, written, previous)
 
+    source_watch.record(f'uex:{resource}', rows, stamp=stamp)
     logger.info('scdata_sync: UEX %s 完成 %d 筆（跳過 %d、刪除舊列 %d）', resource, len(rows), skipped, retired)
     return {'resource': f'uex:{resource}', 'collection': collection_name,
             'seen': len(rows), 'written': written, 'skipped': skipped, 'retired': retired}
@@ -511,11 +520,13 @@ def _sync_scunpacked_resource(client, resource: str, run_id: str, stamp: datetim
                 'written': 0, 'skipped': 0, 'retired': 0, 'note': '解包來源沒有這個檔'}
     ops: list = []
     seen = written = skipped = 0
+    watch = source_watch.Profile(f'scunpacked:{resource}', mapper)
     _report(force=True, phase=f'寫入 {resource}', seen=0, total=len(rows))
 
     for row in rows:
         seen += 1
         _report(seen=seen, total=len(rows))
+        watch.add(row)
         doc = mapper(row)
         if doc is None:
             skipped += 1
@@ -538,6 +549,7 @@ def _sync_scunpacked_resource(client, resource: str, run_id: str, stamp: datetim
 
     before_current = db[collection_name].count_documents({'is_current': {'$ne': False}})
     _guard_count(f'scunpacked:{resource}', seen, before_current, action='跳過下架步驟以免清空主檔')
+    watch.finish(stamp)
 
     retired = _retire_missing(db[collection_name], run_id, stamp)
 
@@ -623,6 +635,8 @@ def _sync_ccu(client, run_id: str, stamp: datetime) -> dict:
     if before_ccu >= 20 and not any(o['kind'] == 'ccu' for o in offers):
         raise ScDataError(f'ccu: 原本有 {before_ccu} 個升級 SKU，這次一個都沒抓到，判定抓取不完整，不更新')
 
+    source_watch.record('rsi:ships', raw['ships'], stamp=stamp)
+    source_watch.record('rsi:listing', raw.get('listing'), stamp=stamp)
     _report(force=True, phase='寫入船價與 CCU')
     ship_stats = ccu.save_ships(ships, run_id, stamp)
     offer_stats = ccu.save_offers(offers, ships, run_id, stamp)
@@ -649,6 +663,7 @@ def _sync_loaners(client, run_id: str, stamp: datetime) -> dict:
         raise ScDataError(f'loaners: {err}') from err
     _guard_count('loaners', len(data['rows']), get_db()[ship_loaner.COLLECTION].count_documents({'is_current': True}),
                  unit='列')
+    source_watch.record('loaners:matrix', data['rows'], stamp=stamp)
     _report(force=True, phase='寫入借用船清單')
     stats = ship_loaner.save(data['rows'], run_id, stamp, data.get('updated_at'), data.get('url'))
     logger.info('scdata_sync: 借用船 完成 %d 列（下架 %d）', stats['seen'], stats['retired'])
@@ -751,6 +766,7 @@ def _sync_openhangar(client, run_id: str, stamp: datetime) -> dict:
         raise ScDataError(f'openhangar: {err}') from err
     ships = openhangar.map_history(data)
     _guard_count('openhangar', len(ships), get_db()[ccu.SALE_HISTORY].count_documents({}), unit='艘船的歷史')
+    source_watch.record('openhangar:history', ships, stamp=stamp)
     _report(force=True, phase='寫入上架歷史')
     stats = ccu.save_sale_history(ships, run_id, stamp)
     logger.info('scdata_sync: Open Hangar 完成 船=%d（對到 RSI %d、對到載具 %d）',

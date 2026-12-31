@@ -45,6 +45,7 @@ from src.sc_zh import (
 
 from src import scdata_cache  # noqa: E402
 from src.scdata_loadout import map_fps_item, map_ship_item, map_ship_loadout  # noqa: E402
+from src import source_watch  # noqa: E402
 from src.scdata_contracts import CONTRACTS_PATH, map_contract  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -301,6 +302,7 @@ def wiki_rows(client: httpx.Client, resource: str, params: Optional[dict] = None
 
         rows = payload.get('data') or []
         meta = payload.get('meta') or {}
+        source_watch.note_deprecated(f'wiki:{resource}', meta.get('deprecated_fields'))
         current_page = meta.get('current_page', page)
         last_page = meta.get('last_page', current_page)
         logger.info('scdata: %s 第 %s/%s 頁 (%d 筆, 共 %s)',
@@ -800,7 +802,7 @@ def map_blueprint(doc: dict) -> Optional[dict]:
         'unlocking_missions_count': doc.get('unlocking_missions_count'),
         'ingredients': ingredients,
         'dismantle_returns': dismantle,
-        'game_version': doc.get('game_version'),
+        'game_version': doc.get('game_version') or doc.get('version'),
         'web_url': doc.get('web_url'),
         'raw': doc,
     }

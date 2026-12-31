@@ -279,6 +279,9 @@
     <!-- 來源優先順序（多來源合併，components/SourcePriorityCard.vue；src/source_merge.py） -->
     <SourcePriorityCard :can-write="canSync" />
 
+    <!-- 對接來源檢查（每次同步比對上游欄位，components/SourceWatchCard.vue；src/source_watch.py） -->
+    <SourceWatchCard :refresh-key="sourceWatchKey" />
+
     <!-- UEX 對應檢查（UEX 同步後找出價格不見、對錯的，components/UexCheckCard.vue；src/uex_check.py） -->
     <UexCheckCard :refresh-key="uexCheckKey" />
 
@@ -402,6 +405,7 @@ import { useAuthStore } from '@/stores/auth'
 import { itemApi } from '@/api'
 import CronEditor from '@/components/CronEditor.vue'
 import SourcePriorityCard from '@/components/SourcePriorityCard.vue'
+import SourceWatchCard from '@/components/SourceWatchCard.vue'
 import UexCheckCard from '@/components/UexCheckCard.vue'
 import ScunpackedSourceCard from '@/components/ScunpackedSourceCard.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
@@ -425,6 +429,8 @@ const LEGACY_LABELS = {
 }
 
 const jobs = ref([])
+// 任何一項同步完就重新讀對接來源檢查
+const sourceWatchKey = computed(() => jobs.value.map(j => j.last_finished_at || '').sort().pop() || '')
 // UEX 同步完就重新讀 UEX 對應檢查
 const uexCheckKey = computed(() => String(jobs.value.find(j => j.key === 'uex')?.last_finished_at || ''))
 const jobSort = useTableSort(jobs, { accessors: {

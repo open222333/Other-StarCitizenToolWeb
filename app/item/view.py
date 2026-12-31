@@ -1436,6 +1436,22 @@ def list_source_conflicts(group):
     return jsonify({'success': True, 'data': data})
 
 
+@app_item.route('/source-watch', methods=['GET'])
+@admin_api(*READ_ROLES)
+def get_source_watch():
+    """對接來源檢查：每個上游來源最近一次同步的欄位變動（留 30 天）與有給但沒讀的欄位，見 src/source_watch.py。
+    ---
+    tags: [Item]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "[{key, source, resource, at, count, version, urgent, changes: [{kind, label, field, detail, at, urgent}], unread: [{field, filled}]}]"
+    """
+    from src import source_watch
+    return jsonify({'success': True, 'data': source_watch.report()})
+
+
 @app_item.route('/uex-check', methods=['GET'])
 @admin_api(*READ_ROLES)
 def get_uex_check():

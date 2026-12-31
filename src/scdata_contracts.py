@@ -241,7 +241,8 @@ def map_contract(row: dict) -> Optional[dict]:
     systems = systems_in(debug)
     reputation = [{'faction': r.get('Faction'), 'faction_uuid': r.get('FactionUUID'), 'scope': r.get('Scope'),
                    'tier': r.get('Tier'), 'amount': r.get('Amount')}
-                  for r in row.get('ReputationGained') or [] if isinstance(r, dict)]
+                  for r in row.get('ReputationGained') or []
+                  if isinstance(r, dict) and r.get('Outcome') != 'failure']   # 任務失敗時的不算
     ttc = _num(row.get('TimeToComplete'))
     rep_pre = _reputation_prerequisite(row.get('ReputationPrerequisite'))
     guild = next((r for r in [*reputation, rep_pre or {}] if r.get('scope') == GUILD_SCOPE), {})
