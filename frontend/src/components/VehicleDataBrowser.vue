@@ -114,7 +114,7 @@
             <td v-if="cols.show('role')" class="d-none d-xl-table-cell" data-label="角色">{{ vehicleRoleLabel(v.role, v.role_zh) || '—' }}</td>
             <td v-if="cols.show('cargo')" class="text-end text-nowrap" data-label="載貨">{{ v.cargo_capacity_scu ? `${fmtNum(v.cargo_capacity_scu)} SCU` : '—' }}</td>
             <td v-if="cols.show('msrp')" class="text-end text-nowrap" data-label="美金">{{ fmtUsd(v.msrp) }}</td>
-            <td v-if="cols.show('auec')" class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(v.uex_price?.buy_min) }}<BuyPlace :at="v.uex_price?.buy_at" /></td>
+            <td v-if="cols.show('auec')" class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(v.uex_price?.buy_min) }}<BuyPlace :at="v.uex_price?.buy_at" :cheaper="v.uex_price?.cheaper" /></td>
             <td v-if="cols.show('rent')" class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(v.uex_price?.rent_min) }}</td>
             <td v-if="cols.show('auec_per_usd')" class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(v)) }}</td>
             <td v-if="v.is_concept" class="text-end text-nowrap pe-3 sf-stack__actions">
@@ -426,7 +426,7 @@ function infoFields(v) {
     { label: '載貨', value: v.cargo_capacity_scu ? `${fmtNum(v.cargo_capacity_scu)} SCU` : '—' },
     { label: '質量', value: v.mass_hull ? `${fmtNum(v.mass_hull)} kg` : '—' },
     { label: '官網售價', value: fmtUsd(v.msrp) },
-    { label: '遊戲內購買', value: p.buy_min ? `${auecWithPlace(p)}（共 ${p.buy_count} 處販售）` : '—' },
+    { label: '遊戲內購買', value: p.buy_min ? `${auecWithPlace(p)}（${p.buy_count} 處販售）${p.cheaper ? `，更低 ${auecWithPlace(p.cheaper)}` : ''}` : '—' },
     { label: 'aUEC／美金', value: fmtAuecPerUsd(auecPerUsd(v)) },
     { label: '租船', value: p.rent_min ? `${fmtAuec(p.rent_min)} 起（${p.rent_count} 處）` : '—' },
   ]

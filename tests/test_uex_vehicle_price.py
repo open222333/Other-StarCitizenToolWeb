@@ -208,6 +208,11 @@ def test_buy_area_filter(client, auth_headers, app):
     got = rows('buy_place=Lorville')
     assert (got['uuid-cutlass']['buy_min'], got['uuid-cutlass']['buy_count'], got['uuid-cutlass']['rent_min']) == (2_100_000, 1, 90_000)
     assert got['uuid-cutlass']['buy_at'] == {'location': ['Stanton', 'Lorville'], 'count': 1}, '選了地點就是那裡的價格與地點'
+    assert got['uuid-cutlass']['cheaper'] == {'buy_min': 1_950_000, 'buy_at': {'location': ['Stanton', 'Area18'], 'count': 1}}
+    assert got['uuid-aurora']['cheaper'] is None and rows('buy_place=Area18')['uuid-cutlass']['cheaper'] is None
+    assert rows('buy_place=Lorville&buy_only=1').keys() == {'uuid-aurora'}, 'Cutlass 在 Area18 也有賣'
+    assert rows('buy_system=Stanton&buy_only=1').keys() == {'uuid-cutlass', 'uuid-aurora'}, '範圍是整個星系'
+    assert rows('buy_only=1').keys() == rows('').keys(), '沒選地點時不算'
     assert rows('buy_place=Lorville&auec_max=2000000').keys() == {'uuid-aurora'}, '最低價 195 萬在 Area18，不算'
     assert list(rows('buy_place=Lorville&sort_by=auec&sort_dir=desc')) == ['uuid-cutlass', 'uuid-aurora']
     assert rows('buy_place=Nowhere') == {}

@@ -139,9 +139,9 @@ def buy_areas(visible_only: bool = False) -> list:
     return buy_area.options(index, buy_area.unlisted_ids('vehicle_master', index, visible_only))
 
 
-def bought_in(*area) -> dict:
-    """在所選地點（星系, 行星, 地點）買得到的載具：{uuid: {buy_min, buy_count, buy_at}}（規則見 buy_area）。"""
-    return buy_area.bought_in(_buy_index(), *area)
+def bought_in(*area, only: bool = False) -> dict:
+    """在所選地點（星系, 行星, 地點）買得到的載具：{uuid: {buy_min, buy_count, buy_at, cheaper}}（規則見 buy_area）。"""
+    return buy_area.bought_in(_buy_index(), *area, only=only)
 
 
 #: 「取得方式」篩選的值 → summary_map 裡要有值的欄位

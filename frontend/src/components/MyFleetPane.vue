@@ -94,6 +94,8 @@
               </div>
               <!-- 購買地點：遊戲幣在選的星系／行星／地點買得到的 -->
               <BuyAreaFilter v-model="myFleetBuy" :areas="vehicleBuyAreas" />
+              <!-- 換列：「只有這裡買得到」出現時，下面的價格、貨物量照樣並排 -->
+              <div class="w-100 m-0 p-0"></div>
             </template>
             <!-- 價格：選哪幾種貨幣就出現哪幾條範圍（拉條＋輸入框＋級距，components/SfRangeFilter.vue），條件之間 AND -->
             <div class="col-12 col-md-6 align-self-start">
@@ -246,7 +248,7 @@
           <td class="text-end text-nowrap" data-label="載貨">{{ scuLabel(row.vehicle?.cargo_capacity_scu) }}</td>
           <td class="text-end text-nowrap" data-label="美金">{{ fmtUsd(row.vehicle?.msrp) }}</td>
           <td class="text-end text-nowrap" data-label="遊戲幣">{{ fmtAuec(fleetAuecPrice(row)) }}<i v-if="row.auec_price"
-            class="bi bi-pin-angle ms-1 small" title="用編輯裡選的購買地點價格" aria-label="用選的購買地點價格"></i><BuyPlace :at="fleetAuecAt(row)" /></td>
+            class="bi bi-pin-angle ms-1 small" title="用編輯裡選的購買地點價格" aria-label="用選的購買地點價格"></i><BuyPlace :at="fleetAuecAt(row)" :cheaper="fleetAuecCheaper(row)" /></td>
           <td class="text-end text-nowrap d-none d-xl-table-cell" data-label="租用">{{ fmtAuec(row.vehicle?.uex_price?.rent_min) }}</td>
           <td class="text-end text-nowrap d-none d-xxl-table-cell" data-label="aUEC／美金">{{ fmtAuecPerUsd(auecPerUsd(row.vehicle)) }}</td>
           <td class="text-end" data-label="數量">{{ row.quantity }}</td>
@@ -387,7 +389,7 @@ const shipView = useShipView()
 const cardDetail = ref(null)
 // 卡片用的載具資料：主檔對不到時用登記的名稱；遊戲幣價格跟列表一樣，選了購買地點就用那裡的
 const cardVehicle = row => ({ ...(row.vehicle || {}), name: row.vehicle?.name || row.name,
-  uex_price: { ...row.vehicle?.uex_price, buy_min: fleetAuecPrice(row), buy_at: fleetAuecAt(row) } })
+  uex_price: { ...row.vehicle?.uex_price, buy_min: fleetAuecPrice(row), buy_at: fleetAuecAt(row), cheaper: fleetAuecCheaper(row) } })
 
 
 const {
@@ -400,7 +402,7 @@ const {
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
   fleetInfoFields, fleetPicking, fleetPicked, fleetPickedRows, fleetPickedShips, fleetTagBusy, fleetTagMaxLen,
-  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals, fleetAuecPrice, fleetAuecAt,
+  setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals, fleetAuecPrice, fleetAuecAt, fleetAuecCheaper,
 } = inject('myFleet')
 const {
   fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,

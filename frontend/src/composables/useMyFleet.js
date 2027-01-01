@@ -161,6 +161,11 @@ export function useMyFleet($p) {
   const fleetAuecPrice = r => Number(r.auec_price) || Number(r.vehicle?.uex_price?.buy_min) || null
   /** 上面那個價格是哪個地點的（components/BuyPlace.vue） */
   const fleetAuecAt = r => (Number(r.auec_price) ? r.auec_at : r.vehicle?.uex_price?.buy_at) || null
+  /** 選的購買地點不是最便宜的：最低價與地點 */
+  const fleetAuecCheaper = (r) => {
+    const low = r.vehicle?.uex_price
+    return low?.buy_min && Number(r.auec_price) > low.buy_min ? low : null
+  }
 
   /**
    * 依每艘的標籤分開算總價（標籤預設「遊戲幣」「現金」，見 src/models/fleet.py TAG_PRESETS）：
@@ -618,6 +623,7 @@ export function useMyFleet($p) {
     setAuecTerminal,
     fleetAuecPrice,
     fleetAuecAt,
+    fleetAuecCheaper,
     openMyFleet,
     toggleMyFleet,
     saveUnitNameFromInput,

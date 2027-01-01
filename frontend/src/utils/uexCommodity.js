@@ -164,7 +164,7 @@ export function buyAtLabel(at) {
   return place && at.count > 1 ? `${place}${place.endsWith('）') ? '' : ' '}等 ${at.count} 處` : place
 }
 
-/** 詳細資料的文字：「1,950,000 aUEC · 18 區（Area18）」 */
+/** 價格文字：「1,950,000 aUEC · 18 區（Area18）」 */
 export function auecWithPlace(price) {
   return [fmtAuec(price?.buy_min), price?.buy_min ? buyAtLabel(price.buy_at) : ''].filter(Boolean).join(' · ')
 }

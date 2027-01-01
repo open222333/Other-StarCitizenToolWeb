@@ -41,6 +41,7 @@
               label="類別" placeholder="全部" block searchable />
           </div>
           <LocationAreaFilter v-model:systems="systems" v-model:planets="planets" v-model:locations="places" :areas="areas" />
+          <BuyOnlyToggle v-if="mode === 'area' && areaPicked.length" v-model="onlyHere" class="col-12 col-md-4" />
           </SfFilterSheet>
         </div>
 
@@ -179,8 +180,9 @@
 
 <script setup>
 import { getJson } from '@/utils/getJson'
-import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
+import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import BuyOnlyToggle from '@/components/BuyOnlyToggle.vue'
 import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfChoice from '@/components/SfChoice.vue'
@@ -219,6 +221,8 @@ const kinds = ref([])
 const systems = ref([])
 const planets = ref([])
 const places = ref([])
+/** 只有這裡買得到（依地點看商品）：其他地方也有賣的商品不列 */
+const onlyHere = ref(false)
 /** 交易終端分布（[{system, planet, place}]，/player/commodities/buyable 的 areas），三段篩選的選項 */
 const areas = ref([])
 /** 勾選的商品 id（依勾選順序，結果裡每個終端的商品也照這個順序） */
@@ -256,12 +260,14 @@ function toggle(id, checked) {
 }
 
 /** 手機「篩選」面板裡的條件數（名稱以外） */
-const sheetCount = computed(() => kinds.value.length + areaPicked.value.length)
+const sheetCount = computed(() => kinds.value.length + areaPicked.value.length
+  + (mode.value === 'area' && areaPicked.value.length && onlyHere.value ? 1 : 0))
 function clearSheet() {
   kinds.value = []
   systems.value = []
   planets.value = []
   places.value = []
+  onlyHere.value = false
 }
 
 function clearAll() {
@@ -270,6 +276,7 @@ function clearAll() {
   systems.value = []
   planets.value = []
   places.value = []
+  onlyHere.value = false
   selected.value = []
 }
 
@@ -362,6 +369,7 @@ async function loadGoods() {
   systems.value.forEach(s => params.append('star_system', s))
   planets.value.forEach(p => params.append('planet', p))
   places.value.forEach(p => params.append('place', p))
+  if (onlyHere.value) params.set('only', '1')
   const r = await getJson(props.fetcher, `/player/commodities/terminal-goods?${params.toString()}`, undefined, '查詢失敗，請稍後再試')
   if (mine !== goodsSeq) return
   goodsLoading.value = false
@@ -375,7 +383,7 @@ async function loadGoods() {
   loadCommodityZh(goods.value.flatMap(l => l.items.map(i => i.name)))
   loadLocationZh(goods.value.flatMap(l => [...(l.terminal.location || []), l.terminal.name]))
 }
-watch([mode, systems, planets, places], () => {
+watch([mode, systems, planets, places, onlyHere], () => {
   clearTimeout(goodsTimer)
   goodsTimer = setTimeout(loadGoods, 250)
 })
@@ -415,9 +423,11 @@ useUrlSync(props.urlPrefix, {
     systems.value = urlArr(q.sys)
     planets.value = urlArr(q.pl)
     places.value = urlArr(q.pc)
+    onlyHere.value = urlBool(q.bo)
     selected.value = urlArr(q.c).slice(0, maxSelected)
   },
   write: () => ({ m: mode.value === 'area' ? 'area' : '', q: nameQuery.value.trim(), k: kinds.value, sys: systems.value, pl: planets.value, pc: places.value,
+    bo: mode.value === 'area' && areaPicked.value.length > 0 && onlyHere.value,
     c: selected.value }),
 })
 </script>

@@ -563,6 +563,7 @@ def commodity_terminal_goods():
       - {in: query, name: star_system, type: array, items: {type: string}, collectionFormat: multi}
       - {in: query, name: planet, type: array, items: {type: string}, collectionFormat: multi}
       - {in: query, name: place, type: array, items: {type: string}, collectionFormat: multi}
+      - {in: query, name: only, type: integer, description: "1＝只列其他地方都沒賣的商品"}
     responses:
       200:
         description: "data: {locations: [{terminal, items: [{id, code, name, kind, price_buy, scu_buy, date_modified}]}], commodity_count}"
@@ -573,7 +574,7 @@ def commodity_terminal_goods():
     args = request.args
     try:
         data = UexCommodityPrice.terminal_goods(args.getlist('star_system')[:20], args.getlist('planet')[:50],
-                                                args.getlist('place')[:50])
+                                                args.getlist('place')[:50], only=args.get('only') == '1')
     except ValueError as err:
         return jsonify({'success': False, 'message': str(err)}), 400
     return jsonify({'success': True, 'data': data})

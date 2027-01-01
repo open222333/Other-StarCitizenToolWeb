@@ -37,6 +37,13 @@ app_item = Blueprint('app_item', __name__)
 MAX_LIMIT = 200
 
 
+def _bought_here(prices):
+    """列表的購買地點條件（buy_area.PARAMS、buy_only）→ 那裡買得到的 {id: 價格}；沒選地點回 None。
+    prices＝uex_item_price 或 uex_vehicle_price。"""
+    area = [multi_arg(k)[:100] for k in buy_area.PARAMS]
+    return prices.bought_in(*area, only=request.args.get('buy_only') == '1') if any(area) else None
+
+
 @app_item.route('/', methods=['GET'])
 @public_api
 @limiter.limit(SEARCH_LIMIT)   # 列表帶 q 是名稱搜尋（邊打邊查）
@@ -61,6 +68,7 @@ def list_items():
       - {in: query, name: buy_system,        type: array, items: {type: string}, description: "只看在這些星系買得到的，可重複帶多個（選項見 /item/buy-areas）；有帶購買地點條件時 uex_price 的購買價只算那裡的"}
       - {in: query, name: buy_planet,        type: array, items: {type: string}, description: "只看在這些行星買得到的，可重複帶多個"}
       - {in: query, name: buy_place,         type: array, items: {type: string}, description: "只看在這些地點買得到的，可重複帶多個"}
+      - {in: query, name: buy_only,          type: integer, description: "1＝只看其他地方都沒賣的（要有帶購買地點條件）；有帶地點時 uex_price.cheaper＝其他地方更便宜的 {buy_min, buy_at}"}
       - {in: query, name: dismantlable,      type: integer, description: "1 = 只看可拆解的物品（有藍圖且藍圖有拆解回收），每筆附 dismantle_hits（全部拆解回收）"}
       - {in: query, name: dismantle,         type: array, items: {type: string}, description: "拆解後會回收這些材料的物品（取聯集；見 /blueprint/master/dismantle-materials），每筆附 dismantle_hits"}
       - {in: query, name: player_visible,    type: integer, description: "後台用：1 = 只看玩家頁面顯示的、0 = 只看不顯示的"}
@@ -78,8 +86,7 @@ def list_items():
     acquire = [a for a in request.args.getlist('acquire') if a in uex_item_price.ACQUIRE_FIELDS]
     ids = set(uex_item_price.item_ids_with(acquire)) if acquire else None
     # 購買地點（星系／行星／地點，要在同一個終端符合）
-    area = [multi_arg(k)[:100] for k in buy_area.PARAMS]
-    bought = uex_item_price.bought_in(*area) if any(area) else None
+    bought = _bought_here(uex_item_price)
     if bought is not None:
         ids = set(bought) if ids is None else ids & set(bought)
     # 依拆解材料找物品：拆解回收記在藍圖上（blueprint_master.dismantle_returns → output_item_uuid）
@@ -560,6 +567,7 @@ def list_vehicles():
       - {in: query, name: buy_system,         type: array, items: {type: string}, description: "只看在這些星系買得到的（遊戲幣），可重複帶多個（選項見 /item/vehicles/facets 的 buy_areas）；有帶購買地點條件時購買價只算那裡的"}
       - {in: query, name: buy_planet,         type: array, items: {type: string}, description: "只看在這些行星買得到的，可重複帶多個"}
       - {in: query, name: buy_place,          type: array, items: {type: string}, description: "只看在這些地點買得到的，可重複帶多個"}
+      - {in: query, name: buy_only,          type: integer, description: "1＝只看其他地方都沒賣的（要有帶購買地點條件）；有帶地點時 uex_price.cheaper＝其他地方更便宜的 {buy_min, buy_at}"}
       - {in: query, name: feature,            type: array, items: {type: string}, description: "其他資料：loaner（有借用船）／cargo_grid（有貨物網格）／loadout（有配裝資料），可重複帶多個（取聯集）"}
       - {in: query, name: owned,              type: integer, description: "帶玩家 token 時：1＝只看我的艦隊有的、0＝只看沒有的（沒登入忽略）"}
       - {in: query, name: with_prices,        type: integer, description: "1 = 每筆附 uex_price（遊戲內最低購買價／租船價與地點數，見 src/models/uex_vehicle_price.py）"}
@@ -610,8 +618,7 @@ def list_vehicles():
                         'limit': limit, 'offset': offset, 'match': ''})
 
     # 購買地點（星系／行星／地點，要在同一個終端符合）；購買價改成那裡的最低價
-    area = [multi_arg(k)[:100] for k in buy_area.PARAMS]
-    bought = uex_vehicle_price.bought_in(*area) if any(area) else None
+    bought = _bought_here(uex_vehicle_price)
 
     def attach_prices(items):
         uex_vehicle_price.attach_summaries(items)

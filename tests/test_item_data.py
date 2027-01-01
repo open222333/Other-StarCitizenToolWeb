@@ -281,6 +281,7 @@ def test_buy_area_filter(client, auth_headers, items):
     assert _ids(client, auth_headers, 'buy_system=Stanton') == ['a', 'b']
     assert _ids(client, auth_headers, 'buy_system=Pyro') == ['b']
     assert _ids(client, auth_headers, 'buy_planet=microTech') == ['a']
+    assert _ids(client, auth_headers, 'buy_system=Stanton&buy_only=1') == ['a'], 'b 在 Pyro 也有賣'
     assert _ids(client, auth_headers, 'buy_place=Area18&buy_place=Ruin Station') == ['a', 'b']
     assert _ids(client, auth_headers, 'buy_planet=microTech&buy_place=Area18') == [], '要同一個終端符合'
     assert _ids(client, auth_headers, 'buy_place=Area18&type=Cooler') == ['b']

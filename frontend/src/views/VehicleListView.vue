@@ -160,7 +160,7 @@
                       {{ fmtAuec(v.uex_price[k.min]) }}
                     </button>
                     <span v-else class="text-muted">—</span>
-                    <BuyPlace :at="k.key === 'buy' ? v.uex_price?.buy_at : null" />
+                    <BuyPlace :at="k.key === 'buy' ? v.uex_price?.buy_at : null" :cheaper="k.key === 'buy' ? v.uex_price?.cheaper : null" />
                   </td>
                   <td><PlayerVisibleToggle dataset="vehicles" :doc-id="v._id" :row="v" /></td>
                   <td class="pe-3 small note-cell">

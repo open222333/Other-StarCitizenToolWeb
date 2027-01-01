@@ -130,9 +130,9 @@ def buy_areas(visible_only: bool = False) -> list:
     return buy_area.options(index, buy_area.unlisted_ids('item_master', index, visible_only))
 
 
-def bought_in(*area) -> dict:
-    """在所選地點（星系, 行星, 地點）買得到的物品：{物品 id: {buy_min, buy_count, buy_at}}（規則見 buy_area）。"""
-    return buy_area.bought_in(_buy_index(), *area)
+def bought_in(*area, only: bool = False) -> dict:
+    """在所選地點（星系, 行星, 地點）買得到的物品：{物品 id: {buy_min, buy_count, buy_at, cheaper}}（規則見 buy_area）。"""
+    return buy_area.bought_in(_buy_index(), *area, only=only)
 
 
 def attach_summaries(rows: list, fallback: bool = False) -> list:

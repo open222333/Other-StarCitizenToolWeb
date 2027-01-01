@@ -244,12 +244,12 @@ class UexCommodityPrice:
         return {'locations': locations, 'commodities': summary}
 
     @staticmethod
-    def terminal_goods(star_systems=None, planets=None, places=None) -> dict:
+    def terminal_goods(star_systems=None, planets=None, places=None, only: bool = False) -> dict:
         """反過來查：選的星系／行星／地點裡，每個交易終端買得到哪些商品（price_buy > 0）。
 
         回傳 {locations: [{terminal, items: [{id, code, name, kind, is_illegal, price_buy, …}]}], commodity_count}；
         地點依路徑排序、商品依名稱排序。三段都沒給丟 ValueError（整個宇宙的終端 × 商品太多，要先選範圍）。
-        後台設成「玩家頁面不顯示」的商品不列。"""
+        後台設成「玩家頁面不顯示」的商品不列；only＝只列其他地方都沒賣的商品。"""
         systems = {s for s in (star_systems or []) if s}
         pls = {p for p in (planets or []) if p}
         pcs = {p for p in (places or []) if p}
@@ -267,6 +267,9 @@ class UexCommodityPrice:
         from src.models.visibility import hidden_ids
         hidden = {str(i) for i in hidden_ids('commodities')}
         tvariants = [v for tid in wanted for v in _id_variants(tid)]
+        if only:
+            hidden |= {str(c) for c in get_db()[PRICES].distinct(
+                'id_commodity', {'id_terminal': {'$nin': tvariants}, 'price_buy': {'$gt': 0}})}
         by_terminal: dict = {}
         for row in get_db()[PRICES].find({'id_terminal': {'$in': tvariants}, 'price_buy': {'$gt': 0}}):
             if row.get('id_commodity') in (None, ''):

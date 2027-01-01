@@ -26,7 +26,7 @@
       <dl v-if="priceRows.length" class="vc-card__prices">
         <div v-for="p in priceRows" :key="p.label"><dt>{{ p.label }}</dt><dd>{{ p.text }}</dd></div>
         <!-- 遊戲幣價格在哪裡買：一格放不下，自己一整列 -->
-        <div v-if="!prices && vehicle.uex_price?.buy_at" class="vc-card__place"><dt>遊戲幣購買地點</dt><dd><BuyPlace :at="vehicle.uex_price.buy_at" /></dd></div>
+        <div v-if="!prices && vehicle.uex_price?.buy_at" class="vc-card__place"><dt>遊戲幣購買地點</dt><dd><BuyPlace :at="vehicle.uex_price.buy_at" :cheaper="vehicle.uex_price.cheaper" /></dd></div>
       </dl>
       <slot name="extra" />
     </div>

@@ -100,7 +100,7 @@
                   <td class="text-end small text-nowrap">{{ it.volume_scu ? fmtNum(it.volume_scu) : '—' }}</td>
                   <td class="text-end small text-nowrap">
                     <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }}
-                      <div class="text-muted">{{ it.uex_price.buy_count }} 處</div></template>
+                      <div class="text-muted">{{ it.uex_price.buy_count }} 處</div><BuyPlace :at="it.uex_price.buy_at" :cheaper="it.uex_price.cheaper" /></template>
                     <span v-else class="text-muted">—</span>
                   </td>
                   <td class="text-end small text-nowrap">
@@ -128,6 +128,7 @@
 </template>
 
 <script setup>
+import BuyPlace from '@/components/BuyPlace.vue'
 import { VISIBLE_CHOICES } from '@/utils/adminChoices'
 import { sameNameHint } from '@/utils/itemSameName'
 import { manufacturerLabel } from '@/utils/vehicle'

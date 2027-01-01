@@ -73,7 +73,7 @@
                     <td v-if="cols.show('manufacturer')" class="d-none d-lg-table-cell" data-label="廠商"><MfrTag :name="it.manufacturer_name" :code="it.manufacturer_code" /></td>
                     <td v-if="cols.show('dismantle') && (showDismantle)" class="text-end text-nowrap" data-label="拆解回收">{{ fmtScu(dismantleScu(it)) }}</td>
                     <td v-if="cols.show('price')" class="text-end text-nowrap" data-label="最低價">
-                      <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }} 起</template>
+                      <template v-if="it.uex_price?.buy_min">{{ fmtAuec(it.uex_price.buy_min) }} 起<BuyPlace :at="it.uex_price.buy_at" :cheaper="it.uex_price.cheaper" /></template>
                       <template v-else>—</template>
                     </td>
                     <!-- 操作：願望清單（登入才有）、維克洛（有交易才有）；點按鈕不展開整列（按鈕自己 stop，SourceDataButton 也是） -->
@@ -110,6 +110,7 @@
 </template>
 
 <script setup>
+import BuyPlace from '@/components/BuyPlace.vue'
 import { buyAreaParams } from '@/utils/buyArea'
 import { sameNameHint } from '@/utils/itemSameName'
 import MfrTag from '@/components/MfrTag.vue'

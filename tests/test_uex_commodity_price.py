@@ -65,6 +65,8 @@ def test_terminal_goods_by_area(client, app):
     assert data['commodity_count'] == 2
     place = UexCommodityPrice.terminal_goods(places=['Ruin Station'])
     assert [i['code'] for i in place['locations'][0]['items']] == ['AGRI', 'MEDS', 'WIDO']
+    only = UexCommodityPrice.terminal_goods(places=['Ruin Station'], only=True)
+    assert 'AGRI' not in [i['code'] for i in only['locations'][0]['items']] and only['commodity_count'] >= 1, 'AGRI 在 Port Tressler 也有賣'
     assert UexCommodityPrice.terminal_goods(planets=['Nope']) == {'locations': [], 'commodity_count': 0}
     assert client.get('/player/commodities/terminal-goods').status_code == 400
     body = client.get('/player/commodities/terminal-goods?planet=ArcCorp').get_json()

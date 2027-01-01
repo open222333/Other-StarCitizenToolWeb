@@ -5,7 +5,7 @@
 """
 from src.mongo import get_db
 
-#: 列表 API 的查詢參數，順序同索引的前三欄
+#: 列表 API 的查詢參數，順序同索引的前三欄；另有 buy_only=1（只有這裡買得到，要有選地點才算）
 PARAMS = ('buy_system', 'buy_planet', 'buy_place')
 
 
@@ -32,15 +32,19 @@ def cheapest(rows: list) -> dict:
             'buy_at': {'location': [x for x in places[0] if x], 'count': len(places)}}
 
 
-def bought_in(index: dict, star_systems=None, planets=None, places=None) -> dict:
-    """在所選地點買得到的：{id: cheapest 的結果}（只算所選地點的）。
-    三段之間要同時符合（同一個終端），同一段多選取聯集。"""
+def bought_in(index: dict, star_systems=None, planets=None, places=None, only: bool = False) -> dict:
+    """在所選地點買得到的：{id: cheapest 的結果（只算所選地點的）＋cheaper}。
+    三段之間要同時符合（同一個終端），同一段多選取聯集；only＝只留其他地方都沒賣的。
+    cheaper＝其他地方更便宜時的 {buy_min, buy_at}，沒有是 None。"""
     wants = [{v for v in vals or [] if v} for vals in (star_systems, planets, places)]
     out = {}
     for key, rows in index.items():
         hits = [r for r in rows if all(not w or r[i] in w for i, w in enumerate(wants))]
-        if hits:
-            out[key] = cheapest(hits)
+        if not hits or (only and len(hits) < len(rows)):
+            continue
+        here, best = cheapest(hits), cheapest(rows)
+        cheaper = {k: best[k] for k in ('buy_min', 'buy_at')} if best['buy_min'] < here['buy_min'] else None
+        out[key] = {**here, 'cheaper': cheaper}
     return out
 
 

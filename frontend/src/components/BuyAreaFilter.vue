@@ -1,17 +1,20 @@
 <!--
-  「購買星系／購買行星／購買地點」三欄（物品、艦船的玩家頁與後台列表共用）。
-  v-model 是一個條件 { systems, planets, places }（utils/buyArea.js）；areas＝選項 [{ system, planet, place }]，中文在這裡載。
+  「購買星系／購買行星／購買地點」三欄＋「只有這裡買得到」開關（有選地點才出現；物品、艦船的玩家頁與後台列表共用）。
+  v-model 是一個條件 { systems, planets, places, only }（utils/buyArea.js）；areas＝選項 [{ system, planet, place }]，中文在這裡載。
 -->
 <template>
   <LocationAreaFilter :areas="areas" :col-class="colClass"
     system-title="購買星系" planet-title="購買行星" location-title="購買地點"
     :systems="modelValue.systems" :planets="modelValue.planets" :locations="modelValue.places"
     @update:systems="v => set('systems', v)" @update:planets="v => set('planets', v)" @update:locations="v => set('places', v)" />
+  <BuyOnlyToggle v-if="buyAreaPicked(modelValue)" :class="colClass" :model-value="!!modelValue.only" @update:model-value="v => set('only', v)" />
 </template>
 
 <script setup>
 import { watch } from 'vue'
+import BuyOnlyToggle from '@/components/BuyOnlyToggle.vue'
 import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
+import { buyAreaPicked } from '@/utils/buyArea'
 import { loadTranslations } from '@/utils/translations'
 
 const props = defineProps({
@@ -29,6 +32,7 @@ function set(key, value) {
     queueMicrotask(() => {
       const next = pending
       pending = null
+      if (!buyAreaPicked(next)) next.only = false
       emit('update:modelValue', next)
     })
   }
