@@ -5,7 +5,7 @@
 
   資料由 tasks/scdata_sync.py 從 Star Citizen Wiki API 同步，這裡只讀不寫。
   1,600+ 筆，走後端分頁／篩選（GET /blueprint/master，類型可多選、
-  missing_zh=1 只看沒有中文名稱的〔後台才有〕、has_missions=1 只看有任務會給的）。
+  missing_zh=1 只看沒有中文名稱的〔後台才有〕、has_missions=1 只看有任務會給的，含活動進度獎勵）。
   點一列展開配方明細（GET /blueprint/master/<uuid>）與解鎖任務
   （GET /mission/for-blueprint/<uuid>，本地任務資料庫反查；「解鎖任務」欄的數字是
   後端附的 mission_count）。
@@ -132,6 +132,7 @@
                     <td v-if="cols.show('available')" :class="player ? 'd-none d-lg-table-cell' : 'small'">{{ bp.is_available_by_default ? '是' : '否' }}</td>
                     <td v-if="cols.show('missions')" class="text-end" :class="{ small: !player, 'pe-3': player && !registerable, 'd-none d-md-table-cell': player }" data-label="解鎖任務">
                       <span v-if="bp.mission_count">{{ bp.mission_count }} 個</span>
+                      <span v-else-if="bp.event" :title="eventText(bp)">{{ eventShort(bp) }}</span>
                       <span v-else class="text-muted">—</span>
                     </td>
                     <td v-if="registerable" class="pe-3 text-end text-nowrap sf-stack__actions" @click.stop>
@@ -188,8 +189,9 @@
                         </div>
                         <div class="col-12">
                           <div class="fw-semibold mb-1">解鎖任務<span v-if="detailMissions.length" class="text-muted fw-normal ms-1">{{ detailMissions.length }} 個</span></div>
-                          <div v-if="!detailMissions.length" class="text-muted">—</div>
-                          <div v-else class="bp-missions">
+                          <div v-if="detail.event" class="mb-1"><span :class="player ? 'sf-chip sf-chip--accent mb-0' : 'badge bg-info'">{{ eventText(detail) }}</span></div>
+                          <div v-if="!detailMissions.length && !detail.event" class="text-muted">—</div>
+                          <div v-else-if="detailMissions.length" class="bp-missions">
                             <div v-for="m in shownMissions" :key="m._id" class="bp-mission">
                               <button v-if="player" type="button" class="btn btn-sm btn-info px-2 text-start bp-mission__title" @click="openMissions(bp)">
                                 {{ zhPair(m.title, m.title_zh) }}
@@ -283,6 +285,7 @@ import { adminPath } from '@/router'
 import PlayerVisibleToggle from '@/components/PlayerVisibleToggle.vue'
 import { blueprintTypeLabel, blueprintTypeOptions, loadBlueprintTypeZh } from '@/utils/blueprintOutputType'
 import { factionLabel, fmtChance, missionFlags, missionSystemLabel, missionTypeLabel, zhPair } from '@/utils/mission'
+import { eventShort, eventText } from '@/utils/blueprintUnlock'
 import { craftDuration } from '@/utils/craftCalc'
 import { loadMaterialZh, materialLabel } from '@/utils/blueprintMaterial'
 

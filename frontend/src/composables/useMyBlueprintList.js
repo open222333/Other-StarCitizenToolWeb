@@ -1,3 +1,4 @@
+import { isUnlockable } from '@/utils/blueprintUnlock'
 import { typeMatches } from '@/utils/typeFilter'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
 import { computed, onBeforeUnmount, ref } from 'vue'
@@ -90,7 +91,7 @@ export function useMyBlueprintList($p) {
     if (!q && !types.length && !hasMissions) return visibleBlueprints.value
     return visibleBlueprints.value.filter(bp => {
       if (!typeMatches(types, bp.master?.output_type, bp.master?.output_sub_type)) return false
-      if (hasMissions && !bp.master?.mission_count) return false
+      if (hasMissions && !isUnlockable(bp.master)) return false
       if (!q) return true
       return [bp.name, bp.master?.name, bp.master?.name_zh]
         .some(t => (t || '').toLowerCase().includes(q))

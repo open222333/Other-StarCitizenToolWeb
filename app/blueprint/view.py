@@ -23,7 +23,7 @@ from src.models.blueprint import Blueprint as BlueprintModel
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models.sorting import sort_args
 from src.models.item import BlueprintMaster
-from src.models.mission import Mission
+from src.models.blueprint_event import attach_unlocks, unlockable_uuids
 from src.permissions import READ_ROLES, WRITE_ROLES, admin_api, viewer_sees_hidden, visibility_arg, public_api
 
 app_blueprint = Blueprint('app_blueprint', __name__)
@@ -167,7 +167,7 @@ def list_master():
       - {in: query, name: output_type, type: string, description: "依產出物類型過濾（見 /blueprint/master/types），可重複帶多個"}
       - {in: query, name: available,   type: integer, description: "1 = 只看預設就能用的（不需解鎖任務）；0 = 不列預設就能用的"}
       - {in: query, name: missing_zh,  type: integer, description: "1 = 只看沒有中文名稱的"}
-      - {in: query, name: has_missions, type: integer, description: "1 = 只看有任務會給的（需任務解鎖）"}
+      - {in: query, name: has_missions, type: integer, description: "1 = 只看有任務會給的（需任務解鎖），含活動進度獎勵"}
       - {in: query, name: player_visible, type: integer, description: "後台用：1 = 只看玩家頁面顯示的、0 = 只看不顯示的（玩家 token 一律只看得到顯示的）"}
       - {in: query, name: unregistered, type: integer, description: "玩家 token 用：1 = 不列自己已登記的藍圖（後台 token 忽略）"}
       - {in: query, name: limit,       type: integer, default: 50, description: "最多 200"}
@@ -187,16 +187,14 @@ def list_master():
         exclude_available=request.args.get('available') == '0',
         query=(request.args.get('q') or '').strip(),
         missing_zh=request.args.get('missing_zh') == '1',
-        only_ids=(Mission.blueprint_uuids_with_missions(visible_only=hide)
+        only_ids=(unlockable_uuids(visible_only=hide)
                   if request.args.get('has_missions') == '1' else None),
         exclude_ids=(_my_registered_uuids() if request.args.get('unregistered') == '1' else None),
         visible_only=hide,
         visibility=None if hide else visibility_arg(request.args),
     )
-    # 每張藍圖有幾個任務會給（任務資料庫反查，見 src/models/mission.py）
-    counts = Mission.counts_for_blueprints([r['_id'] for r in rows], visible_only=hide)
-    for r in rows:
-        r['mission_count'] = counts.get(r['_id'], 0)
+    # 每張藍圖有幾個任務會給、是不是活動進度獎勵
+    attach_unlocks(rows, visible_only=hide)
     # match：loose＝照「字首」規則找不到，放寬成任意位置才找到的（前端會提示）
     return jsonify({'success': True, 'data': rows, 'total': total,
                     'limit': limit, 'offset': offset, 'match': meta.get('match', '')})
@@ -248,14 +246,12 @@ def master_by_material():
       - {in: query, name: material, type: string, required: true, description: "材料名稱，可重複帶多個（取聯集）；Iron (Ore)、Raw Ice 這種礦物名稱也可以，會去掉後綴比對"}
     responses:
       200:
-        description: 成功，每筆附 hits（符合的材料與用量）、mission_count
+        description: 成功，每筆附 hits（符合的材料與用量）、mission_count、event（活動進度獎勵）
     """
     materials = [m.strip() for m in request.args.getlist('material') if m.strip()][:20]
     hide = not viewer_sees_hidden()
     rows = BlueprintMaster.by_material(materials, visible_only=hide)
-    counts = Mission.counts_for_blueprints([r['_id'] for r in rows], visible_only=hide)
-    for r in rows:
-        r['mission_count'] = counts.get(r['_id'], 0)
+    attach_unlocks(rows, visible_only=hide)
     return jsonify({'success': True, 'data': rows})
 
 
@@ -348,7 +344,7 @@ def blueprint_holders():
       - {in: query, name: output_type, type: string,  description: "精確藍圖類型，可重複帶多個（「藍圖類型」欄位多選）"}
       - {in: query, name: player_id,   type: array, items: {type: string}, description: "玩家遊戲ID，可重複帶多個（取聯集）"}
       - {in: query, name: material,    type: array, items: {type: string}, description: "用到這些材料的（取聯集，選項見 /blueprint/holders/facets）"}
-      - {in: query, name: has_missions, type: integer, description: "1＝有任務可以解鎖、0＝沒有"}
+      - {in: query, name: has_missions, type: integer, description: "1＝有任務可以解鎖（含活動進度獎勵）、0＝沒有"}
       - {in: query, name: discord,     type: integer, description: "1＝只看有公開 Discord 的玩家"}
       - {in: query, name: mine,        type: integer, description: "1＝只看我有的、0＝只看我沒有的（玩家 token）"}
       - {in: query, name: holders_min, type: integer, description: "持有人數下限（holders_max 上限）"}
@@ -371,7 +367,7 @@ def blueprint_holders():
         if materials:
             held = BlueprintMaster.uuids_using(held, materials)
         if has_missions in ('0', '1'):
-            unlock = set(Mission.blueprint_uuids_with_missions(visible_only=not viewer_sees_hidden()))
+            unlock = unlockable_uuids(visible_only=not viewer_sees_hidden())
             held = held & unlock if has_missions == '1' else held - unlock
         blueprint_uuids = [u for u in blueprint_uuids if u in held] if blueprint_uuids is not None else list(held)
     blueprint_uuids, exclude = split_mine(blueprint_uuids, _my_registered_uuids)
@@ -442,4 +438,5 @@ def get_master(blueprint_uuid):
     doc = BlueprintMaster.get(blueprint_uuid)
     if not doc:
         return jsonify({'success': False, 'message': '找不到藍圖'}), 404
+    attach_unlocks([doc], visible_only=not viewer_sees_hidden())
     return jsonify({'success': True, 'data': doc})

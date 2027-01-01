@@ -80,6 +80,7 @@ import MissionModal from '@/components/MissionModal.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfState from '@/components/SfState.vue'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
+import { eventText } from '@/utils/blueprintUnlock'
 import { getJson } from '@/utils/getJson'
 import { cooldownLabel, factionLabel, missionFlags, missionSystemLabel, missionTypeLabel, rewardLabel } from '@/utils/mission'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
@@ -120,10 +121,10 @@ function typeText({ kind: k, data }) {
   if (k === 'mission') return data.reward_scope ? missionTypeLabel(data.reward_scope) : ''
   return data.output_type ? blueprintTypeLabel(data.output_type) : data.output_type_label
 }
-/** 任務：勢力、星系、報酬、冷卻、藍圖登記幾張；藍圖：解鎖任務數 */
+/** 任務：勢力、星系、報酬、冷卻、藍圖登記幾張；藍圖：解鎖任務數、活動獎勵 */
 function infoText({ kind: k, data }) {
   if (!data) return ''
-  if (k === 'blueprint') return data.mission_count ? `解鎖任務 ${data.mission_count} 個` : ''
+  if (k === 'blueprint') return [data.mission_count ? `解鎖任務 ${data.mission_count} 個` : '', eventText(data)].filter(Boolean).join(' · ')
   const pool = missionPool(data).length
   return [
     data.faction_name || data.mission_giver ? factionLabel(data) : '',

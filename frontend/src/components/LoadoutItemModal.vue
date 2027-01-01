@@ -50,6 +50,7 @@
               <span class="fw-semibold">{{ bp.name_zh || bp.name }}</span>
               <span v-if="bp.is_available_by_default" class="lim-tag lim-tag--buy">預設可用</span>
               <span v-if="craftDuration(bp)" class="lim-tag"><i class="bi bi-clock me-1"></i>{{ craftDuration(bp) }}</span>
+              <span v-if="bp.event" class="lim-tag">{{ eventText(bp) }}</span>
               <BlueprintRegisterButton v-if="!bp.is_available_by_default" :uuid="bp._id" :name="bp.name_zh || bp.name" />
               <button v-if="bp.unlocking_missions_count" type="button" class="btn btn-sm btn-info ms-auto" @click="openMissions">
                 <i class="bi bi-flag me-1"></i>解鎖任務 {{ bp.unlocking_missions_count }} 個</button>
@@ -133,6 +134,7 @@
 <script setup>
 import { zhEnLabel } from '@/utils/navFormat'
 import { computed, inject, ref, watch } from 'vue'
+import { eventText } from '@/utils/blueprintUnlock'
 import { craftDuration } from '@/utils/craftCalc'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'

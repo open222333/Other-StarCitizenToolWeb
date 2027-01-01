@@ -902,6 +902,8 @@ def map_blueprint_quality(doc: dict) -> Optional[dict]:
         'output_grade': output.get('Grade'),
         'category_uuid': doc.get('CategoryUUID'),
         'available_by_default': avail.get('Default') if isinstance(avail.get('Default'), bool) else None,
+        # 獎勵池名稱：活動進度獎勵只看得到這個（src/models/blueprint_event.py）
+        'reward_pools': [p['Key'] for p in avail.get('RewardPools') or [] if isinstance(p, dict) and p.get('Key')],
         'craft_time_seconds': tier.get('CraftTimeSeconds'),
         'dismantle_returns': _dismantle_returns(doc),
         'slots': slots,

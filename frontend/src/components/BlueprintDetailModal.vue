@@ -17,6 +17,7 @@
             <span v-if="typeText" class="sf-chip">{{ typeText }}</span>
             <span v-if="bp.is_available_by_default" class="sf-chip sf-chip--accent">預設可用</span>
             <span v-if="craftDuration(bp)" class="sf-chip"><i class="bi bi-clock me-1"></i>{{ craftDuration(bp) }}</span>
+            <span v-if="bp.event" class="sf-chip sf-chip--accent">{{ eventText(bp) }}</span>
             <BlueprintRegisterButton v-if="!bp.is_available_by_default" :uuid="bp._id || uuid" :name="bp.name_zh || bp.name" />
             <FollowButton kind="blueprint" :ref-id="bp._id || uuid" :name="bp.name_zh || bp.name" />
             <button v-if="bp.unlocking_missions_count" type="button" class="btn btn-sm btn-info ms-auto" @click="openMissions">
@@ -39,6 +40,7 @@
 <script setup>
 import FollowButton from '@/components/FollowButton.vue'
 import { computed, ref } from 'vue'
+import { eventText } from '@/utils/blueprintUnlock'
 import { craftDuration } from '@/utils/craftCalc'
 import SfModal from '@/components/SfModal.vue'
 import SfState from '@/components/SfState.vue'

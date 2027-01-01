@@ -225,6 +225,7 @@
                     <td data-label="取得" class="ps-3">
                       <span v-if="b.is_available_by_default" class="sf-chip sf-chip--accent">預設可用</span>
                       <span v-else-if="b.mission_count" class="sf-chip">任務 {{ b.mission_count }} 個</span>
+                      <span v-else-if="b.event" class="sf-chip">{{ eventText(b) }}</span>
                       <span v-else class="small text-muted">—</span>
                     </td>
                     <td class="text-end text-nowrap">
@@ -278,6 +279,7 @@
 </template>
 
 <script setup>
+import { eventText } from '@/utils/blueprintUnlock'
 import { placeLabel } from '@/utils/navFormat'
 import RowActions from '@/components/RowActions.vue'
 import WishlistButton from '@/components/WishlistButton.vue'

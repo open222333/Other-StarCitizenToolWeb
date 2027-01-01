@@ -38,13 +38,13 @@ def add(player_id, kind: str, ref_id) -> dict:
 
 def list_for_player(player_id) -> list:
     """新加入的在前。每列：_id, kind, kind_label, ref_id, name, name_zh, created_at, missing（已下架或不顯示）,
-    data（主檔的列表欄位；藍圖另有 mission_count＝會給它的任務數；missing 時是 None）。"""
-    from src.models.mission import Mission
+    data（主檔的列表欄位；藍圖另有 mission_count＝會給它的任務數、event＝活動進度獎勵；missing 時是 None）。"""
+    from src.models.blueprint_event import attach_unlocks
     docs = FOLLOWS.docs(player_id)
     masters = {k: _masters(k, [d['ref_id'] for d in docs if d['kind'] == k]) for k in KINDS}
-    counts = Mission.counts_for_blueprints(list(masters['blueprint']), visible_only=True)
     for i, bp in masters['blueprint'].items():
-        bp['mission_count'] = counts.get(i, 0)
+        bp.setdefault('_id', i)
+    attach_unlocks(masters['blueprint'].values(), visible_only=True)
     rows = []
     for d in docs:
         kind = d['kind']

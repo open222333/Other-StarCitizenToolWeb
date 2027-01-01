@@ -12,7 +12,7 @@ from src.models.blueprint import (ACQUISITION_METHODS, DEFAULT_UNLOCK_STATUS,
 from src.models.inventory import StockError
 from src.models.item import BlueprintMaster
 from src.models.log import Log
-from src.models.mission import Mission
+from src.models.blueprint_event import attach_unlocks
 
 from app.player.view import (  # noqa: E402
     app_player, parse_bulk_uuids, player_required, _self_player_doc,
@@ -51,7 +51,7 @@ def list_my_blueprints():
     # name_zh 空的讀取時補查（by_ids 會過 _fill_zh），跟後台列表、「誰有這張圖」一致
     masters = BlueprintMaster.by_ids(uuids)
     # 會給這張藍圖的任務數（玩家頁藍圖名稱可以點開看解鎖任務，0 就不做成連結）
-    mission_counts = Mission.counts_for_blueprints(uuids)
+    unlocks = {r['_id']: r for r in attach_unlocks([{'_id': u} for u in uuids])}
 
     for row in rows:
         master = masters.get(row.get('blueprint_uuid'))
@@ -66,7 +66,8 @@ def list_my_blueprints():
             'ingredient_count': master.get('ingredient_count'),
             'is_available_by_default': master.get('is_available_by_default'),
             'is_current': master.get('is_current'),
-            'mission_count': mission_counts.get(row.get('blueprint_uuid'), 0),
+            'mission_count': unlocks[row['blueprint_uuid']]['mission_count'],
+            'event': unlocks[row['blueprint_uuid']].get('event'),
         } if master else None
 
     return jsonify({
