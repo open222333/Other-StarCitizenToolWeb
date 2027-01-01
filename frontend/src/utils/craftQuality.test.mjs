@@ -1,6 +1,6 @@
 // node src/utils/craftQuality.test.mjs
 import assert from 'node:assert/strict'
-import { applyToBase, combine, requiredQuality, fmtModifier, fmtPercent, fmtStat, modifierAt, statKey } from './craftQuality.js'
+import { applyToBase, combine, requiredQuality, fmtModifier, fmtPercent, fmtStat, improves, modifierAt, statKey } from './craftQuality.js'
 
 const dmg = { key: 'weapon_damage', name: 'Impact Force', type: 'linear', q_min: 0, q_max: 1000, at_min: 0.95, at_max: 1.05 }
 const recoil = { key: 'weapon_recoil_kick', name: 'Recoil Kick', type: 'linear', q_min: 0, q_max: 1000, at_min: 1.2, at_max: 0.8 }
@@ -13,6 +13,20 @@ assert.ok(Math.abs(modifierAt(dmg, 500) - 1) < 1e-9)
 assert.equal(modifierAt(dmg, 5000), 1.05, '超出範圍取端點')
 assert.equal(modifierAt(pips, 100), -1)
 assert.equal(modifierAt(pips, 800), 1)
+// 5.0 起 linear 也分段：QualityRange 只到 500，Q500 以上看第二段（FR-86 的完整性、護盾強度）
+{
+  const hp = { key: 'health_maxhealth', type: 'linear', q_min: 0, q_max: 500, at_min: 0.8, at_max: 1,
+    segments: [{ q_min: 0, q_max: 500, at_start: 0.8, at_end: 1 }, { q_min: 501, q_max: 1000, at_start: 1, at_end: 1.2 }] }
+  assert.deepEqual([0, 500, 500.5, 501, 1000].map(q => modifierAt(hp, q)), [0.8, 1, 1, 1, 1.2])
+  assert.ok(modifierAt(hp, 750) > 1.09 && modifierAt(hp, 750) < 1.11)
+  const sh = { ...hp, key: 'shield_maxhealth', segments: [{ q_min: 0, q_max: 500, at_start: 0.9, at_end: 1 }, { q_min: 501, q_max: 1000, at_start: 1, at_end: 1.1 }] }
+  const rows = combine([{ key: 'a', modifiers: [sh] }, { key: 'b', modifiers: [sh] }], { a: 1000, b: 1000 })
+  assert.ok(Math.abs(rows[0].value - 1.21) < 1e-9 && rows[0].better === true)
+  // 第一段沒變化、第二段才變的也分得出好壞
+  assert.equal(improves({ ...hp, at_min: 1, at_max: 1, segments: [{ q_min: 0, q_max: 500, at_start: 1, at_end: 1 }, hp.segments[1]] }, 1.1), true)
+  // 同步前的舊資料（分段沒有倍率）退回第一段
+  assert.equal(modifierAt({ ...hp, segments: [{ q_min: 0, q_max: 500, at_start: null, at_end: null }] }, 250), 0.9)
+}
 assert.equal(modifierAt({ type: 'linear', at_min: null }, 1), null)
 
 const rows = combine([

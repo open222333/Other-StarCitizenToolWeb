@@ -863,9 +863,11 @@ def map_blueprint_quality(doc: dict) -> Optional[dict]:
         for m in group.get('Modifiers') or []:
             q = m.get('QualityRange') or {}
             r = m.get('ModifierRange') if isinstance(m.get('ModifierRange'), dict) else {}
-            # linear_integer_additive（例如 Power Pips）：依品質分段，每段加減一個整數，不是倍率
+            # 依品質分段：linear 每段是倍率（5.0 起分 0–500、501–1000 兩段，QualityRange／ModifierRange 只有第一段）；
+            # linear_integer_additive（例如 Power Pips）每段加減一個整數
             segments = [{'q_min': seg.get('QualityMin'), 'q_max': seg.get('QualityMax'),
-                         'at_start': seg.get('AdditiveAtStart'), 'at_end': seg.get('AdditiveAtEnd')}
+                         'at_start': seg.get('AdditiveAtStart', seg.get('ModifierAtStart')),
+                         'at_end': seg.get('AdditiveAtEnd', seg.get('ModifierAtEnd'))}
                         for seg in (m.get('ValueSegments') or []) if isinstance(seg, dict)]
             modifiers.append({
                 'key': m.get('Key'),

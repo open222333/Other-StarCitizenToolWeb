@@ -446,6 +446,14 @@ def test_map_blueprint_quality():
     m = scdata.map_blueprint_quality(bp)['slots'][0]['modifiers'][0]
     assert m['type'] == 'linear_integer_additive' and m['at_min'] is None
     assert m['segments'][1] == {'q_min': 500, 'q_max': 1000, 'at_start': 1, 'at_end': 1}
+    # 5.0 起倍率型也分段，第二段要留下來（不然 Q500 以上都沒有變化）
+    doc = {'UUID': 'x', 'Tiers': [{'Requirements': {'Children': [{'Kind': 'group', 'Key': 'SHELL', 'Modifiers': [{
+        'Key': 'health_maxhealth', 'QualityRange': {'Min': 0, 'Max': 500}, 'ModifierRange': {'AtMinQuality': 0.8, 'AtMaxQuality': 1},
+        'ValueRangeType': 'linear', 'ValueSegments': [
+            {'QualityMin': 0, 'QualityMax': 500, 'ModifierAtStart': 0.8, 'ModifierAtEnd': 1},
+            {'QualityMin': 501, 'QualityMax': 1000, 'ModifierAtStart': 1, 'ModifierAtEnd': 1.2}]}]}]}}]}
+    assert scdata.map_blueprint_quality(doc)['slots'][0]['modifiers'][0]['segments'][1] == {
+        'q_min': 501, 'q_max': 1000, 'at_start': 1, 'at_end': 1.2}
 
 
 def test_blueprint_quality_endpoint(client, auth_headers):

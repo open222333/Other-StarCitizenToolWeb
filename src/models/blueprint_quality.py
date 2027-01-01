@@ -2,7 +2,7 @@
 由「藍圖」同步項目寫入，見 src/scdata.py 的 map_blueprint_quality）。
 
 每張藍圖分成幾個部位（Frame、Barrel…），每個部位放一種材料；材料品質 0–1000
-線性影響該部位列出的屬性（modifiers：q_min／q_max 對應 at_min／at_max 倍率）。
+影響該部位列出的屬性（modifiers：segments 每段的 at_start／at_end；沒有分段的是 q_min／q_max 對應 at_min／at_max）。
 試算本身在前端做（frontend/src/utils/craftQuality.js），這裡只補上中文與成品的基礎數值（base_stats）。
 """
 
