@@ -65,7 +65,7 @@ class SavedList:
     def docs(self, player_id) -> list:
         """這位玩家的全部，新加入的在前。"""
         pid = oid(player_id)
-        return list(self.col().find({'player_id': pid}).sort('created_at', -1)) if pid else []
+        return list(self.col().find({'player_id': pid}).sort([('created_at', -1), ('_id', -1)])) if pid else []
 
     def keys(self, player_id) -> list:
         """[{_id, kind, ref_id}]：各頁的按鈕判斷是否已加入用（輕量）。"""
