@@ -57,7 +57,7 @@ def test_method_stats_latest_version_only(app):
     rows = {r['method']: r for r in stats['rows'] if r['base'] == 'quantanium'}
     assert rows['Dinyx Solventation'] == {'base': 'quantanium', 'commodity': 'Quantanium (Raw)',
                                           'method': 'Dinyx Solventation', 'samples': 2, 'yield_pct': 85.0,
-                                          'cost_per_scu': 15.0, 'minutes_per_scu': 0.9}
+                                          'cost_per_scu': 1500.0, 'minutes_per_scu': 90.0}
     assert rows['Ferron Exchange']['samples'] == 1 and rows['Ferron Exchange']['yield_pct'] == 60.0, '舊版本不算'
     assert rows['Ferron Exchange']['cost_per_scu'] is None
 
@@ -113,3 +113,16 @@ def test_method_ratings_candidates(app):
     rows = {m['name']: m['ratings'] for m in M.list_methods()}
     assert rows['Cormack Method'] == {'yield': 2.0, 'cost': 1.0, 'speed': 3.0}
     assert rows['Pyrometric Chromalysis'] == {'yield': 3.0, 'cost': 2.0, 'speed': 1.0}
+
+
+def test_method_stats_real_uex_fields(app):
+    """UEX 實際的紀錄格式：method 是代號、total_cost／total_time、quantity 是 cSCU。"""
+    from src.models import uex_refinery_method as M
+    db = get_db()
+    db['uex_refinery_methods'].insert_one({'_id': '2', 'id': 2, 'name': 'Dinyx Solventation', 'rating_yield': 3})
+    db['uex_refinery_audits'].insert_one(
+        {'_id': '3', 'id': 3, 'commodity_name': 'Laranite (Raw)', 'method': 'dinyx_solventation', 'yield': -1,
+         'quantity': 2000, 'quantity_yield': 1600, 'total_cost': 4000, 'total_time': 1200, 'game_version': '4.1.1'})
+    row = M.method_stats()['rows'][0]
+    assert row['method'] == 'Dinyx Solventation', '代號要對回方式名稱'
+    assert (row['yield_pct'], row['cost_per_scu'], row['minutes_per_scu']) == (80.0, 200.0, 60.0)
