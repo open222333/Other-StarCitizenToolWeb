@@ -11,6 +11,7 @@
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -122,6 +123,14 @@ def _feature_label(key: str, names: list) -> str:
     """一個屬性對應好幾種設施時（機庫 S～XL、停機坪 S～XL）的英文顯示名稱。"""
     base = names[0].split(' (')[0]
     return base if all(n.startswith(base) for n in names) else ' / '.join(names)
+
+
+def match_place(by_name: dict, place: str, system: str):
+    """UEX 的地點名稱對到地點資料（`by_name`：小寫名稱 → 同名的幾筆），同名的用星系挑；對不到回 None。"""
+    hits = by_name.get((place or '').strip().lower()) or []
+    if len(hits) > 1:
+        hits = [h for h in hits if (h.get('system_name') or '').lower() == (system or '').strip().lower()] or hits
+    return hits[0] if hits else None
 
 
 class Starmap:
@@ -384,6 +393,28 @@ class Starmap:
         return len(ops)
 
     @classmethod
+    def facilities_for(cls, places) -> dict:
+        """`[(地點名稱, 星系)]` → `{(地點名稱, 星系): [{key, label, label_zh}]}`：那個地點有哪些設施
+        （機庫、裝卸區、商店…，UEX 的同類屬性一起算；精煉本身不列）。對不到地點的不回。"""
+        from src.sc_zh import starmap_feature_zh
+        places = [(p, s) for p, s in places if p]
+        names = sorted({p for p, _ in places})
+        by_name: dict = {}
+        fields = {'name': 1, 'system_name': 1, **{k: 1 for k in FILTER_FEATURE_KEYS}}
+        pattern = '^(' + '|'.join(re.escape(n) for n in names) + ')$'
+        for row in cls._col().find({'is_current': True, 'name': {'$regex': pattern, '$options': 'i'}}, fields) if names else []:
+            by_name.setdefault((row.get('name') or '').strip().lower(), []).append(row)
+        labels = [(k, _feature_label(k, n) if len(n) > 1 else n[0], starmap_feature_zh(k, n))
+                  for k, n in FEATURES if k != 'has_refinery']
+        labels += [(k, label, starmap_feature_zh(k)) for k, _, label in UEX_FEATURES]
+        out = {}
+        for place, system in places:
+            row = match_place(by_name, place, system)
+            if row:
+                out[(place, system)] = [{'key': k, 'label': en, 'label_zh': zh} for k, en, zh in labels if row.get(k) is True]
+        return out
+
+    @classmethod
     def apply_uex_terminals(cls) -> int:
         """把 UEX 交易終端的屬性（停靠埠、裝卸碼頭、貨梯、自動裝貨、最大貨櫃）寫進地點：
         終端的太空站／城市／前哨站／地標名稱對到地點名稱（同名的再用星系挑），同一個地點好幾個終端時
@@ -404,14 +435,10 @@ class Starmap:
         uex_fields.update({src: 1 for _, src, _ in UEX_FEATURES})
         for t in db['uex_terminals'].find({}, uex_fields):
             place = next(((t.get(f) or '').strip() for f in UEX_PLACE_FIELDS if (t.get(f) or '').strip()), '')
-            hits = by_name.get(place.lower()) or []
-            if len(hits) > 1:
-                same_system = [h for h in hits if (h.get('system_name') or '').lower()
-                               == (t.get('star_system_name') or '').strip().lower()]
-                hits = same_system or hits
-            if not hits:
+            hit = match_place(by_name, place, t.get('star_system_name'))
+            if not hit:
                 continue
-            loc = hits[0]['_id']
+            loc = hit['_id']
             a = agg.setdefault(loc, {'uex_terminal_count': 0, 'uex_max_container_size': None,
                                      **{k: False for k in UEX_FEATURE_KEYS}})
             a['uex_terminal_count'] += 1

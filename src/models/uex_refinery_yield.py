@@ -4,17 +4,21 @@
 產出比基準多 3%。同步在 tasks/scdata_sync.py 的 UEX 項目（UEX_RESOURCES），
 資料原樣存進 collection，這裡只負責整理成前端要的精簡格式。
 
-⚠️ 欄位名稱依 UEX 2.0 文件（commodity_name／terminal_name／value…），第一次同步後
-請用 db.uex_refinery_yields.findOne() 確認；萬一名稱不同，改 _value／_place 的候選欄位即可。
+欄位名稱 2027-01-02 對過 API（commodity_name／terminal_name／value／value_week／value_month）；
+_value／_place 的其他候選欄位是備用的。
 
 另外帶出近 7 天／近 30 天的加成（`week`／`month`，UEX 沒給就是 None），
 以及 list_capacities()：`uex_refinery_capacities`（/refineries_capacities）每個精煉站的估算容量百分比
 （UEX 給的是估算 %，不是 SCU），礦物頁用終端名稱對上精煉站。
 
+list_stations()：把上面兩份依終端合成「一個精煉站一列」，再補上終端的地點、陣營與所在地點的設施
+（玩家頁「資料庫 › 精煉站」）。沒列在加成裡的礦物＝UEX 沒有這一站的資料，不是 0%。
+
 礦物頁（MiningLookup）用 `base`（去掉 (Ore)／(Raw)／Raw 前綴的小寫名稱，規則同
 src/models/uex_commodity.py 的 base_name）跟礦物名稱對上。
 """
 
+import re
 from typing import Optional
 
 from src.models.uex_commodity import base_name
@@ -104,3 +108,62 @@ def list_capacities() -> list:
         })
     out.sort(key=lambda r: r['terminal'].lower())
     return out
+
+
+def _station_name(terminal: str) -> str:
+    """去掉 UEX 終端名稱的「Refinement Processing - 」前綴，只留站名。"""
+    return re.sub(r'^Refine(?:ment|ry)\s+\w+\s+-\s+', '', terminal or '', flags=re.I).strip() or terminal
+
+
+def list_stations() -> list:
+    """每個精煉站一列：`{id, terminal, name, place, system, planet, location, faction, capacity_pct, updated_at,
+    yields: [{base, commodity, value, week, month}]（加成高的在前）, facilities}`，依星系、站名排序。"""
+    from src.models.starmap import Starmap
+    from src.models.uex_commodity_price import TERMINALS, terminal_summary
+
+    db = get_db()
+    stations: dict = {}
+
+    def station(row: dict) -> Optional[dict]:
+        name = _terminal(row) or _place(row)
+        if not name:
+            return None
+        key = str(row.get('id_terminal') or name)
+        return stations.setdefault(key, {'row': row, 'terminal': name, 'capacity_pct': None, 'updated_at': None,
+                                         'yields': []})
+
+    def touch(s: dict, row: dict):
+        modified = _value(row, ('date_modified', 'date_added'))
+        if modified and modified > (s['updated_at'] or 0):
+            s['updated_at'] = int(modified)
+
+    for row in db[COLLECTION].find({}, {'_sync': 0}):
+        value, commodity, s = _value(row), row.get('commodity_name') or '', station(row)
+        if value is None or not commodity or s is None:
+            continue
+        touch(s, row)
+        s['yields'].append({'base': base_name(commodity), 'commodity': commodity, 'value': value,
+                            'week': _value(row, _WEEK_FIELDS), 'month': _value(row, _MONTH_FIELDS)})
+    for row in db[CAPACITIES].find({}, {'_sync': 0}):
+        s = station(row)
+        if s is not None:
+            touch(s, row)
+            s['capacity_pct'] = _value(row, _CAPACITY_FIELDS)
+
+    terminals = {str(t.get('id', t['_id'])): t for t in db[TERMINALS].find({'_id': {'$in': list(stations)}})}
+    out = []
+    for key, s in stations.items():
+        if not s['yields'] and s['capacity_pct'] is None:
+            continue
+        info = terminal_summary(terminals.get(key), s['row'])
+        out.append({
+            'id': key, 'terminal': s['terminal'], 'name': _station_name(s['terminal']),
+            'place': _place(s['row']) or info['place'], 'system': info['star_system'] or '', 'planet': info['planet'],
+            'location': info['location'], 'faction': info['faction'],
+            'capacity_pct': s['capacity_pct'], 'updated_at': s['updated_at'],
+            'yields': sorted(s['yields'], key=lambda y: (-y['value'], y['commodity'])),
+        })
+    facilities = Starmap.facilities_for([(r['place'], r['system']) for r in out])
+    for r in out:
+        r['facilities'] = facilities.get((r['place'], r['system']), [])
+    return sorted(out, key=lambda r: (r['system'], r['name'].lower()))

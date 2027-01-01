@@ -516,6 +516,12 @@
         card-class="card scifi-card" />
     </div>
 
+    <!-- ══════════ 資料庫 › 精煉站：產量加成、容量、設施、精煉方式（components/RefineryDatabase.vue）══════════ -->
+    <div v-if="paneOnce('refineries')" v-show="activeTab === 'items' && activeSub === 'refineries'" id="panel-items-refineries">
+      <RefineryDatabase url-prefix="dr_" :fetcher="playerAuth.playerFetch" :active="activeTab === 'items' && activeSub === 'refineries'"
+        card-class="card scifi-card" />
+    </div>
+
     <!-- ══════════ 資料庫 › 商品購買地點：勾選多種商品，列出全部都買得到的交易終端（UEX 價格表）══════════ -->
     <div v-show="activeTab === 'items' && activeSub === 'commodities'" id="panel-items-commodities">
       <CommodityBuyFinder v-if="paneOnce('commodities')" url-prefix="dk_" :fetcher="playerAuth.playerFetch" card-class="card scifi-card"
@@ -777,6 +783,7 @@ import { LEGACY_TABS, PLAYER_TABS, SEARCH_URL_KEYS, isTabClosed, normalizeHidden
 // 大元件按需載入（第一次打開那個分頁才下載，見待辦 A6／2-1）；新聞是所有人的首頁，同步載入（待辦 D6）
 const SquadBoards = defineAsyncComponent(() => import('@/components/SquadBoards.vue'))
 const MineralDatabase = defineAsyncComponent(() => import('@/components/MineralDatabase.vue'))
+const RefineryDatabase = defineAsyncComponent(() => import('@/components/RefineryDatabase.vue'))
 const RoutePlanner = defineAsyncComponent(() => import('@/components/RoutePlanner.vue'))
 const ContractPlanner = defineAsyncComponent(() => import('@/components/ContractPlanner.vue'))
 const LoadoutSimulator = defineAsyncComponent(() => import('@/components/LoadoutSimulator.vue'))

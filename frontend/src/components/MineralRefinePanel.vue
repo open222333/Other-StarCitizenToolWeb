@@ -35,10 +35,10 @@
             <tr v-for="y in c.refineryRows" :key="y.terminal + y.commodity">
               <td class="ps-2">{{ locationLabel(y.terminal) }}<span v-if="y.place && y.place !== y.terminal" class="mining-echo__hint ms-1">{{ locationLabel(y.place) }}</span></td>
               <td>{{ y.system ? locationLabel(y.system) : '—' }}</td>
-              <td class="text-end fw-bold" :class="[y.value > 0 ? 'sf-good' : y.value < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasTrend && !refineryHasCapacity }]">{{ fmtYield(y.value) }}</td>
+              <td class="text-end fw-bold" :class="[y.value > 0 ? 'sf-good' : y.value < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasTrend && !refineryHasCapacity }]">{{ fmtBonus(y.value) }}</td>
               <template v-if="refineryHasTrend">
-                <td class="text-end" :class="y.week > 0 ? 'sf-good' : y.week < 0 ? 'sf-bad' : ''">{{ fmtYield(y.week) }}</td>
-                <td class="text-end" :class="[y.month > 0 ? 'sf-good' : y.month < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasCapacity }]">{{ fmtYield(y.month) }}</td>
+                <td class="text-end" :class="y.week > 0 ? 'sf-good' : y.week < 0 ? 'sf-bad' : ''">{{ fmtBonus(y.week) }}</td>
+                <td class="text-end" :class="[y.month > 0 ? 'sf-good' : y.month < 0 ? 'sf-bad' : '', { 'pe-2': !refineryHasCapacity }]">{{ fmtBonus(y.month) }}</td>
               </template>
               <td v-if="refineryHasCapacity" class="pe-2 text-end">{{ y.capacity !== null ? `${Number(y.capacity.toFixed(1)).toLocaleString('en-US')}%` : '—' }}</td>
             </tr>
@@ -68,9 +68,9 @@
           <tbody>
             <tr v-for="m in c.methodRows" :key="m.method">
               <td class="ps-2">{{ m.method }}</td>
-              <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(m.r_yield) }}</td>
-              <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(m.r_cost) }}</td>
-              <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(m.r_speed) }}</td>
+              <td class="text-end text-nowrap mining-echo__level">{{ fmtRefineLevel(m.r_yield, 'yield') }}</td>
+              <td class="text-end text-nowrap mining-echo__level">{{ fmtRefineLevel(m.r_cost, 'cost') }}</td>
+              <td class="text-end text-nowrap mining-echo__level">{{ fmtRefineLevel(m.r_speed, 'speed') }}</td>
               <td class="text-end fw-bold">{{ m.yield_pct !== null ? `${m.yield_pct}%` : '—' }}</td>
               <td class="text-end">{{ m.cost_per_scu !== null ? `${Number(m.cost_per_scu.toFixed(1)).toLocaleString('en-US')} aUEC` : '—' }}</td>
               <td class="text-end">{{ fmtMinutes(m.minutes_per_scu) }}</td>
@@ -92,7 +92,7 @@
           <select :id="`${uid}-${rv.base}-rf-station`" :value="rv.station" class="form-select form-select-sm"
             @change="setRefine(rv.base, { station: $event.target.value })">
             <option value="">不指定（加成 0%）</option>
-            <option v-for="y in rv.stations" :key="y.terminal" :value="y.terminal">{{ locationLabel(y.terminal) }}（{{ fmtYield(y.value) }}）</option>
+            <option v-for="y in rv.stations" :key="y.terminal" :value="y.terminal">{{ locationLabel(y.terminal) }}（{{ fmtBonus(y.value) }}）</option>
           </select>
         </div>
         <div class="col-12 col-sm-6">
@@ -170,7 +170,7 @@
                 @click="setRefine(rv.base, { station: c.station, method: c.method })"
                 @keydown.enter.self.prevent="setRefine(rv.base, { station: c.station, method: c.method })"
                 @keydown.space.self.prevent="setRefine(rv.base, { station: c.station, method: c.method })">
-                <td class="ps-2">{{ c.station || '不指定' }}<span v-if="c.bonus" class="ms-1" :class="c.bonus > 0 ? 'sf-good' : 'sf-bad'">{{ fmtYield(c.bonus) }}</span></td>
+                <td class="ps-2">{{ c.station || '不指定' }}<span v-if="c.bonus" class="ms-1" :class="c.bonus > 0 ? 'sf-good' : 'sf-bad'">{{ fmtBonus(c.bonus) }}</span></td>
                 <td>{{ c.method }}</td>
                 <td class="text-end fw-bold">{{ fmtScu(c.output) }} SCU</td>
                 <td class="text-end">{{ c.cost !== null ? `${fmtInt(c.cost)} aUEC` : '—' }}</td>
@@ -202,11 +202,11 @@
             <tbody>
               <tr v-for="(c, i) in rv.rankedRows" :key="c.station + '|' + c.method">
                 <td class="ps-2 text-end mining-echo__hint">{{ i + 1 }}</td>
-                <td>{{ c.station || '—' }}<span v-if="c.station" class="ms-1" :class="c.bonus > 0 ? 'sf-good' : c.bonus < 0 ? 'sf-bad' : ''">{{ fmtYield(c.bonus) }}</span></td>
+                <td>{{ c.station || '—' }}<span v-if="c.station" class="ms-1" :class="c.bonus > 0 ? 'sf-good' : c.bonus < 0 ? 'sf-bad' : ''">{{ fmtBonus(c.bonus) }}</span></td>
                 <td>{{ c.method || '—' }}</td>
-                <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(c.r_yield) }}</td>
-                <td class="text-end text-nowrap mining-echo__level">{{ fmtLevel(c.r_cost) }}</td>
-                <td class="pe-2 text-end text-nowrap mining-echo__level">{{ fmtLevel(c.r_speed) }}</td>
+                <td class="text-end text-nowrap mining-echo__level">{{ fmtRefineLevel(c.r_yield, 'yield') }}</td>
+                <td class="text-end text-nowrap mining-echo__level">{{ fmtRefineLevel(c.r_cost, 'cost') }}</td>
+                <td class="pe-2 text-end text-nowrap mining-echo__level">{{ fmtRefineLevel(c.r_speed, 'speed') }}</td>
               </tr>
             </tbody>
           </table>
@@ -219,6 +219,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import SortTh from '@/components/SortTh.vue'
+import { fmtBonus, fmtRefineLevel } from '@/utils/refinery'
 import { locationLabel } from '@/utils/uexCommodity'
 
 const props = defineProps({
@@ -231,9 +232,9 @@ const props = defineProps({
 })
 const {
   card, loadRefinery, loadSellFor, refineryLoading, refineryVersion, refineryHasTrend, refineryHasCapacity,
-  refineryOpen, refinerySort, toggleRefinery, REFINERY_PREVIEW, methodSort, fmtLevel,
+  refineryOpen, refinerySort, toggleRefinery, REFINERY_PREVIEW, methodSort,
   setRefine, comboSort, clampRefineQty, REFINE_SLIDER_MAX, REFINE_QTY_MAX, COMBO_PREVIEW,
-  fmtYield, fmtScu, fmtInt, fmtDuration, fmtMinutes,
+  fmtScu, fmtInt, fmtDuration, fmtMinutes,
 } = props.market
 const c = computed(() => card(props.group))
 const uid = `mm-refine-${Math.random().toString(36).slice(2, 8)}`

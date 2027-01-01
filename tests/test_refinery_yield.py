@@ -126,3 +126,31 @@ def test_method_stats_real_uex_fields(app):
     row = M.method_stats()['rows'][0]
     assert row['method'] == 'Dinyx Solventation', '代號要對回方式名稱'
     assert (row['yield_pct'], row['cost_per_scu'], row['minutes_per_scu']) == (80.0, 200.0, 60.0)
+
+
+def test_list_stations(client):
+    """一個精煉站一列：加成高的在前，帶容量、終端陣營、所在地點的設施。"""
+    _seed()
+    _seed_capacities()
+    db = get_db()
+    db['uex_terminals'].insert_one({'_id': '10', 'id': 10, 'name': 'Refinement Processing - ARC-L1',
+                                    'star_system_name': 'Stanton', 'planet_name': 'ArcCorp',
+                                    'space_station_name': 'ARC-L1', 'faction_name': 'UEE'})
+    db['starmap_master'].insert_many([
+        {'_id': 's1', 'name': 'ARC-L1', 'system_name': 'Stanton', 'is_current': True, 'has_clinic': True, 'has_refinery': True},
+        {'_id': 's2', 'name': 'ARC-L1', 'system_name': 'Pyro', 'is_current': True, 'has_hangar': True}])
+    res = client.get('/mining/refineries')
+    assert res.status_code == 200, '不用登入'
+    rows = {r['id']: r for r in res.get_json()['data']}
+    arc = rows['10']
+    assert [(y['base'], y['value']) for y in arc['yields']] == [('gold', 5.0), ('quantanium', 3.0)]
+    assert (arc['place'], arc['planet'], arc['faction'], arc['capacity_pct']) == ('ARC-L1', 'ArcCorp', 'UEE', 72.0)
+    assert [f['key'] for f in arc['facilities']] == ['has_clinic'], '同名地點用星系挑，精煉本身不列'
+    assert rows['11']['capacity_pct'] == 35.5 and rows['11']['facilities'] == []
+    assert len(rows) == 2, '沒有加成也沒有容量的不列'
+
+
+def test_station_name():
+    f = uex_refinery_yield._station_name
+    assert f('Refinement Processing - MIC-L1') == 'MIC-L1'
+    assert f('Refinement Center - Nyx Gateway (Pyro)') == 'Nyx Gateway (Pyro)' and f('ARC-L1 Refinery') == 'ARC-L1 Refinery'

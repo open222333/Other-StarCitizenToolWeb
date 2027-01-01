@@ -113,6 +113,22 @@ def list_refinery_capacities():
     return jsonify({'success': True, 'data': _cached('capacities', ('uex_refinery',), uex_refinery_yield.list_capacities)})
 
 
+@app_mining.route('/refineries', methods=['GET'])
+@public_api
+def list_refineries():
+    """精煉站清單：每站的地點、陣營、估算容量、設施與每種礦物的產量加成（玩家頁「資料庫 › 精煉站」）。
+    ---
+    tags: [Mining]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: [{id, terminal, name, place, system, planet, location, faction, capacity_pct, updated_at, yields: [{base, commodity, value, week, month}], facilities: [{key, label, label_zh}]}]"
+    """
+    return jsonify({'success': True, 'data': _cached('stations', ('uex_refinery', 'uex', 'locations'),
+                                                     uex_refinery_yield.list_stations)})
+
+
 @app_mining.route('/refinery-methods', methods=['GET'])
 @public_api
 def list_refinery_methods():

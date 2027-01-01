@@ -172,15 +172,6 @@ export function useMineralMarket(fetcher) {
     return rows
   }
   const methodSort = useTableSort(null, { key: 'r_yield', dir: 'desc' })
-  // 等級顯示：整份方式資料的等級都是 1–5 的整數就用 ★，否則一律顯示數字
-  const levelAsStars = computed(() => {
-    const vals = refineryMethodList.value.flatMap(m => Object.values(m.ratings || {}))
-    return vals.length > 0 && vals.every(v => Number.isInteger(v) && v >= 1 && v <= 5)
-  })
-  function fmtLevel(v) {
-    if (v === null || v === undefined) return '—'
-    return levelAsStars.value ? '★'.repeat(v) : Number(v).toLocaleString('en-US')
-  }
 
   // ── 精煉試算（每張礦物卡片各自一組）：選精煉站、方式，輸入原礦量 ──────────────
   //    產出 = 原礦量 × 方式產出率 ×（1 + 站點加成）；成本、時間 = 原礦量 × 每 SCU 平均（站點不影響）
@@ -315,12 +306,6 @@ export function useMineralMarket(fetcher) {
     return m < 1 ? `${Math.round(m * 60)} 秒` : `${Number(m.toFixed(1))} 分`
   }
 
-  function fmtYield(v) {
-    if (v === null || v === undefined) return '—'
-    return `${v > 0 ? '+' : ''}${Number(v.toFixed(1))}%`
-  }
-
-
   function fmtInt(v) {
     if (v === null || v === undefined) return '—'
     return Math.round(v).toLocaleString('en-US')
@@ -330,8 +315,8 @@ export function useMineralMarket(fetcher) {
     loadRefinery, refineryLoading, refineryVersion, refineryHasTrend, refineryHasCapacity,
     loadSellFor, sellOpen, sellSort, sellRows, SELL_PREVIEW,
     refineryOpen, refinerySort, toggleRefinery, REFINERY_PREVIEW,
-    methodSort, fmtLevel,
+    methodSort,
     refineState, setRefine, comboSort, clampRefineQty, REFINE_SLIDER_MAX, REFINE_QTY_MAX, COMBO_PREVIEW,
-    card, fmtPrice, fmtDate, fmtInt, fmtYield, fmtScu, fmtDuration, fmtMinutes,
+    card, fmtPrice, fmtDate, fmtInt, fmtScu, fmtDuration, fmtMinutes,
   }
 }
