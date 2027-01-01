@@ -16,11 +16,12 @@
     </div>
     <div v-if="vehicle.note" class="sf-tree-info vdd-note">{{ vehicle.note }}</div>
     <VehicleStatsPanel v-if="!vehicle.is_concept" :vehicle-uuid="vehicle._id" :fetcher="fetcher" />
-    <VehiclePriceDetail v-if="!vehicle.is_concept" :vehicle-uuid="vehicle._id" :fetcher="fetcher" player />
+    <VehiclePriceDetail v-if="!vehicle.is_concept" :vehicle-uuid="vehicle._id" :fetcher="fetcher" player :name="zhEnLabel(vehicle)" />
   </div>
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import ShipImage from '@/components/ShipImage.vue'
 import VehiclePriceDetail from '@/components/VehiclePriceDetail.vue'
 import VehicleStatsPanel from '@/components/VehicleStatsPanel.vue'

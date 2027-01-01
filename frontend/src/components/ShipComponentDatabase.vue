@@ -118,12 +118,13 @@
     <!-- 購買地點（UEX 玩家回報的價格，components/ItemPriceDetail.vue） -->
     <SfModal id="scd-buy" v-model:open="buyOpen" :title="buyItem ? (buyItem.name_zh || buyItem.name) : '購買地點'"
       icon="bi bi-cart3" width="760px">
-      <ItemPriceDetail v-if="buyItem" :key="buyItem.id" :item-uuid="buyItem.id" :fetcher="fetcher" player buy-only />
+      <ItemPriceDetail v-if="buyItem" :key="buyItem.id" :item-uuid="buyItem.id" :fetcher="fetcher" player buy-only :name="zhEnLabel(buyItem)" />
     </SfModal>
   </div>
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import { filterByName } from '@/utils/nameSearch'
 import WishlistButton from '@/components/WishlistButton.vue'
 import MfrTag from '@/components/MfrTag.vue'

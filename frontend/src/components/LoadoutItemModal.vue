@@ -37,7 +37,7 @@
 
       <!-- 購買 -->
       <div v-if="tab === 'buy'">
-        <ItemPriceDetail v-if="item.buyable" :key="item.id" :item-uuid="item.id" :fetcher="fetcher" player buy-only />
+        <ItemPriceDetail v-if="item.buyable" :key="item.id" :item-uuid="item.id" :fetcher="fetcher" player buy-only :name="zhEnLabel(item)" />
         <div v-else class="lim-empty">查無購買地點<template v-if="item.blueprint">，可以自己製作（看「藍圖」）</template>。</div>
       </div>
 
@@ -131,6 +131,7 @@
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import { computed, inject, ref, watch } from 'vue'
 import { craftDuration } from '@/utils/craftCalc'
 import SfModal from '@/components/SfModal.vue'

@@ -204,6 +204,45 @@ def nav_route():
     return jsonify({'success': True, 'data': data})
 
 
+@app_starmap.route('/nav/compare', methods=['POST'])
+@public_api
+@limiter.limit('30 per minute')
+def nav_compare():
+    """從起點各自直接去每個地點的時間、距離、燃料（航線規劃「購買地點比較」用）。
+    ---
+    tags: [Starmap]
+    security:
+      - Bearer: []
+    parameters:
+      - in: body
+        name: body
+        schema:
+          type: object
+          properties:
+            start: {type: string, description: "起點地點 id"}
+            places: {type: array, items: {type: string}, description: "要比較的地點 id（最多 40 個）"}
+            ship: {type: string, description: "船的 UUID；不帶＝預設"}
+            quantum_drive: {type: string, description: "換裝的量子引擎 UUID"}
+            start_fuel: {type: object, description: "起始油量，同 /nav/route"}
+    responses:
+      200:
+        description: "data: [{id, time, distance, fuel, jumps, fuel_short}]，到不了的數字是 null"
+      400:
+        description: 參數錯誤
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get('places'), list):
+        return jsonify({'success': False, 'message': '格式錯誤'}), 400
+    try:
+        data = nav.compare_places(
+            start_id=str(body.get('start') or ''), place_ids=[str(p) for p in body['places']],
+            ship_id=str(body.get('ship') or ''), qd_id=str(body.get('quantum_drive') or ''),
+            start_fuel=body.get('start_fuel'), visible_only=not viewer_sees_hidden())
+    except nav.RouteError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    return jsonify({'success': True, 'data': data})
+
+
 @app_starmap.route('/nav/share', methods=['POST'])
 @public_api
 @limiter.limit('20 per minute')

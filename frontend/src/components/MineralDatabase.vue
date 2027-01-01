@@ -194,7 +194,7 @@
             <div class="mdb-sec">收購（售價）</div>
             <MineralSellPanel :key="`s-${marketTarget.group.resource_key}`" :market="market" :group="marketTarget.group" show-empty />
             <div class="mdb-sec mt-3">購買</div>
-            <MineralBuyPanel :key="`b-${marketTarget.group.resource_key}`" :uex="marketTarget.group.uex" :fetcher="fetcher" />
+            <MineralBuyPanel :key="`b-${marketTarget.group.resource_key}`" :uex="marketTarget.group.uex" :fetcher="fetcher" :name="marketTarget.label" />
           </template>
         </SfModal>
         <SfModal :id="`${marketUid}-refine`" v-model:open="refineOpen" width="1000px" icon="bi bi-hammer"

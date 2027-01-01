@@ -215,10 +215,11 @@ class ItemMaster(_MasterBase):
     def list_all(cls, *, query: str = '', types=None, sub_types=None, manufacturer_codes=None,
                  sizes=None, grades=None, item_classes=None, source: str = '', ids=None,
                  visible_only: bool = False, visibility=None, sort_by: str = 'name', sort_dir: int = 1, limit: int = 50, offset: int = 0,
-                 relevance: bool = False, meta: Optional[dict] = None) -> tuple:
+                 relevance: bool = False, meta: Optional[dict] = None, sort_values: Optional[dict] = None) -> tuple:
         """「物品資料」列表：名稱＋多選篩選，回傳 (該頁資料, 總筆數)。
         名稱搜尋規則見 src/models/name_search.py（多個關鍵字、英文比字首、中文任意位置、class name 比每段開頭）；
         relevance＝有關鍵字時依相符程度排（沒有指定排序時）；meta 給了就填 meta['match']（''／strict／loose）。
+        sort_values＝{物品 id: 數字}：依它排序（例如最低價，不是主檔的欄位），沒有值的排最後。
         ids 傳 None 代表不限；傳清單（例如「買得到」的物品）就只看這些。
         source：vehicle＝只看飛船組件（Wiki /vehicle-items）、personal＝只看其他物品，其他值不限。"""
         filt: dict = {'is_current': True}
@@ -251,7 +252,8 @@ class ItemMaster(_MasterBase):
         if field != 'name':
             order.append(('name', ASCENDING))
         rows, total, match = name_search.find(cls._col(), filt, query, cls.NAME_FIELDS, cls.LIST_PROJECTION,
-                                              sort=order, offset=offset, limit=limit, relevance=relevance)
+                                              sort=order, offset=offset, limit=limit, relevance=relevance,
+                                              values=sort_values, desc=sort_dir == -1)
         if meta is not None:
             meta['match'] = match
         cls._attach_same_name(rows, visible_only=visible_only, visibility=visibility)

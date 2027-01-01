@@ -91,6 +91,19 @@ def test_auto_order_shorter_than_fixed(world_data):
     assert auto['totals']['time'] <= fixed['totals']['time']
 
 
+def test_compare_places(world_data, client):
+    """各自從起點直接去：跟單獨規劃一站的結果一樣；找不到、玩家看不到的回 None。"""
+    rows = nav.compare_places(start_id='stA', place_ids=['stC', 'stY', 'nope'], ship_id='ship1')
+    alone = nav.plan_route(start_id='stA', waypoints=['stC'], cargo=[], ship_id='ship1')['plans'][0]['totals']
+    assert (rows[0]['time'], rows[0]['distance']) == (alone['time'], alone['distance'])
+    assert rows[1]['time'] < rows[0]['time'] and rows[2] == {
+        'id': 'nope', 'time': None, 'distance': None, 'fuel': None, 'jumps': None, 'fuel_short': False}
+    res = client.post('/starmap/nav/compare', json={'start': 'stA', 'places': ['hidden', 'stY'], 'ship': 'ship1'}).get_json()
+    assert res['data'][0]['time'] is None and res['data'][1]['time'] == rows[1]['time']
+    assert client.post('/starmap/nav/compare', json={'start': 'x', 'places': []}).status_code == 400
+    assert client.post('/starmap/nav/compare', json={'start': 'stA', 'places': ['stY'] * 41}).status_code == 400
+
+
 def test_cargo_pickup_before_dropoff_and_capacity(world_data):
     cargo = [{'pickup': 'stC', 'dropoff': 'stA', 'scu': 60}, {'pickup': 'stY', 'dropoff': 'stC', 'scu': 60}]
     res = nav.plan_route(start_id='stA', waypoints=[], cargo=cargo, ship_id='ship1')

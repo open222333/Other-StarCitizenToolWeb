@@ -300,6 +300,7 @@ UNGUARDED_ALLOWLIST = {
     'app_starmap.nav_ships',
     'app_starmap.nav_quantum_drives',
     'app_starmap.nav_route',
+    'app_starmap.nav_compare',        # 購買地點比較（從起點到各地點的航程），公開遊戲資料的計算
     'app_starmap.nav_contracts',
     'app_starmap.nav_commodities',
     'app_starmap.nav_sequence',

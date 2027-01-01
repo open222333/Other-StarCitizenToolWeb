@@ -1,5 +1,5 @@
 /*!
- * Bootstrap Icons v1.13.2 子集（193 個，frontend/scripts/subset-icons.py 產生，不要手改）
+ * Bootstrap Icons v1.13.2 子集（194 個，frontend/scripts/subset-icons.py 產生，不要手改）
  * Copyright 2019-2024 The Bootstrap Authors
  * Licensed under MIT (https://github.com/twbs/icons/blob/main/LICENSE)
  */
@@ -113,6 +113,7 @@
 .bi-eyedropper::before { content: "\f342"; }
 .bi-file-earmark::before { content: "\f392"; }
 .bi-file-earmark-arrow-down::before { content: "\f356"; }
+.bi-file-earmark-arrow-up::before { content: "\f358"; }
 .bi-file-earmark-text::before { content: "\f38b"; }
 .bi-files::before { content: "\f3c2"; }
 .bi-filetype-json::before { content: "\f791"; }

@@ -7,7 +7,7 @@
   畫面與載入邏輯在 UexPriceList.vue（跟 VehiclePriceDetail 共用）。
 -->
 <template>
-  <UexPriceList :url="url" :sections="sections" :fetcher="fetcher" :player="player" />
+  <UexPriceList :url="url" :sections="sections" :fetcher="fetcher" :player="player" :name="name" />
 </template>
 
 <script setup>
@@ -21,12 +21,14 @@ const props = defineProps({
   fetcher: { type: Function, default: apiFetch },
   /** 玩家頁樣式（蜂巢式下拉最內層） */
   player: { type: Boolean, default: false },
+  /** 名稱（勾選地點匯出時用） */
+  name: { type: String, default: '' },
   /** 只顯示購買地點（玩家頁不需要收購） */
   buyOnly: { type: Boolean, default: false },
 })
 
 const SECTIONS = [
-  { key: 'buy', label: '購買地點', empty: '沒有購買地點資料' },
+  { key: 'buy', label: '購買地點', empty: '沒有購買地點資料', pick: '' },
   { key: 'sell', label: '收購地點', empty: '沒有收購地點資料' },
 ]
 

@@ -73,7 +73,7 @@ def list_items():
       - {in: query, name: dismantle,         type: array, items: {type: string}, description: "拆解後會回收這些材料的物品（取聯集；見 /blueprint/master/dismantle-materials），每筆附 dismantle_hits"}
       - {in: query, name: player_visible,    type: integer, description: "後台用：1 = 只看玩家頁面顯示的、0 = 只看不顯示的"}
       - {in: query, name: with_prices,       type: integer, description: "1 = 每筆附 uex_price（最低購買價／最高收購價與地點數）"}
-      - {in: query, name: sort_by,           type: string,  description: "name（預設）／type／size／grade／volume_uscu／mass／manufacturer_name／dismantle_scu（拆解回收量，要搭配 dismantle 或 dismantlable）"}
+      - {in: query, name: sort_by,           type: string,  description: "name（預設）／type／size／grade／volume_uscu／mass／manufacturer_name／buy_min（最低購買價，有帶購買地點時是那裡的；沒有價格的排最後）／dismantle_scu（拆解回收量，要搭配 dismantle 或 dismantlable）"}
       - {in: query, name: sort_dir,          type: string,  description: "asc（預設）／desc"}
       - {in: query, name: limit,             type: integer, default: 50, description: "最多 200"}
       - {in: query, name: offset,            type: integer, default: 0}
@@ -104,6 +104,10 @@ def list_items():
     # 依拆解回收量排序（所選材料的 SCU 加總；只勾「只看可拆解」時是全部拆解回收的加總）：
     # 這不是 item_master 的欄位，先把符合條件的全部撈出來在這裡排，再切出這一頁
     by_dismantle = sort_by == 'dismantle_scu' and (dismantle or dismantlable)
+    # 依最低價排序：有選購買地點時用那裡的價格（跟列表顯示的一樣）
+    by_price = None
+    if sort_by == 'buy_min':
+        by_price = uex_item_price.buy_mins() if bought is None else {k: v['buy_min'] for k, v in bought.items()}
     meta: dict = {}
     rows, total = ItemMaster.list_all(
         query=(request.args.get('q') or '').strip(),
@@ -118,6 +122,7 @@ def list_items():
         visible_only=hide, visibility=None if hide else visibility_arg(request.args),
         sort_by='name' if by_dismantle else sort_by,
         sort_dir=1 if by_dismantle else sort_dir,
+        sort_values=by_price,
         limit=ItemMaster.DISMANTLE_SORT_MAX if by_dismantle else limit, offset=0 if by_dismantle else offset,
         # 沒有指定排序時，有關鍵字就依相符程度排（見 src/models/name_search.py）
         relevance=not request.args.get('sort_by'), meta=meta,

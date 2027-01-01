@@ -151,7 +151,11 @@
             {{ allOpen ? '全部收起' : '全部展開' }}
           </button>
         </div>
-        <div v-for="loc in locations" :key="loc.terminal.id" class="cbf-terminal">
+        <!-- 勾選地點匯出 JSON，給航線規劃匯入比較 -->
+        <PlaceExportBar :state="picks" />
+        <div v-for="loc in locations" :key="loc.terminal.id" class="cbf-terminal cbf-terminal--pick">
+          <input type="checkbox" class="form-check-input mt-0 flex-shrink-0" :checked="picks.has(loc.terminal.id)"
+            :aria-label="`勾選 ${locationLabel(loc.terminal.name)}`" @change="picks.toggle(loc.terminal.id)">
           <button type="button" class="sf-tree-row sf-tree-row--ship"
             :aria-expanded="openIds.has(loc.terminal.id) ? 'true' : 'false'" @click="toggleOpen(loc.terminal.id)">
             <i class="bi" :class="openIds.has(loc.terminal.id) ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
@@ -184,6 +188,8 @@ import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import BuyOnlyToggle from '@/components/BuyOnlyToggle.vue'
 import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
+import PlaceExportBar from '@/components/PlaceExportBar.vue'
+import { usePlacePicks } from '@/composables/usePlacePicks'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
@@ -302,6 +308,8 @@ const allLocations = ref([])
 const locations = computed(() => allLocations.value.filter(l =>
   (!planets.value.length || planets.value.includes(l.terminal.planet))
   && (!places.value.length || places.value.includes(l.terminal.place))))
+const picks = usePlacePicks(() => locations.value.map(l => ({ key: l.terminal.id,
+  picks: l.items.map(i => ({ terminal: l.terminal, name: commodityLabel(i), price: i.price_buy })) })))
 const coverage = ref([])
 const resultsLoading = ref(false)
 const resultsFailed = ref('')
@@ -433,6 +441,8 @@ useUrlSync(props.urlPrefix, {
 </script>
 
 <style scoped>
+.cbf-terminal--pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .5rem; }
+.cbf-terminal--pick > .sf-tree-level { grid-column: 1 / -1; }
 .cbf-picked { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .cbf-pick { display: inline-flex; gap: .2rem; }
 /* 商品格狀清單：寬度自動排欄（手機 2 欄） */

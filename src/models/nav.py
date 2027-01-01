@@ -958,3 +958,32 @@ def plan_route(*, start_id: str, waypoints: list, cargo: list, end_mode: str = '
         'total_cargo_scu': total_cargo,
         'plans': plans,
     }
+
+
+def compare_places(*, start_id: str, place_ids: list, ship_id: str = '', qd_id: str = '', start_fuel=None,
+                   visible_only: bool = False) -> list:
+    """從起點各自直接去每個地點要多久（購買地點比較用）：[{id, time, distance, fuel, jumps, fuel_short}]，照 place_ids 的順序。
+    用「最快」方案；找不到或到不了的地點數字是 None。"""
+    if len(place_ids) > MAX_WAYPOINTS:
+        raise RouteError(f'一次最多比較 {MAX_WAYPOINTS} 個地點')
+    w = world(visible_only)
+    planner = Planner(w, ship(ship_id, qd_id))
+    start = w.nodes.get(start_id)
+    if not start or start.get('synthetic'):
+        raise RouteError('起點：找不到地點或沒有座標')
+    key, label = PLANS[0]
+    out = []
+    for pid in place_ids:
+        row = {'id': pid, 'time': None, 'distance': None, 'fuel': None, 'jumps': None, 'fuel_short': False}
+        node = w.nodes.get(pid)
+        if node and not node.get('synthetic'):
+            events = [{'node': node, 'delta': 0.0, 'need': None, 'kind': 'stop'}]
+            try:
+                order = _order(planner, start, events, None, key, True, None)
+                plan = _build_plan(planner, start, events, order, None, key, label, start_fuel)
+                row.update({k: plan['totals'].get(k) for k in ('time', 'distance', 'fuel', 'jumps')},
+                           fuel_short=bool(plan.get('fuel_short')))
+            except RouteError:
+                pass
+        out.append(row)
+    return out

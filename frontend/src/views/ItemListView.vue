@@ -160,7 +160,7 @@ const COLUMNS = [
   { label: '等級／類別', cls: 'text-end text-nowrap', sort: 'grade' },
   { label: '製造商' },
   { label: '體積 (SCU)', cls: 'text-end', sort: 'volume_uscu' },
-  { label: '最低購買', cls: 'text-end text-nowrap' },
+  { label: '最低購買', cls: 'text-end text-nowrap', sort: 'buy_min' },
   { label: '最高收購', cls: 'text-end text-nowrap' },
   { label: '玩家頁面', cls: 'pe-3 text-nowrap' },
 ]

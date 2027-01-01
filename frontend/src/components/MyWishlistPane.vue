@@ -133,8 +133,8 @@
         <SfModal :id="modalId" v-model:open="buyOpen" :title="`${buyRow ? (buyRow.name_zh || buyRow.name) : ''} · 購買地點`"
           icon="bi bi-cart3" width="900px">
           <template v-if="buyOpen && buyRow">
-            <ItemPriceDetail v-if="buyRow.kind === 'item'" :key="buyRow._id" :item-uuid="buyRow.ref_id" :fetcher="playerAuth.playerFetch" player buy-only />
-            <VehiclePriceDetail v-else-if="buyRow.kind === 'vehicle'" :key="buyRow._id" :vehicle-uuid="buyRow.ref_id" :fetcher="playerAuth.playerFetch" player />
+            <ItemPriceDetail v-if="buyRow.kind === 'item'" :key="buyRow._id" :item-uuid="buyRow.ref_id" :fetcher="playerAuth.playerFetch" player buy-only :name="zhEnLabel(buyRow)" />
+            <VehiclePriceDetail v-else-if="buyRow.kind === 'vehicle'" :key="buyRow._id" :vehicle-uuid="buyRow.ref_id" :fetcher="playerAuth.playerFetch" player :name="zhEnLabel(buyRow)" />
             <MineralBuyPanel v-else :key="buyRow._id" :uex="{ id: buyRow.ref_id, label: buyRow.name_zh ? `${buyRow.name_zh}（${buyRow.name}）` : buyRow.name }"
               :fetcher="playerAuth.playerFetch" />
           </template>
@@ -203,6 +203,7 @@
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import BuyPlace from '@/components/BuyPlace.vue'
 import { lastStockLocation, rememberStockLocation } from '@/utils/stockLocation'
 import { computed, inject, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'

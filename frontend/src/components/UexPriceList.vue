@@ -2,6 +2,7 @@
   UEX 價格地點列表（aUEC）：物品的購買／收購、船艦的遊戲內購買／租船共用這一個元件。
   ItemPriceDetail／VehiclePriceDetail 只是薄包裝（帶各自的 API 網址與區段），掛上去才查，查一次就好。
   後台用預設樣式（表格），玩家頁傳 player（蜂巢式下拉最內層 .sf-tree-leaf）。
+  有給 name（物品／艦船名稱）的玩家頁列表可以勾選地點匯出 JSON（PlaceExportBar.vue，給航線規劃匯入比較）；收購不能勾。
   API 回應 data 是 { <section key>: [{ terminal, price, date_modified }] }。
 -->
 <template>
@@ -21,6 +22,8 @@
         </div>
         <template v-else-if="player">
           <div v-for="(r, i) in rowsOf(sec.key)" :key="i" class="sf-tree-leaf">
+            <input v-if="canPick(sec)" type="checkbox" class="form-check-input mt-0 flex-shrink-0" :checked="picks.has(`${sec.key}:${i}`)"
+              :aria-label="`勾選 ${locationLabel(r.terminal.name)}`" @change="picks.toggle(`${sec.key}:${i}`)">
             <span class="sf-tree-title">{{ fmtAuec(r.price) }}</span>
             <span>{{ locationLabel(r.terminal.name) }}</span>
             <span class="text-muted">{{ locationPathLabel(r.terminal.location) }}</span>
@@ -38,6 +41,7 @@
           </tbody>
         </table>
       </div>
+      <PlaceExportBar :state="picks" />
     </template>
   </div>
 </template>
@@ -45,17 +49,21 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import { apiFetch } from '@/api'
+import PlaceExportBar from '@/components/PlaceExportBar.vue'
+import { usePlacePicks } from '@/composables/usePlacePicks'
 import { fmtAuec, fmtUexTime, loadLocationZh, locationLabel, locationPathFull, locationPathLabel } from '@/utils/uexCommodity'
 
 const props = defineProps({
   /** 價格 API 路徑（例如 /item/<uuid>/uex-prices） */
   url: { type: String, required: true },
-  /** 要顯示的區段 [{ key, label, empty }]，key 對到回應 data 的欄位 */
+  /** 要顯示的區段 [{ key, label, empty, pick }]，key 對到回應 data 的欄位；pick＝可以勾選匯出，值是接在名稱後面的字（購買是空字串） */
   sections: { type: Array, required: true },
   /** 帶身分的 fetch（後台 apiFetch、玩家頁 playerFetch） */
   fetcher: { type: Function, default: apiFetch },
   /** 玩家頁樣式（蜂巢式下拉最內層） */
   player: { type: Boolean, default: false },
+  /** 名稱（匯出時標示在那裡買什麼）；沒給就不能勾選 */
+  name: { type: String, default: '' },
 })
 
 const data = ref({})
@@ -66,7 +74,12 @@ function rowsOf(key) {
   return data.value[key] || []
 }
 
+const canPick = sec => props.player && !!props.name && sec.pick !== undefined
+const picks = usePlacePicks(() => props.sections.filter(canPick).flatMap(sec => rowsOf(sec.key).map((r, i) => ({
+  key: `${sec.key}:${i}`, picks: [{ terminal: r.terminal, name: props.name + sec.pick, price: r.price }] }))))
+
 async function load() {
+  picks.clear()
   loading.value = true
   failed.value = false
   const res = await props.fetcher(props.url)

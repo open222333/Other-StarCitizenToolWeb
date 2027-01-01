@@ -6,7 +6,7 @@
   蜂巢式下拉最內層 .sf-tree-leaf）。畫面與載入邏輯在 UexPriceList.vue（跟 ItemPriceDetail 共用）。
 -->
 <template>
-  <UexPriceList :url="url" :sections="SECTIONS" :fetcher="fetcher" :player="player" />
+  <UexPriceList :url="url" :sections="SECTIONS" :fetcher="fetcher" :player="player" :name="name" />
 </template>
 
 <script setup>
@@ -20,11 +20,13 @@ const props = defineProps({
   fetcher: { type: Function, default: apiFetch },
   /** 玩家頁樣式（蜂巢式下拉最內層） */
   player: { type: Boolean, default: false },
+  /** 名稱（勾選地點匯出時用） */
+  name: { type: String, default: '' },
 })
 
 const SECTIONS = [
-  { key: 'purchase', label: '遊戲內購買', empty: '沒有購買地點資料' },
-  { key: 'rental', label: '租船', empty: '沒有租船地點資料' },
+  { key: 'purchase', label: '遊戲內購買', empty: '沒有購買地點資料', pick: '' },
+  { key: 'rental', label: '租船', empty: '沒有租船地點資料', pick: '（租船）' },
 ]
 
 const url = computed(() => `/item/vehicles/${encodeURIComponent(props.vehicleUuid)}/prices`)

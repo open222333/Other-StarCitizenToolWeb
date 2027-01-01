@@ -153,12 +153,20 @@ def rank(doc: dict, query: str, f: NameFields) -> int:
     return 3
 
 
+def _page(col, ordered: list, offset: int, limit: int, projection: dict) -> list:
+    """排好的精簡列 → 這一頁的完整資料（照同樣順序）。"""
+    ids = [d['_id'] for d in (ordered[offset:offset + limit] if limit else ordered[offset:])]
+    by_id = {d['_id']: d for d in col.find({'_id': {'$in': ids}}, projection)}
+    return [by_id[i] for i in ids if i in by_id]
+
+
 def find(col, base_filter: dict, query: str, f: NameFields, projection: dict, *,
-         sort=None, offset: int = 0, limit: int = 50, relevance: bool = True) -> tuple:
+         sort=None, offset: int = 0, limit: int = 50, relevance: bool = True, values: dict = None, desc: bool = False) -> tuple:
     """套用名稱搜尋規則查一頁：回傳 (rows, total, match)。match：''＝沒有關鍵字、'strict'、'loose'（放寬後才找到）。
 
     sort：pymongo 的排序 spec（沒有關鍵字、或 relevance=False 時用）；relevance：有關鍵字時依相符程度排。
     limit=0 表示全部。
+    values：{_id: 數字}，依這個（不在 col 裡的欄位，例如最低價）排序，desc＝由大到小；沒有值的排最後、依名稱。
     """
     sort = sort or [(f.sort_field, ASCENDING)]
     cond = strict_filter(query, f)
@@ -173,6 +181,12 @@ def find(col, base_filter: dict, query: str, f: NameFields, projection: dict, *,
                 filt = merge(base_filter, loose)
                 match = 'loose'
     total = col.count_documents(filt)
+    if values is not None:
+        sign = -1 if desc else 1
+        lite = list(col.find(filt, {f.sort_field: 1}))
+        lite.sort(key=lambda d: (d['_id'] not in values, sign * values.get(d['_id'], 0),
+                                 str(d.get(f.sort_field) or '').lower(), str(d['_id'])))
+        return _page(col, lite, offset, limit, projection), total, match
     if not match or not relevance or total > MAX_RANK_SCAN:
         cur = col.find(filt, projection).sort(sort).skip(offset)
         rows = list(cur.limit(limit) if limit else cur)
@@ -184,6 +198,4 @@ def find(col, base_filter: dict, query: str, f: NameFields, projection: dict, *,
         name_proj.update({'class_name': 1, 'name': 1, 'game_name': 1})
     lite = list(col.find(filt, name_proj))
     lite.sort(key=lambda d: (rank(d, query, f), str(d.get(f.sort_field) or '').lower(), str(d['_id'])))
-    page_ids = [d['_id'] for d in (lite[offset:offset + limit] if limit else lite[offset:])]
-    by_id = {d['_id']: d for d in col.find({'_id': {'$in': page_ids}}, projection)}
-    return [by_id[i] for i in page_ids if i in by_id], total, match
+    return _page(col, lite, offset, limit, projection), total, match

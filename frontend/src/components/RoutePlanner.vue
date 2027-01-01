@@ -10,7 +10,7 @@
   結果上方「規劃紀錄」：這趟每次規劃／重新規劃／調整順序各一筆，可切回（composables/useRouteTrip.js，存在這台瀏覽器）；按結束或終點設為起點才清空。
   表單（地點、船、貨運）記在這台瀏覽器（localStorage）。
   表單底下「儲存路線」「我的路線」「分享」見 components/RouteSaveShare.vue；開分享網址（?r=代碼）會填入表單並自動規劃。
-  「匯出設定」「匯入設定」（JSON 檔）見 components/PlanJsonIO.vue。
+  「匯出設定」「匯入設定」（JSON 檔）見 components/PlanJsonIO.vue；匯入勾選的購買地點會加進站點，用「購買地點比較」（BuyPlaceCompare.vue）比價格與航程。
 -->
 <template>
   <div>
@@ -118,7 +118,10 @@
                 <PlaceSlot v-else :id="`rp-stop-${s.key}`" :label="`站點 ${i + 1} `" :places="base.places.value" :model-value="s"
                   @update:model-value="v => Object.assign(s, v)" />
               </div>
-              <div class="rp-mid"><RouteCargoSummary inline :entries="s.cargo" /></div>
+              <div class="rp-mid"><RouteCargoSummary inline :entries="s.cargo" />
+                <!-- 匯入的購買地點：在這站買什麼、多少錢 -->
+                <span v-for="o in s.offers" :key="o.name" class="sf-chip mb-0">{{ o.name }}<span v-if="o.price" class="ms-1">{{ fmtAuec(o.price) }}</span></span>
+              </div>
               <span v-if="directDist(s)" class="sf-chip text-nowrap rp-dist" :title="`起點直達 ${directDist(s)}`">
                 <i class="bi bi-rulers me-1"></i>{{ directDist(s) }}</span>
               <button type="button" class="btn btn-sm text-nowrap" :class="cargoCount(s.cargo) ? 'btn-info' : 'btn-secondary'"
@@ -203,7 +206,10 @@
                 :place-name="id => (id && placeById.get(id) ? placeLabel(placeById.get(id)) : '')" @load="loadRoute" />
               <!-- 匯出／匯入 JSON 設定檔（components/PlanJsonIO.vue） -->
               <PlanJsonIO kind="route" :snapshot="routeSnapshot" :places="base.places.value" :ships="base.ships.value"
-                :commodities="base.commodities.value" @load="loadRoute" />
+                :commodities="base.commodities.value" addable :has-content="!!start.id || stops.some(s => s.id)" @load="loadRoute" @add="addStops" />
+              <!-- 匯入的購買地點：比價格與從起點過去的航程 -->
+              <button v-if="offerStops.length" type="button" class="btn btn-sm btn-info" aria-haspopup="dialog" @click="compareOpen = true">
+                <i class="bi bi-cart3 me-1"></i>購買地點比較</button>
               <button v-if="popupResult && (result || tripRecords.length) && !resultOpen" type="button" class="btn btn-sm btn-info"
                 @click="openResult"><i class="bi bi-window-stack me-1"></i>查看航線</button>
               <button type="button" class="btn btn-sm btn-warning" @click="clearForm">
@@ -232,6 +238,8 @@
         <button type="button" class="btn btn-sm btn-primary" @click="applyShared">取代並規劃</button>
       </div>
     </SfModal>
+    <BuyPlaceCompare v-model:open="compareOpen" :fetcher="fetcher" :stops="offerStops" :place-by-id="placeById" :start-id="start.id"
+      :params="{ ship: shipId, quantum_drive: qdId, start_fuel: fuelParam() }" :full="onCount >= MAX_ON" @toggle="(s, on) => { s.on = on }" />
     <SfModal id="rp-result" v-model:open="resultOpen" title="航線規劃" icon="bi bi-signpost-split" width="1440px">
       <div id="rp-result-modal"></div>
     </SfModal>
@@ -320,6 +328,9 @@ import { useRoute, useRouter } from 'vue-router'
 import RouteSaveShare from '@/components/RouteSaveShare.vue'
 import PlanJsonIO from '@/components/PlanJsonIO.vue'
 import { planStr } from '@/utils/planFile'
+import BuyPlaceCompare from '@/components/BuyPlaceCompare.vue'
+import { cleanOffers, mergeOffers } from '@/utils/buyPlaces'
+import { fmtAuec } from '@/utils/uexCommodity'
 import { useRouteTrip } from '@/composables/useRouteTrip'
 import { toast } from '@/utils/toast'
 import PlacePicker from '@/components/PlacePicker.vue'
@@ -377,9 +388,9 @@ const shownView = computed({
 const start = reactive(newPlace(saved.start))
 const endPlace = reactive(newPlace(saved.end))
 const endMode = ref(['none', 'start', 'fixed'].includes(saved.endMode) ? saved.endMode : 'none')
-// 途經站點：on＝加入規劃（開關）；auto＝依星系填入的（不用地點選擇器，直接顯示名稱）
+// 途經站點：offers＝匯入的購買地點在那裡買什麼（utils/buyPlaces.js）；on＝加入規劃（開關）；auto＝依星系填入的（不用地點選擇器，直接顯示名稱）
 const newStop = (p = {}) => ({ ...newPlace(p), on: p.on !== false, auto: !!p.auto,
-  cargo: Array.isArray(p.cargo) ? p.cargo.filter(e => e && typeof e === 'object') : [] })
+  cargo: Array.isArray(p.cargo) ? p.cargo.filter(e => e && typeof e === 'object') : [], offers: cleanOffers(p.offers) })
 const stops = reactive((Array.isArray(saved.stops) ? saved.stops : []).slice(0, MAX_STOPS).map(newStop))
 // 舊存檔（12 個上限以前）沒有 on：超過上限的先關掉
 stops.forEach((s, i) => { if (i >= MAX_ON) s.on = false })
@@ -447,10 +458,12 @@ function buildSeed() {
 }
 const resultOpen = ref(false)
 watch(popupResult, (on) => { resultOpen.value = on && !!(result.value || planning.value || planError.value) })
+const compareOpen = ref(false)
+const offerStops = computed(() => stops.filter(s => s.id && s.offers.length))
 const hubReady = computed(() => !hubOn.value || (!!hubPlace.id && hubEvery.value >= 1 && hubEvery.value <= MAX_ON))
 
 const plain = p => ({ id: p.id, text: p.text })
-const plainStop = s => ({ ...plain(s), on: s.on, auto: s.auto, cargo: s.cargo })
+const plainStop = s => ({ ...plain(s), on: s.on, auto: s.auto, cargo: s.cargo, ...(s.offers.length ? { offers: s.offers } : {}) })
 // 路線本身（儲存、分享用；不含顯示方式這類個人偏好）。欄位跟後端 src/models/route_share.py 的 normalize 對應
 const routeSnapshot = () => ({
   start: plain(start), end: plain(endPlace), endMode: endMode.value, stops: stops.map(plainStop),
@@ -576,15 +589,24 @@ const fillNote = ref('')
 const fillOpen = ref(false)
 function fillStops(rows) {
   fillOpen.value = false
+  addStops(rows.map(p => ({ id: p.id, text: placeLabel(p) })))
+}
+// 加進目前的站點（依星系填入、匯入 JSON 共用）：已經在清單上的不重複加，只併入購買資料
+function addStops(rows) {
   const have = new Set(stops.map(s => s.id).filter(Boolean))
   let on = onCount.value, added = 0, skipped = 0
   for (const p of rows) {
-    if (have.has(p.id)) continue
+    if (!p.id) continue
+    if (have.has(p.id)) {
+      const old = stops.find(s => s.id === p.id)
+      if (p.offers?.length) old.offers = mergeOffers(old.offers, p.offers)
+      continue
+    }
     if (stops.length >= MAX_STOPS) {
       skipped++
       continue
     }
-    stops.push(newStop({ id: p.id, text: placeLabel(p), auto: true, on: on < MAX_ON }))
+    stops.push(newStop({ ...p, auto: true, on: on < MAX_ON }))
     if (on < MAX_ON) on++
     have.add(p.id)
     added++

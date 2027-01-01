@@ -289,6 +289,12 @@ def test_buy_area_filter(client, auth_headers, items):
     rows = {r['_id']: r['uex_price'] for r in client.get('/item/?buy_place=Area18&with_prices=1', headers=auth_headers).get_json()['data']}
     assert (rows['a']['buy_min'], rows['a']['buy_count']) == (9000, 1), '只算 Area18（全部最低是 8500）'
     assert rows['b']['buy_min'] == 500
+
+    def order(qs):
+        return [r['_id'] for r in client.get(f'/item/?sort_by=buy_min&{qs}', headers=auth_headers).get_json()['data']]
+    # 依最低價排序（a 8500、b 450，其他沒有價格排最後）；選了地點就依那裡的
+    assert order('sort_dir=asc')[:2] == ['b', 'a'] and order('sort_dir=desc')[:2] == ['a', 'b']
+    assert order('sort_dir=desc&limit=1&offset=1') == ['b'] and order('buy_place=Port Tressler') == ['a']
     detail = client.get('/item/b/uex-prices', headers=auth_headers).get_json()
     assert [r['price'] for r in detail['data']['buy']] == [450, 500] and [r['price'] for r in detail['data']['sell']] == [300]
     # 只賣「玩家頁面不顯示」物品的地點：玩家端選項不列、後台照列

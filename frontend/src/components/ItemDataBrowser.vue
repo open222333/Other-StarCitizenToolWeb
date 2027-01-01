@@ -29,7 +29,7 @@
                 <SortTh v-if="cols.show('manufacturer')" :sort="sort" field="manufacturer_name" class="d-none d-lg-table-cell">廠商</SortTh>
                 <!-- 拆解回收欄只有用「拆解材料」或「只看可拆解」篩選時才出現，依所選材料的回收量（SCU 加總）排序 -->
                 <SortTh v-if="cols.show('dismantle') && (showDismantle)" :sort="sort" field="dismantle_scu" class="text-end">拆解回收</SortTh>
-                <th v-if="cols.show('price')" class="text-end text-nowrap">最低價</th>
+                <SortTh v-if="cols.show('price')" :sort="sort" field="buy_min" class="text-end text-nowrap">最低價</SortTh>
                 <th class="pe-3"><span class="visually-hidden">操作</span></th>
               </tr>
             </thead>
@@ -184,7 +184,7 @@ async function reload(nextOffset = 0) {
   openId.value = listUrl.takeOpen(rows.value)
 }
 
-// ── 欄位名稱＋排序（後端排序：name／type／size／grade／manufacturer_name／dismantle_scu）──
+// ── 欄位名稱＋排序（後端排序：name／type／size／grade／manufacturer_name／buy_min／dismantle_scu）──
 const showDismantle = computed(() => !!(props.filters?.dismantle?.length || props.filters?.dismantlable))
 // 手機沒有表頭，另外給排序下拉（SortSelect）
 const sortOptions = computed(() => [
@@ -193,6 +193,7 @@ const sortOptions = computed(() => [
   { field: 'size', label: '尺寸' },
   { field: 'grade', label: '等級' },
   { field: 'manufacturer_name', label: '廠商' },
+  { field: 'buy_min', label: '最低價' },
   ...(showDismantle.value ? [{ field: 'dismantle_scu', label: '拆解回收' }] : []),
 ])
 // 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js）

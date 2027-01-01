@@ -78,7 +78,7 @@
           <MineralDatabase v-if="mineralOpen" :key="mineralQuery" :focus="mineralQuery" :fetcher="fetcher" card-class="card scifi-card" />
         </SfModal>
         <SfModal :id="`${uid}-buy`" v-model:open="buyOpen" :title="buyRow ? `${buyRow.name_zh || buyRow.name} · 購買地點` : '購買地點'" width="900px">
-          <ItemPriceDetail v-if="buyOpen && buyRow" :key="buyRow.item_uuid" :item-uuid="buyRow.item_uuid" :fetcher="fetcher" player buy-only />
+          <ItemPriceDetail v-if="buyOpen && buyRow" :key="buyRow.item_uuid" :item-uuid="buyRow.item_uuid" :fetcher="fetcher" player buy-only :name="zhEnLabel(buyRow)" />
         </SfModal>
         <!-- 維克洛換：換得到這個物品的其他維克洛交易（同一個面板，可以一層層點下去） -->
         <SfModal :id="`${uid}-ex`" v-model:open="exOpen" :title="exRow ? `${exRow.name_zh || exRow.name} · 跟維克洛換` : '跟維克洛換'" width="1000px">
@@ -95,6 +95,7 @@
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
 import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
 import WikeloTradeArticle from '@/components/WikeloTradeArticle.vue'

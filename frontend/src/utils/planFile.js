@@ -8,6 +8,8 @@ import { zhEnLabel } from './navFormat.js'
 
 export const PLAN_FORMAT = 'sc-tool-plan'
 export const PLAN_KINDS = { route: '航線規劃', contracts: '合約分配' }
+/** 勾選購買地點匯出的檔案（utils/buyPlaces.js）：data 只有 stops，匯入航線規劃時加進站點、不換掉表單 */
+export const PLACES_KIND = 'places'
 export const PLAN_FILE_MAX = 1024 * 1024 // 1 MB，正常的表單只有幾 KB
 
 export function wrapPlan(kind, data, now = new Date()) {
@@ -15,7 +17,7 @@ export function wrapPlan(kind, data, now = new Date()) {
 }
 
 // 檔名：route-plan-20261224-1530.json（本地時間；用英文，有些瀏覽器下載中文檔名會變成 download）
-const FILE_PREFIX = { route: 'route-plan', contracts: 'contract-plan' }
+const FILE_PREFIX = { route: 'route-plan', contracts: 'contract-plan', places: 'buy-places' }
 export function planFileName(kind, now = new Date()) {
   const p = n => String(n).padStart(2, '0')
   const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`
@@ -36,7 +38,7 @@ export function stripNulls(v) {
 // 文字欄位：只收字串、數字（物件、陣列當空字串）
 export const planStr = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '')
 
-// 文字 → { ok: true, data } 或 { ok: false, error: 給玩家看的訊息 }
+// 文字 → { ok: true, data, places?: true（購買地點檔，只有航線規劃收） } 或 { ok: false, error: 給玩家看的訊息 }
 export function parsePlanFile(text, kind) {
   let obj
   try {
@@ -46,12 +48,14 @@ export function parsePlanFile(text, kind) {
   }
   if (!isObj(obj)) return { ok: false, error: '檔案內容不是設定（要是一個 JSON 物件）' }
   if (obj.format === PLAN_FORMAT || ('kind' in obj && 'data' in obj)) {
-    if (obj.kind !== kind) {
+    const places = obj.kind === PLACES_KIND
+    if (places && kind !== 'route') return { ok: false, error: '這是購買地點的檔案，請到「航線規劃」匯入' }
+    if (!places && obj.kind !== kind) {
       const other = PLAN_KINDS[obj.kind]
       return { ok: false, error: other ? `這是「${other}」的設定檔，請到「${other}」匯入` : '不是這個頁面的設定檔' }
     }
     if (!isObj(obj.data)) return { ok: false, error: '設定檔裡沒有表單資料' }
-    return { ok: true, data: stripNulls(obj.data) }
+    return { ok: true, data: stripNulls(obj.data), ...(places ? { places } : {}) }
   }
   return { ok: true, data: stripNulls(obj) }
 }
@@ -60,7 +64,7 @@ export function parsePlanFile(text, kind) {
 // 地點：{ text: 'Lorville' }（id 空的）→ 用英文名、中文名或「中文（英文）」找，大小寫、全半形括號不計；
 // 船：shipText 有填、shipId 空的 → 同樣用名稱找。找到的補上 id、文字換成標準名稱；找不到的回報在 missing。
 // 貨物（合約的 cargo、站點裝卸的 item）：對到商品就換成「中文（英文）」，對不到照原文（貨物本來就能自由填）。
-const norm = s => planStr(s).trim().toLowerCase().replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, ' ')
+export const norm = s => planStr(s).trim().toLowerCase().replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, ' ')
 const label = zhEnLabel
 function nameIndex(rows) {
   const idx = new Map()

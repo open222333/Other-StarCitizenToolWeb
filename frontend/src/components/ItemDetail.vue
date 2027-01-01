@@ -34,11 +34,12 @@
       </details>
     </template>
 
-    <ItemPriceDetail :item-uuid="item._id" :fetcher="fetcher" :player="player" :buy-only="buyOnly" />
+    <ItemPriceDetail :item-uuid="item._id" :fetcher="fetcher" :player="player" :buy-only="buyOnly" :name="zhEnLabel(item)" />
   </div>
 </template>
 
 <script setup>
+import { zhEnLabel } from '@/utils/navFormat'
 import { computed, onMounted, ref } from 'vue'
 import { apiFetch } from '@/api'
 import ItemPriceDetail from '@/components/ItemPriceDetail.vue'
