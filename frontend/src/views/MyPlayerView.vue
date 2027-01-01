@@ -459,7 +459,7 @@
         <i class="bi bi-link-45deg me-1"></i><span class="sf-btn-text">複製連結</span>
       </button>
       <!-- 列表要顯示哪些欄位（各列表用 composables/useColumns.js 登記，key＝網址前綴） -->
-      <ColumnPicker :list-key="DB_URL_PREFIX[activePane] || ''" />
+      <ColumnPicker :list-key="activePane === 'minerals' && mineralView !== 'minerals' ? '' : DB_URL_PREFIX[activePane] || ''" />
     </div>
 
     <!-- ══════════ 物品 › 物品資料：瀏覽物品主檔（唯讀），自己的搜尋卡（不含地點） ══════════ -->
@@ -510,16 +510,10 @@
       <ShipComponentDatabase url-prefix="dc_" :fetcher="playerAuth.playerFetch" :active="activePane === 'components'" />
     </div>
 
-    <!-- ══════════ 資料庫 › 礦物：每種礦物可以在哪裡挖到（scunpacked 的礦床與地點資料，見 components/MineralDatabase.vue）══════════ -->
+    <!-- ══════════ 資料庫 › 礦物與精煉：礦物產地、精煉站、精煉方式（components/MineralHub.vue）══════════ -->
     <div v-if="paneOnce('minerals')" v-show="activeTab === 'items' && activeSub === 'minerals'" id="panel-items-minerals">
-      <MineralDatabase url-prefix="dn_" :find="mineralFind" :fetcher="playerAuth.playerFetch" :active="activeTab === 'items' && activeSub === 'minerals'"
-        card-class="card scifi-card" />
-    </div>
-
-    <!-- ══════════ 資料庫 › 精煉站：產量加成、容量、設施、精煉方式（components/RefineryDatabase.vue）══════════ -->
-    <div v-if="paneOnce('refineries')" v-show="activeTab === 'items' && activeSub === 'refineries'" id="panel-items-refineries">
-      <RefineryDatabase url-prefix="dr_" :fetcher="playerAuth.playerFetch" :active="activeTab === 'items' && activeSub === 'refineries'"
-        card-class="card scifi-card" />
+      <MineralHub v-model:view="mineralView" url-prefix="dn_" :find="mineralFind" :fetcher="playerAuth.playerFetch"
+        :active="activeTab === 'items' && activeSub === 'minerals'" card-class="card scifi-card" />
     </div>
 
     <!-- ══════════ 資料庫 › 商品購買地點：勾選多種商品，列出全部都買得到的交易終端（UEX 價格表）══════════ -->
@@ -782,8 +776,7 @@ import { LEGACY_TABS, PLAYER_TABS, SEARCH_URL_KEYS, isTabClosed, normalizeHidden
 // 戰術小隊：多數人不會打開，拆成另一個檔案，用到才下載
 // 大元件按需載入（第一次打開那個分頁才下載，見待辦 A6／2-1）；新聞是所有人的首頁，同步載入（待辦 D6）
 const SquadBoards = defineAsyncComponent(() => import('@/components/SquadBoards.vue'))
-const MineralDatabase = defineAsyncComponent(() => import('@/components/MineralDatabase.vue'))
-const RefineryDatabase = defineAsyncComponent(() => import('@/components/RefineryDatabase.vue'))
+const MineralHub = defineAsyncComponent(() => import('@/components/MineralHub.vue'))
 const RoutePlanner = defineAsyncComponent(() => import('@/components/RoutePlanner.vue'))
 const ContractPlanner = defineAsyncComponent(() => import('@/components/ContractPlanner.vue'))
 const LoadoutSimulator = defineAsyncComponent(() => import('@/components/LoadoutSimulator.vue'))
@@ -1796,6 +1789,8 @@ onBeforeUnmount(() => {
 // 站內「到資料庫找這個」（例如維克洛的獎勵、需要的物品）：?find=名稱 帶進那個下層分頁的名稱搜尋，套用後從網址拿掉
 // 帶進子元件的「找這個」：每次都是新物件（同一個名稱再點一次也會重新套用）
 const mineralFind = ref(null)
+/** 資料庫 › 礦物與精煉目前的看法（MineralHub）；「欄位」按鈕只管礦物那張表 */
+const mineralView = ref('minerals')
 const wikeloFind = ref(null)
 watch(() => route.query.find, (f) => {
   if (!f) return

@@ -1,5 +1,5 @@
 <!--
-  玩家頁「資料庫 › 礦物」：每種礦物可以在哪裡挖到（唯讀，不用登入）。
+  玩家頁「資料庫 › 礦物與精煉」的「礦物」看法（components/MineralHub.vue）：每種礦物可以在哪裡挖到（唯讀，不用登入）。
 
   資料跟「工具箱 › 礦物回波」（components/MiningLookup.vue）同一份 scunpacked-data：
     - GET /mining/deposits：礦床成分（parts：礦物、含量範圍 %、出現機率）
@@ -66,6 +66,7 @@
                   <SortTh v-if="cols.show('places')" :sort="sort" field="places" class="text-end">地點數</SortTh>
                   <SortTh v-if="cols.show('content')" :sort="sort" field="content" class="text-end">最高含量</SortTh>
                   <SortTh v-if="cols.show('chance')" :sort="sort" field="chance" class="text-end">最高出現率</SortTh>
+                  <SortTh v-if="refineries && cols.show('refinery')" :sort="sort" field="refinery">最佳精煉站</SortTh>
                   <th v-if="cols.show('top')" class="d-none d-lg-table-cell">主要地點</th>
                   <th class="pe-3"></th>
                 </tr>
@@ -89,6 +90,10 @@
                     <td v-if="cols.show('places')" class="text-end" data-label="地點數">{{ m.places }}</td>
                     <td v-if="cols.show('content')" class="text-end text-nowrap" data-label="最高含量">{{ pct(m.content) }}</td>
                     <td v-if="cols.show('chance')" class="text-end text-nowrap" data-label="最高出現率">{{ m.chance == null ? '—' : pct(m.chance * 100, 2) }}</td>
+                    <td v-if="refineries && cols.show('refinery')" data-label="最佳精煉站">
+                      <template v-if="bestOf(m)"><b class="me-1" :class="bonusClass(bestOf(m).value)">{{ fmtBonus(bestOf(m).value) }}</b>{{ bestPlaces(bestOf(m)) }}</template>
+                      <span v-else class="text-muted">—</span>
+                    </td>
                     <td v-if="cols.show('top')" class="d-none d-lg-table-cell small" data-label="主要地點">
                       <template v-if="m.places">{{ m.top.map(o => placeLabel(o)).join('、') }}<template v-if="m.places > m.top.length"> …</template></template>
                       <span v-else-if="sources[m.key]" class="text-muted">{{ sourceSummary(sources[m.key]) }}</span>
@@ -117,7 +122,7 @@
                     </td>
                   </tr>
                   <tr v-if="openKey === m.key" class="sf-stack__detail">
-                    <td colspan="7" class="mdb-detail">
+                    <td colspan="8" class="mdb-detail">
                       <div class="sf-sheet__head sf-stack__sheet-head">
                         <h3 class="sf-sheet__title">{{ m.name_zh || m.name }}</h3>
                         <button type="button" class="btn btn-sm btn-secondary" aria-label="關閉" @click="openKey = ''"><i class="bi bi-x-lg"></i></button>
@@ -305,7 +310,9 @@ import { urlArr, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composable
 import { blueprintTypeZh } from '@/utils/blueprintOutputType'
 import { renderMarkdown } from '@/utils/markdown'
 import { loadTranslations, translate } from '@/utils/translations'
-import { loadLocationZh, locationLabel } from '@/utils/uexCommodity'
+import { bonusClass, fmtBonus } from '@/utils/refinery'
+import { mineralBaseName } from '@/utils/miningSignature'
+import { loadLocationZh, locationLabel, locationZh } from '@/utils/uexCommodity'
 
 const props = defineProps({
   fetcher: { type: Function, required: true },
@@ -314,6 +321,8 @@ const props = defineProps({
   cardClass: { type: String, default: 'card' },
   /** 站內「到礦物頁找這個」帶進來的名稱（MyPlayerView 的 ?find=） */
   find: { type: Object, default: null },
+  /** 精煉站資料（composables/useRefineries.js）：多一欄「最佳精煉站」；沒給就不顯示 */
+  refineries: { type: Object, default: null },
   /** 只看這一種礦物（跳出視窗用，例如維克洛需要的礦物）：不顯示搜尋卡、載入後直接展開「詳細」 */
   focus: { type: String, default: '' },
   /** 搜尋條件、排序、展開的那一筆記在網址上的前綴（資料庫的分享連結，composables/useUrlSync.js）；空＝不記 */
@@ -509,15 +518,23 @@ const rows = computed(() => {
   return out
 })
 
+// ── 最佳精煉站：加成最高的站（composables/useRefineries.js）；同分的列前兩個 ──
+const bestOf = m => props.refineries?.bestByBase.value.get(mineralBaseName(m.name)) || null
+function bestPlaces({ places }) {
+  return places.slice(0, 2).map(locationZh).join('、') + (places.length > 2 ? ` 等 ${places.length} 處` : '')
+}
+
 // ── 排序、展開 ──
 const SORT_OPTIONS = [{ field: 'name', label: '礦物' }, { field: 'places', label: '地點數' },
-  { field: 'content', label: '最高含量' }, { field: 'chance', label: '最高出現率' }]
+  { field: 'content', label: '最高含量' }, { field: 'chance', label: '最高出現率' },
+  ...(props.refineries ? [{ field: 'refinery', label: '最佳精煉站' }] : [])]
 // 顯示哪些欄位（玩家頁工具列的「欄位」按鈕，composables/useColumns.js；focus 視窗沒有網址前綴就全部顯示）
 const cols = useColumns(props.urlPrefix, [
   { key: 'name', label: '礦物', locked: true }, { key: 'methods', label: '採集方式' }, { key: 'places', label: '地點數' },
   { key: 'content', label: '最高含量' }, { key: 'chance', label: '最高出現率' }, { key: 'top', label: '主要地點' },
+  ...(props.refineries ? [{ key: 'refinery', label: '最佳精煉站' }] : []),
 ])
-const sort = useTableSort(rows, { key: 'name', accessors: { name: m => m.name_zh || m.name } })
+const sort = useTableSort(rows, { key: 'name', accessors: { name: m => m.name_zh || m.name, refinery: m => bestOf(m)?.value } })
 const openKey = ref('')
 function toggle(m) {
   openKey.value = openKey.value === m.key ? '' : m.key
