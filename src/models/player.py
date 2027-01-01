@@ -88,6 +88,14 @@ class Player:
         return cls._serialize(doc, include_password=include_password) if doc else None
 
     @classmethod
+    def public_discord_scids(cls) -> set:
+        """公開 Discord（名稱或 ID 有填）的玩家遊戲ID：查詢持有資訊「有公開 Discord」用。"""
+        rows = cls._col().find({'deleted_at': None, 'discord_public': True,
+                                '$or': [{'discord_name': {'$nin': [None, '']}}, {'discord_id': {'$nin': [None, '']}}]},
+                               {'star_citizen_id': 1})
+        return {r['star_citizen_id'] for r in rows if r.get('star_citizen_id')}
+
+    @classmethod
     def scids_matching(cls, query: str, limit: int = 100) -> list:
         """暱稱／玩家名稱／遊戲ID 任一含 query 的玩家，回傳他們的遊戲ID 清單。
 

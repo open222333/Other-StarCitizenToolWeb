@@ -444,6 +444,12 @@ class ItemMaster(_MasterBase):
         return [r['_id'] for r in rows]
 
     @classmethod
+    def held_attrs(cls, item_ids) -> list:
+        """這些物品的篩選用欄位（尺寸、等級、廠商、組件類別）；不過濾 is_current（庫存裡可能有舊版物品）。"""
+        return list(cls._col().find({'_id': {'$in': list(item_ids)}}, {
+            'size': 1, 'grade': 1, 'manufacturer_code': 1, 'manufacturer_name': 1, 'item_class': 1}))
+
+    @classmethod
     def prices(cls, item: dict, limit: int = 10) -> list:
         """物品在哪買賣。
 
@@ -847,7 +853,7 @@ class VehicleMaster(_MasterBase):
 
     @classmethod
     def ids_matching_filter(cls, *, query: str = '', types=None, size_classes=None,
-                            manufacturer_codes=None, roles=None, careers=None,
+                            manufacturer_codes=None, roles=None, careers=None, ids=None, ranges=None,
                             limit: int = 2000) -> Optional[list]:
         """符合篩選條件的所有載具 uuid，給「查詢 › 持有船艦」當 join key 用。
 
@@ -856,11 +862,12 @@ class VehicleMaster(_MasterBase):
         約定，呼叫端要把兩者分開處理。
         """
         if not ((query or '').strip() or types or size_classes or manufacturer_codes
-                or roles or careers):
+                or roles or careers or ids is not None
+                or any(v is not None for span in (ranges or {}).values() for v in span)):
             return None
         filt = cls._build_query(careers=careers, roles=roles,
                                 manufacturer_codes=manufacturer_codes,
-                                size_classes=size_classes, query=query, types=types)
+                                size_classes=size_classes, query=query, types=types, ids=ids, ranges=ranges)
         rows = cls._col().find(filt, {'_id': 1}).limit(max(1, min(limit, 5000)))
         return [r['_id'] for r in rows]
 
@@ -1059,6 +1066,18 @@ class BlueprintMaster(_MasterBase):
         return list(cls._col().find(
             {'output_item_uuid': item_uuid.strip(), 'is_current': True},
             cls.DETAIL_PROJECTION).sort('name', ASCENDING))
+
+    @classmethod
+    def materials(cls, blueprint_uuids) -> list:
+        """這些藍圖用到的所有材料名稱。"""
+        values = cls._col().distinct('ingredients.name', {'_id': {'$in': list(blueprint_uuids)}})
+        return sorted((v for v in values if v), key=str.lower)
+
+    @classmethod
+    def uuids_using(cls, blueprint_uuids, materials) -> set:
+        """這些藍圖裡，用到任一種材料的。"""
+        return {d['_id'] for d in cls._col().find(
+            {'_id': {'$in': list(blueprint_uuids)}, 'ingredients.name': {'$in': list(materials)}}, {'_id': 1})}
 
     @classmethod
     def dismantle_materials(cls, visible_only: bool = False) -> list:

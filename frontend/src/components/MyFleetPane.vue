@@ -97,30 +97,7 @@
               <!-- 換列：「只有這裡買得到」出現時，下面的價格、貨物量照樣並排 -->
               <div class="w-100 m-0 p-0"></div>
             </template>
-            <!-- 價格：選哪幾種貨幣就出現哪幾條範圍（拉條＋輸入框＋級距，components/SfRangeFilter.vue），條件之間 AND -->
-            <div class="col-12 col-md-6 align-self-start">
-              <div class="fleet-box">
-                <div class="fleet-box__head">
-                  <span id="myfleet-price-l" class="fleet-box__title">價格</span>
-                  <MultiSelectFilter id="myfleet-price" v-model="myFleetRange.priceOn" :options="PRICE_CURRENCY_OPTIONS"
-                    label="價格貨幣" block />
-                </div>
-                <div v-for="c in PRICE_CURRENCIES.filter(x => myFleetRange.priceOn.includes(x.key))" :key="c.key" class="fleet-range">
-                  <span class="fleet-range__label">{{ c.label }}</span>
-                  <SfRangeFilter v-model="myFleetRange.price[c.key]" :max="c.max" :presets="c.presets" :unit="c.unit"
-                    :label="`${c.label}價格`" />
-                </div>
-              </div>
-            </div>
-            <div class="col-12 col-md-6 align-self-start">
-              <div class="fleet-box">
-                <div class="fleet-box__head">
-                  <label class="fleet-box__title mb-0" for="myfleet-scu">貨物量</label>
-                </div>
-                <SfRangeFilter id="myfleet-scu" v-model="myFleetRange.scu" :max="SCU_RANGE.max" :presets="SCU_RANGE.presets"
-                  unit="SCU" label="貨物量" />
-              </div>
-            </div>
+            <VehicleRangeFilter id="myfleet" :range="myFleetRange" />
           </SfFilterSheet>
         </div>
         <!-- 標籤快速篩選（我的艦隊）：有用到的標籤直接列成彩色開關（跟下面的「標籤」多選是同一個條件，任一艘有就列） -->
@@ -361,12 +338,12 @@
 import BuyPlace from '@/components/BuyPlace.vue'
 import FleetPriceTotals from '@/components/FleetPriceTotals.vue'
 import { computed, inject, ref } from 'vue'
+import VehicleRangeFilter from '@/components/VehicleRangeFilter.vue'
 import BuyAreaFilter from '@/components/BuyAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { VEHICLE_FEATURE_OPTIONS, VEHICLE_OWNED_OPTIONS } from '@/utils/uexCommodity'
-import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
 import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
@@ -398,14 +375,14 @@ const {
 const {
   loadFleet, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions,
   myFleetAcquire, myFleetFeatures, myFleetBuy, fleetOwnedModel, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
-  myFleetRoles, myFleetRoleOptions, myFleetRange, PRICE_CURRENCY_OPTIONS, fleet, myFleetHasFilter,
+  myFleetRoles, myFleetRoleOptions, myFleetRange, fleet, myFleetHasFilter,
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,
   fleetInfoFields, fleetPicking, fleetPicked, fleetPickedRows, fleetPickedShips, fleetTagBusy, fleetTagMaxLen,
   setFleetPicked, toggleFleetPick, startFleetPicking, stopFleetPicking, batchFleetTag, fleetPriceTotals, fleetAuecPrice, fleetAuecAt, fleetAuecCheaper,
 } = inject('myFleet')
 const {
-  fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
+  fleetDataOpen, fleetImportOpen, itemsVehActive, VEHICLE_ACQUIRE_OPTIONS,
   scuLabel, isPhone, MY_FLEET_SORT_OPTIONS, vehicleTypeLabel, vehicleSizeLabel, vehicleRoleLabel, fmtUsd,
   fmtAuec, fmtAuecPerUsd, auecPerUsd, playerAuth, confirmDeleteKey, deletingKey, isGuest, activePane, vehicleBuyAreas,
 } = inject('myPlayerPage')
@@ -466,14 +443,4 @@ async function applyBatchTag(action) {
 
 /* 後台手寫的艦船說明（換行照原樣顯示） */
 .vehicle-note { white-space: pre-line; }
-/* 艦隊搜尋卡：價格、貨物量各一個框（淡底、圓角），標題列左邊名稱、右邊貨幣選項 */
-.fleet-box { display: flex; flex-direction: column; gap: .6rem; padding: .7rem .85rem;
-  border: 1px solid var(--sf-border); border-radius: .6rem; background: rgba(var(--sf-accent-rgb), .04); }
-.fleet-box__head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.fleet-box__head > .msf-chips, .fleet-box__head > .multi-select-filter { flex: 0 1 auto; }
-.fleet-box__title { font-size: var(--sf-fs-sm); font-weight: 800; color: var(--sf-text-strong); }
-.fleet-range { display: flex; gap: .6rem; align-items: flex-start; }
-.fleet-range + .fleet-range { padding-top: .6rem; border-top: 1px dashed var(--sf-border); }
-.fleet-range__label { flex: 0 0 3.2rem; padding-top: .1rem; font-size: var(--sf-fs-sm); font-weight: 700; color: var(--sf-text-strong); }
-.fleet-range > .srf { flex: 1 1 auto; min-width: 0; }
 </style>

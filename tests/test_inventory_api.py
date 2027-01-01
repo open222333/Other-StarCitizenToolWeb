@@ -1102,3 +1102,28 @@ def test_search_filtered_returns_item_type(client, auth_headers, seed_search):
     """整合列表要顯示類型：分欄位模式的每一列帶 item_type。"""
     body = _search_filtered(client, auth_headers, item_id='item-small')
     assert {r['item_type'] for r in body['data']} == {'Cooler'}
+
+
+def test_search_more_filters(client, auth_headers, seed_search):
+    """查詢 › 持有物品的細項條件：歸屬、人數與總數量、主檔欄位、玩家多選、我有／我沒有。"""
+    from src.mongo import get_db
+    get_db()['item_master'].update_one({'_id': 'item-small'}, {'$set': {
+        'size': 1, 'grade': 2, 'item_class': 'Military', 'manufacturer_code': 'GODI', 'manufacturer_name': 'Gorgon'}})
+
+    def ids(headers=auth_headers, **params):
+        return {r['item_id'] for r in client.get('/inventory/search', query_string=params, headers=headers).get_json()['data']}
+    assert ids(owner='guild') == {'item-big'} and ids(owner='player') == {'item-big', 'item-small'}
+    assert ids(owner='guild', player_id='TomLi') == set()
+    # item-big：共享庫＋TomLi 兩個持有者、共 140；item-small：一個、7
+    assert ids(holders_min=2) == {'item-big'} and ids(qty_max=10) == {'item-small'} and ids(qty_min=141) == set()
+    assert ids(size='1', grade='2', item_class='Military', manufacturer_code='GODI') == {'item-small'} and ids(size='3') == set()
+    assert ids(player_id=['TomLi', 'AlicePilot']) == {'item-big', 'item-small'} and ids(discord=1) == set()
+    facets = client.get('/inventory/search/facets', headers=auth_headers).get_json()['data']
+    assert facets['sizes'] and 'Military' in facets['item_classes'] and {'value': 'GODI', 'label': 'Gorgon'} in facets['manufacturers']
+
+    from src.models.player import Player
+    Player.set_password(Player.find_by_star_citizen_id('AlicePilot')['_id'], 'pw-123456')
+    token = client.post('/player/login', json={'star_citizen_id': 'AlicePilot', 'password': 'pw-123456'}).get_json()['token']
+    me = {'Authorization': f'Bearer {token}'}
+    assert ids(me, mine=1) == {'item-small'} and ids(me, mine=0) == {'item-big'}
+    assert ids(mine=1, all=1) == ids(all=1), '後台 token 沒有「我」，不套用'

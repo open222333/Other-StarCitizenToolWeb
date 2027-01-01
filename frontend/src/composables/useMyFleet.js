@@ -1,5 +1,5 @@
 import { buyAreaCount, emptyBuyArea } from '@/utils/buyArea'
-import { auecPerUsd, emptyVehicleRange, auecWithPlace, fmtAuec, fmtAuecPerUsd, fmtUsd, loadLocationZh, locationLabel, PRICE_CURRENCIES, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
+import { auecPerUsd, emptyVehicleRange, auecWithPlace, fmtAuec, fmtAuecPerUsd, fmtUsd, loadLocationZh, locationLabel, vehicleHasAny, vehicleInRanges, vehicleRangeCount } from '@/utils/uexCommodity'
 import { computed, reactive, ref } from 'vue'
 import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 import { toast } from '@/utils/toast'
@@ -55,7 +55,6 @@ export function useMyFleet($p) {
   const myFleetRoles = ref([])
   // 價格（美金或遊戲幣）、貨物量（SCU）範圍；空字串＝不限
   const myFleetRange = reactive(emptyVehicleRange())
-  const PRICE_CURRENCY_OPTIONS = PRICE_CURRENCIES.map(c => ({ value: c.key, label: c.label }))
   const fleetRangeCount = computed(() => vehicleRangeCount(myFleetRange))
   // 只在其中一邊才有的條件：持有、概念船（資料庫 › 艦船）、標籤（我的艦隊）
   // 登記視窗跟資料庫 › 艦船一樣有「持有」「概念船」（視窗開著時以視窗為準）
@@ -591,7 +590,6 @@ export function useMyFleet($p) {
     myFleetMfrs,
     myFleetRoles,
     myFleetRange,
-    PRICE_CURRENCY_OPTIONS,
     fleetRangeCount,
     fleetSheetCount,
     myFleetHasFilter,

@@ -57,7 +57,8 @@ export const PLAYER_TABS = [
  *  礦物、配裝模擬、貨艙網格、酬勞分配、LOG 解析、中文轉碼併進「工具箱」） */
 /** 「查詢持有資訊」記在網址上的條件鍵名（components/PlayerHoldersSearch.vue 寫入；MyPlayerView 離開那個分頁時拿掉） */
 export const SEARCH_URL_KEYS = ['k', 'q', 'pk', 'pid', 'pn', 'p', 'i_t', 'i_sys', 'i_pl', 'i_loc',
-  'b_t', 'f_t', 'f_s', 'f_m', 'f_r']
+  'b_t', 'f_t', 'f_s', 'f_m', 'f_r', 'mine', 'dc', 'hn', 'qn', 'i_s', 'i_g', 'i_m', 'i_c', 'i_o', 'b_m', 'b_n',
+  'f_a', 'f_x', 'f_n', 'f_l', 'f_cur', 'f_usd', 'f_auec', 'f_rent', 'f_scu']
 
 export const LEGACY_TABS = {
   warehouse: { tab: 'my', sub: 'warehouse' },

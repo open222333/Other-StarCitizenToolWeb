@@ -14,6 +14,7 @@ from flask import Blueprint, current_app, g, jsonify, make_response, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from app._shared import multi_arg, paging
+from app._vehicle_filter import vehicle_filter_args, vehicle_id_limits
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models import name_search
 from src.models.item import BlueprintMaster, CommodityMaster, ItemMaster, SyncRun, VehicleMaster
@@ -438,15 +439,6 @@ def get_item_prices(item_id):
                     'source': rows[0]['source'] if rows else None})
 
 
-def _num_arg(name):
-    """數字查詢參數（範圍篩選用）；沒帶或格式不對回 None（不篩）。"""
-    try:
-        value = float(request.args.get(name, ''))
-    except (TypeError, ValueError):
-        return None
-    return value if value >= 0 else None
-
-
 def _concept_rows(query: str, manufacturer_codes, usd_range) -> list:
     """RSI 商店的概念／製作中船（src/models/ccu.py 的 concept_ships），套名稱、廠商、美金範圍。
     名稱照 name_search 的規則（英文比字首、中文任意位置）；一艘都對不到才放寬成任意位置。"""
@@ -467,12 +459,6 @@ def _concept_rows(query: str, manufacturer_codes, usd_range) -> list:
     return hits or [r for r in base if name_search.text_matches(texts(r), query, loose=True)]
 
 
-#: 取得方式（acquire，多選取聯集）：buy／rent 看 UEX 價格，wikelo／store 看 src/models/vehicle_features.py
-VEHICLE_ACQUIRE = ('buy', 'rent', 'wikelo', 'store')
-#: 其他資料（feature，多選取聯集）：src/models/vehicle_features.py
-VEHICLE_DATA_FEATURES = ('loaner', 'cargo_grid', 'loadout')
-
-
 def _owned_vehicle_ids():
     """帶玩家 token 時：自己艦隊登記過的載具 uuid；沒登入（或後台 token）回 None。"""
     from flask_jwt_extended import get_jwt, verify_jwt_in_request
@@ -489,40 +475,6 @@ def _owned_vehicle_ids():
         return None
     player = Player.find_by_star_citizen_id(identity[len(prefix):])
     return Fleet.registered_uuids_for_player(player['_id']) if player else None
-
-
-def _vehicle_id_limits(acquire, auec_range, rent_range=(None, None), features=(), owned=None, bought=None):
-    """「取得方式」「其他資料」「我已擁有／未擁有」與「遊戲幣購買價／租船價範圍」先算出符合的 vehicle uuid
-    （欄位之間取交集，同一欄位多選取聯集）；都沒有回 None。
-    owned＝(True／False, 我的艦隊 uuid)：False 是「未擁有」，用「全部載具 − 我的艦隊」算。
-    bought＝所選購買地點買得到的 {uuid: {buy_min}}（None＝沒選地點）；有選時購買價範圍比那裡的價格。"""
-    from src.models import vehicle_features
-    ids = None
-    if acquire:
-        ids = uex_vehicle_price.vehicle_ids_with([a for a in acquire if a in ('buy', 'rent')])
-        ids |= vehicle_features.ids_with_any([a for a in acquire if a in ('wikelo', 'store')])
-    if features:
-        got = vehicle_features.ids_with_any(features)
-        ids = got if ids is None else ids & got
-    if owned is not None:
-        want, mine = owned
-        if want:
-            ids = set(mine) if ids is None else ids & set(mine)
-        else:
-            from src.mongo import get_db
-            rest = {v['_id'] for v in get_db()['vehicle_master'].find({}, {'_id': 1})} - set(mine)
-            ids = rest if ids is None else ids & rest
-    if bought is not None:
-        low, high = auec_range
-        got = {u for u, s in bought.items() if (low is None or s['buy_min'] >= low) and (high is None or s['buy_min'] <= high)}
-        ids = got if ids is None else ids & got
-        auec_range = (None, None)
-    for field, (low, high) in (('buy_min', auec_range), ('rent_min', rent_range)):
-        if low is None and high is None:
-            continue
-        in_range = uex_vehicle_price.vehicle_ids_in_buy_range(low, high, field=field)
-        ids = in_range if ids is None else ids & in_range
-    return ids
 
 
 #: 要在 Python 裡排序的欄位（價格掛在 UEX 價格表、或是算出來的）：sort_by → 取值函式。
@@ -598,8 +550,7 @@ def list_vehicles():
     manufacturer_codes = request.args.getlist('manufacturer_code')
     size_classes = request.args.getlist('size_class')
     types = request.args.getlist('type')
-    acquire = [a for a in request.args.getlist('acquire') if a in VEHICLE_ACQUIRE]
-    features = [f for f in request.args.getlist('feature') if f in VEHICLE_DATA_FEATURES]
+    vf = vehicle_filter_args()
     owned = None
     if request.args.get('owned') in ('0', '1'):
         mine = _owned_vehicle_ids()
@@ -607,12 +558,8 @@ def list_vehicles():
             owned = (request.args.get('owned') == '1', mine)
     sort_by = request.args.get('sort_by', 'name')
     sort_dir = -1 if request.args.get('sort_dir') == 'desc' else 1
-    # 價格（usd＝官網 msrp、auec＝遊戲內最低購買價）與貨艙（SCU）範圍
-    usd_range = (_num_arg('usd_min'), _num_arg('usd_max'))
-    auec_range = (_num_arg('auec_min'), _num_arg('auec_max'))
-    rent_range = (_num_arg('rent_min'), _num_arg('rent_max'))
-    scu_range = (_num_arg('scu_min'), _num_arg('scu_max'))
-    ranges = {'msrp': usd_range, 'cargo_capacity_scu': scu_range}
+    acquire, features, auec_range, rent_range, ranges = (vf[k] for k in ('acquire', 'features', 'auec', 'rent', 'ranges'))
+    usd_range, scu_range = ranges['msrp'], ranges['cargo_capacity_scu']
 
     hide = not viewer_sees_hidden()
     visibility = None if hide else visibility_arg(request.args)
@@ -643,7 +590,7 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by='name', sort_dir=1, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought), meta=meta)
+            ids=vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought), meta=meta)
         attach_prices(all_rows)
         key = PRICE_SORTS[sort_by]
         # 依美金價排序：有美金價的概念船一起排進去（其他排序概念船沒有值，接在最後）
@@ -661,7 +608,7 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by=sort_by, sort_dir=sort_dir, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=_vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought),
+            ids=vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought),
             relevance=not request.args.get('sort_by'), meta=meta)
 
     for row in rows:

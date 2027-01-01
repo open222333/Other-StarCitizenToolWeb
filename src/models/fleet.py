@@ -19,6 +19,7 @@ from pymongo.errors import BulkWriteError, DuplicateKeyError
 from src.models.blueprint import _redact_contact
 from src.models import name_search
 from src.models.item import VehicleMaster
+from src.models.holder_query import count_match, scid_condition
 from src.mongo import get_db
 
 #: 單款船最多登記幾艘。遊戲裡沒有真的上限，但數字欄位沒有上限的話，
@@ -684,14 +685,17 @@ class Fleet:
     # ── 公會互查：誰有這款船 ────────────────────────────────────────
 
     @classmethod
-    def find_holders(cls, vehicle_uuids=None, player_scid: str = '', limit: int = 100) -> list:
+    def find_holders(cls, vehicle_uuids=None, player_scid='', limit: int = 100, *, exclude_uuids=None,
+                     holders=(None, None), qty=(None, None), unit_name: str = '', has_loadout: bool = False) -> list:
         """「查詢 › 持有船艦」：同一款船的持有者聚成一組。
 
         vehicle_uuids：呼叫端用尺寸／類型／廠商／角色／名稱先解析出來的載具
         uuid（見 VehicleMaster.ids_matching_filter）。None 代表不篩載具；
         空陣列代表篩了但沒有載具符合，直接回空。
 
-        player_scid：只看這個人的（比對 players.star_citizen_id）。
+        player_scid：只看這個人的（比對 players.star_citizen_id）；也可以給清單（取聯集，空清單＝沒有人符合）。
+        exclude_uuids：不列這些船（「我沒有的」）；holders／qty＝持有人數、總艘數範圍 (下限, 上限)；
+        unit_name：識別名稱關鍵字；has_loadout：只看有公開配件網址的登記。
 
         回傳欄位不含 notes（那是玩家寫給自己的備註）；每一艘的識別名稱（unit_names）與配件網址（unit_loadouts）
         公開給其他玩家看。Discord 只有本人勾了公開才給，見 src/models/blueprint.py 的 _redact_contact。
@@ -701,6 +705,14 @@ class Fleet:
             if not vehicle_uuids:
                 return []
             match['vehicle_uuid'] = {'$in': list(vehicle_uuids)}
+        if exclude_uuids:
+            match['$nor'] = [{'vehicle_uuid': {'$in': list(exclude_uuids)}}]
+        if (unit_name or '').strip():
+            match['unit_names'] = {'$regex': re.escape(unit_name.strip()), '$options': 'i'}
+        if has_loadout:
+            # 不公開的網址不能算（不然查得出誰有私人網址），公開與否在 Python 判斷
+            match['_id'] = {'$in': [d['_id'] for d in cls._col().find(match, {'loadout_links': 1, 'unit_loadouts': 1})
+                                    if public_links(d.get('loadout_links')) or any(public_links(u) for u in d.get('unit_loadouts') or [])]}
 
         pipeline: list = [
             {'$match': match},
@@ -711,8 +723,9 @@ class Fleet:
             {'$match': {'$or': [{'player': {'$exists': False}},
                                 {'player.deleted_at': None}]}},
         ]
-        if (player_scid or '').strip():
-            pipeline.append({'$match': {'player.star_citizen_id': player_scid.strip()}})
+        who = scid_condition(player_scid)
+        if who is not None:
+            pipeline.append({'$match': {'player.star_citizen_id': who}})
 
         pipeline += [
             {'$group': {
@@ -735,6 +748,7 @@ class Fleet:
                 'holder_count': {'$sum': 1},
                 'total_quantity': {'$sum': '$quantity'},
             }},
+            *count_match({'holder_count': holders, 'total_quantity': qty}),
             {'$sort': {'holder_count': -1, 'name': 1}},
             {'$limit': max(1, min(limit, 300))},
             {'$addFields': {'holders': {'$slice': ['$holders', HOLDERS_PER_GROUP]}}},

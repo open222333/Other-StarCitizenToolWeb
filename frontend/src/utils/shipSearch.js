@@ -11,7 +11,7 @@ import { reactive, ref } from 'vue'
 import { getJson } from '@/utils/getJson'
 import { persistState, readStored } from '@/composables/useStoredState'
 import { inRange, rangeActive } from '@/utils/rangeScale'
-import { PRICE_CURRENCIES, emptyVehicleRange } from '@/utils/uexCommodity'
+import { emptyVehicleRange } from '@/utils/uexCommodity'
 import { groupRoleOptions, manufacturerLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 import { onceLoader } from '@/utils/onceLoader'
 
@@ -130,4 +130,3 @@ export function shipSearchOptions(ships, infoOf = null) {
   }
 }
 
-export const SHIP_PRICE_OPTIONS = PRICE_CURRENCIES.map(c => ({ value: c.key, label: c.label }))

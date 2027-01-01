@@ -20,6 +20,7 @@ from typing import Optional
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 
 from src.models.item import escape_regex
+from src.models.holder_query import scid_condition
 from src.mongo import get_db
 
 USCU_PER_SCU = 1_000_000
@@ -358,7 +359,8 @@ class Inventory:
 
     @classmethod
     def search_filtered(cls, scope_id: str, item_ids=None, location='',
-                        player_scid: str = '', limit: int = 100, browse_all: bool = False) -> list:
+                        player_scid='', limit: int = 100, browse_all: bool = False, *, exclude_ids=None,
+                        owner_type: str = '', holders=(None, None), qty=(None, None)) -> list:
         """分欄位、AND 語意的庫存搜尋——跟 search_any（OR 取聯集）是不同語意，
         給「查詢 › 物品庫存」拆分欄位版用：使用者從各欄位的自動完成候選裡
         選出精確值（物品／地點／玩家），這裡要求全部有填的條件同時成立
@@ -381,10 +383,16 @@ class Inventory:
 
         browse_all=True 是「持有物品」沒選任何條件時的瀏覽：明確要求才列出全部（受 limit 限制），
         沒傳的話維持上面「沒條件就回空」的行為。
+
+        player_scid 可以給清單（取聯集；空清單＝沒有人符合）。exclude_ids：不列這些物品（「我沒有的」）；
+        owner_type：只看玩家（player）或公會共享庫（guild）；holders／qty＝每種物品的持有者數（共享庫算一個）、
+        總數量範圍 (下限, 上限)，照其他條件篩完的算。
         """
         locations = [location] if isinstance(location, str) else list(location or [])
         locations = list(dict.fromkeys(loc for loc in locations if loc))
-        has_filter = item_ids is not None or bool(locations) or bool(player_scid)
+        who = scid_condition(player_scid)
+        limits = [v for span in (holders, qty) for v in span if v is not None]
+        has_filter = bool(item_ids is not None or locations or who is not None or exclude_ids or owner_type or limits)
         if not has_filter and not browse_all:
             return []
         if item_ids is not None and not item_ids:
@@ -395,9 +403,17 @@ class Inventory:
             match['item_id'] = {'$in': list(item_ids)}
         if locations:
             match['location'] = locations[0] if len(locations) == 1 else {'$in': locations}
-        if player_scid:
+        if exclude_ids:
+            match['$nor'] = [{'item_id': {'$in': list(exclude_ids)}}]
+        if owner_type:
+            match['owner_type'] = owner_type
+        if who is not None:
+            if owner_type and owner_type != OWNER_PLAYER:
+                return []
             match['owner_type'] = OWNER_PLAYER
-            match['player'] = player_scid
+            match['player'] = who
+        if limits:
+            match['item_id'] = {'$in': cls._ids_by_totals(match, holders, qty)}
 
         pipeline = [
             {'$match': match},
@@ -419,6 +435,8 @@ class Inventory:
                 'item_type': '$item.type',
                 'item_sub_type': '$item.sub_type',
                 'item_size': '$item.size',
+                'item_manufacturer_code': '$item.manufacturer_code',
+                'item_manufacturer_name': '$item.manufacturer_name',
             }},
             {'$sort': {'item_name': ASCENDING, 'quantity': DESCENDING}},
             {'$limit': max(1, min(limit, 300))},
@@ -434,7 +452,30 @@ class Inventory:
             'item_type':     row.get('item_type'),
             'item_sub_type': row.get('item_sub_type'),
             'item_size':     row.get('item_size'),
+            'item_manufacturer_code': row.get('item_manufacturer_code'),
+            'item_manufacturer_name': row.get('item_manufacturer_name'),
         } for row in rows]
+
+    @classmethod
+    def _ids_by_totals(cls, match: dict, holders, qty) -> list:
+        """符合 match 的庫存裡，持有者數、總數量在範圍內的 item_id。"""
+        totals: dict = {}
+        for d in cls._col().find(match, {'item_id': 1, 'owner_type': 1, 'player': 1, 'quantity': 1}):
+            t = totals.setdefault(d['item_id'], [set(), 0])
+            t[0].add((d.get('owner_type'), d.get('player')))
+            t[1] += d.get('quantity') or 0
+
+        def ok(n, span):
+            return (span[0] is None or n >= span[0]) and (span[1] is None or n <= span[1])
+        return [i for i, (who, n) in totals.items() if ok(len(who), holders) and ok(n, qty)]
+
+    @classmethod
+    def held_item_ids(cls, scope_id: str, player_scid: str = '') -> list:
+        """有庫存的物品 id；給 player_scid 只看這個人的。"""
+        filt = {'scope_id': str(scope_id), 'quantity': {'$gt': 0}}
+        if player_scid:
+            filt.update(owner_type=OWNER_PLAYER, player=player_scid)
+        return cls._col().distinct('item_id', filt)
 
     @classmethod
     def distinct_locations(cls, scope_id: str, limit: int = 200) -> list:

@@ -17,7 +17,8 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 
-from app._shared import paging
+from app._holders import holder_args, split_mine
+from app._shared import multi_arg, paging
 from src.models.blueprint import Blueprint as BlueprintModel
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models.sorting import sort_args
@@ -345,7 +346,12 @@ def blueprint_holders():
     parameters:
       - {in: query, name: q,           type: string,  description: "藍圖名稱的一部分；留空 = 全部"}
       - {in: query, name: output_type, type: string,  description: "精確藍圖類型，可重複帶多個（「藍圖類型」欄位多選）"}
-      - {in: query, name: player_id,   type: string,  description: "精確玩家遊戲ID（來自「玩家id」或「玩家暱稱」欄位自動完成）"}
+      - {in: query, name: player_id,   type: array, items: {type: string}, description: "玩家遊戲ID，可重複帶多個（取聯集）"}
+      - {in: query, name: material,    type: array, items: {type: string}, description: "用到這些材料的（取聯集，選項見 /blueprint/holders/facets）"}
+      - {in: query, name: has_missions, type: integer, description: "1＝有任務可以解鎖、0＝沒有"}
+      - {in: query, name: discord,     type: integer, description: "1＝只看有公開 Discord 的玩家"}
+      - {in: query, name: mine,        type: integer, description: "1＝只看我有的、0＝只看我沒有的（玩家 token）"}
+      - {in: query, name: holders_min, type: integer, description: "持有人數下限（holders_max 上限）"}
       - {in: query, name: limit,       type: integer, default: 50, description: "最多 200 組"}
     responses:
       200:
@@ -354,16 +360,43 @@ def blueprint_holders():
     limit, _ = paging(MAX_LIMIT)
     # 「藍圖類型」可多選：重複帶 output_type，取聯集
     output_types = [t.strip() for t in request.args.getlist('output_type') if t.strip()]
-    player_id = (request.args.get('player_id') or '').strip()
 
     blueprint_uuids = None
     if output_types:
         blueprint_uuids = BlueprintMaster.uuids_of_type(output_types)
+    materials = multi_arg('material')[:50]
+    has_missions = request.args.get('has_missions')
+    if materials or has_missions in ('0', '1'):
+        held = BlueprintModel.held_uuids()
+        if materials:
+            held = BlueprintMaster.uuids_using(held, materials)
+        if has_missions in ('0', '1'):
+            unlock = set(Mission.blueprint_uuids_with_missions(visible_only=not viewer_sees_hidden()))
+            held = held & unlock if has_missions == '1' else held - unlock
+        blueprint_uuids = [u for u in blueprint_uuids if u in held] if blueprint_uuids is not None else list(held)
+    blueprint_uuids, exclude = split_mine(blueprint_uuids, _my_registered_uuids)
+    who = holder_args()
 
     rows = BlueprintModel.find_holders(
         query=(request.args.get('q') or '').strip(), limit=limit,
-        blueprint_uuids=blueprint_uuids, player_scid=player_id)
+        blueprint_uuids=blueprint_uuids, exclude_uuids=exclude,
+        player_scid=who['player_scid'], holders=who['holders'])
     return jsonify({'success': True, 'data': rows, 'total': len(rows)})
+
+
+@app_blueprint.route('/holders/facets', methods=['GET'])
+@jwt_required()
+def blueprint_holder_facets():
+    """「查詢 › 持有藍圖」的篩選選項：有人登記的藍圖用到的材料。
+    ---
+    tags: [Blueprint]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {materials: [名稱]}"
+    """
+    return jsonify({'success': True, 'data': {'materials': BlueprintMaster.materials(BlueprintModel.held_uuids())}})
 
 
 @app_blueprint.route('/master/<blueprint_uuid>/quality', methods=['GET'])

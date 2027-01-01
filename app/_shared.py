@@ -58,3 +58,12 @@ def paging(max_limit: int = 200, default_limit: int = 50) -> tuple:
 def multi_arg(name: str) -> list:
     """多選參數（同一個 key 帶多次），去掉空白跟空值。"""
     return [v.strip() for v in request.args.getlist(name) if v and v.strip()]
+
+
+def num_arg(name):
+    """數字查詢參數（範圍篩選用）；沒帶或格式不對回 None（不篩）。"""
+    try:
+        value = float(request.args.get(name, ''))
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None

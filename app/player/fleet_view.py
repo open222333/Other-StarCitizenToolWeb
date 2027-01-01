@@ -6,6 +6,8 @@
 
 from flask import jsonify, request
 
+from app._holders import holder_args, split_mine
+from app._vehicle_filter import vehicle_filter_args, vehicle_id_limits
 from src.limiter import limiter
 from src.models.inventory import StockError
 from src.models.fleet import MAX_QUANTITY as FLEET_MAX_QUANTITY, TAG_PRESETS, TAGS_PER_UNIT, TAG_MAX_LEN, Fleet, clamp_quantity
@@ -321,13 +323,24 @@ def fleet_holders():
       - {in: query, name: manufacturer_code, type: string, description: "廠商代碼，可多選"}
       - {in: query, name: role,              type: string, description: "角色，可多選"}
       - {in: query, name: career,            type: string, description: "career，可多選"}
-      - {in: query, name: player_id,    type: string, description: "玩家遊戲ID（star_citizen_id）"}
+      - {in: query, name: acquire,           type: array, items: {type: string}, description: "buy／rent／wikelo／store，同 /item/vehicles"}
+      - {in: query, name: feature,           type: array, items: {type: string}, description: "loaner／cargo_grid／loadout，同 /item/vehicles"}
+      - {in: query, name: scu_min,           type: number, description: "貨艙下限（scu_max 上限）；價格同理：usd_min、auec_min、rent_min"}
+      - {in: query, name: unit_name,         type: string, description: "識別名稱關鍵字"}
+      - {in: query, name: has_links,         type: integer, description: "1＝只看有公開配件網址的"}
+      - {in: query, name: player_id,    type: array, items: {type: string}, description: "玩家遊戲ID（star_citizen_id），可重複帶多個"}
+      - {in: query, name: discord,     type: integer, description: "1＝只看有公開 Discord 的玩家"}
+      - {in: query, name: mine,        type: integer, description: "1＝只看我有的、0＝只看我沒有的（玩家 token）"}
+      - {in: query, name: holders_min, type: integer, description: "持有人數下限（holders_max 上限）"}
+      - {in: query, name: qty_min,     type: integer, description: "總艘數下限（qty_max 上限）"}
       - {in: query, name: limit,        type: integer, default: 100}
     responses:
       200:
         description: 成功
     """
+    vf = vehicle_filter_args()
     vehicle_uuids = VehicleMaster.ids_matching_filter(
+        ids=vehicle_id_limits(vf['acquire'], vf['auec'], vf['rent'], vf['features']), ranges=vf['ranges'],
         query=(request.args.get('q') or '').strip(),
         types=request.args.getlist('type'),
         size_classes=request.args.getlist('size_class'),
@@ -346,7 +359,9 @@ def fleet_holders():
         limit = int(request.args.get('limit', 100))
     except ValueError:
         limit = 100
-    groups = Fleet.find_holders(vehicle_uuids=vehicle_uuids,
-                                player_scid=(request.args.get('player_id') or '').strip(),
-                                limit=limit)
+    vehicle_uuids, exclude = split_mine(vehicle_uuids, lambda: [
+        r['vehicle_uuid'] for r in Fleet.find_for_player(_self_player_doc()['_id']) if r.get('vehicle_uuid')])
+    groups = Fleet.find_holders(vehicle_uuids=vehicle_uuids, exclude_uuids=exclude, limit=limit,
+                                unit_name=(request.args.get('unit_name') or '').strip()[:60],
+                                has_loadout=request.args.get('has_links') == '1', **holder_args())
     return jsonify({'success': True, 'data': groups})

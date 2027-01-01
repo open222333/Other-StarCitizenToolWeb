@@ -378,10 +378,12 @@ UNGUARDED_ALLOWLIST = {
     'app_mission.wikelo_by_item',
     # 「誰有這張藍圖」—— 比照 app_inventory.where_item，公會成員互查是功能需求
     'app_blueprint.blueprint_holders',
+    'app_blueprint.blueprint_holder_facets',   # 同上的篩選選項
 
     # ── 玩家端 UI 需要的庫存唯讀查詢 ─────────────────────────
     'app_inventory.list_locations',
     'app_inventory.where_item',   # 刻意公開：「公會裡誰有這個東西」是功能需求
+    'app_inventory.search_facets',   # 下面那支的篩選選項（要登入）
     'app_inventory.search_stock', # 同上，只是改成一個關鍵字同時搜物品／地點／玩家
     'app_inventory.list_stock',   # 玩家 token 會被 _owner_from_args 強制綁回自己
     'app_inventory.capacity',     # 同上

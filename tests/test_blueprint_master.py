@@ -876,3 +876,18 @@ def test_list_all_name_search_rules(seeded_master):
     assert [r['name'] for r in rows] == ['Omnisky III Cannon'] and meta['match'] == 'loose'
     rows, _ = BlueprintMaster.list_all(query='medpen', meta=meta)
     assert [r['name'] for r in rows] == ['Medical Pen'], 'key 以底線分段比開頭'
+
+
+def test_holders_more_filters(client, app, player_headers, three_players_with_blueprints):
+    """材料、解鎖任務、登記人數、我沒有的（/blueprint/holders 的細項條件）。"""
+    db, uuid = get_db(), API_ROW['uuid']
+    db['blueprint_master'].update_one({'_id': uuid}, {'$set': {'ingredients': [{'name': 'Iron'}]}}, upsert=True)
+    db['mission_master'].insert_one({'_id': 'm1', 'title': 'M', 'is_current': True, 'blueprint_uuids': [uuid]})
+
+    def ids(**params):
+        return {g['blueprint_uuid'] for g in client.get('/blueprint/holders', query_string=params, headers=player_headers).get_json()['data']}
+    assert client.get('/blueprint/holders/facets', headers=player_headers).get_json()['data'] == {'materials': ['Iron']}
+    assert ids(material='Iron') == {uuid} and ids(material='Gold') == set()
+    assert ids(has_missions=1) == {uuid} and uuid not in ids(has_missions=0)
+    assert ids(holders_min=2) == {uuid} and ids(holders_min=50) == set()
+    assert uuid in ids(mine=0) | ids(mine=1) and not ids(mine=0) & ids(mine=1)

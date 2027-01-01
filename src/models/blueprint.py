@@ -17,6 +17,7 @@ from pymongo.errors import BulkWriteError
 
 from src.models import name_search
 from src.models.item import BlueprintMaster, escape_regex
+from src.models.holder_query import count_match, scid_condition
 from src.mongo import get_db
 
 # 規格書第 5.3 節：取得方式分類
@@ -379,8 +380,15 @@ class Blueprint:
         return result.matched_count > 0
 
     @classmethod
+    def held_uuids(cls) -> set:
+        """有人登記的藍圖 uuid（不含自由輸入、標成未取得的）。"""
+        return {u for u in cls._col().distinct('blueprint_uuid', {
+            'deleted_at': None, 'unlock_status': {'$nin': HOLDER_HIDDEN_STATUSES}}) if u}
+
+    @classmethod
     def find_holders(cls, query: str = '', limit: int = 50,
-                     blueprint_uuids=None, player_scid: str = '', _loose: bool = False) -> list:
+                     blueprint_uuids=None, player_scid='', exclude_uuids=None, holders=(None, None),
+                     _loose: bool = False) -> list:
         """依名稱搜尋「誰登記了這張藍圖」，同一張藍圖的持有者聚在一起。
 
         這是藍圖版的 `Inventory.find_item_locations()`（`/inventory/where`）——
@@ -405,7 +413,9 @@ class Blueprint:
         player_scid：只看這個人登記的（比對 players.star_citizen_id），
         給「查詢」頁的「玩家id」「玩家暱稱」欄位篩選用——兩個欄位選出的
         候選都帶 star_citizen_id，呼叫端一律換算成這個參數，不需要這裡
-        另外處理暱稱比對。
+        另外處理暱稱比對。也可以給清單（多選取聯集；空清單＝沒有人符合）。
+
+        exclude_uuids：不列這些藍圖（「我沒有的」）；holders＝登記人數範圍 (下限, 上限)，None＝不限。
         """
         match: dict = {
             'deleted_at': None,
@@ -415,6 +425,8 @@ class Blueprint:
             if not blueprint_uuids:
                 return []
             match['blueprint_uuid'] = {'$in': list(blueprint_uuids)}
+        if exclude_uuids:
+            match['$nor'] = [{'blueprint_uuid': {'$in': list(exclude_uuids)}}]
 
         pipeline: list = [{'$match': match}]
         if (query or '').strip():
@@ -440,8 +452,9 @@ class Blueprint:
                 {'player.deleted_at': None},
             ]}},
         ]
-        if (player_scid or '').strip():
-            pipeline.append({'$match': {'player.star_citizen_id': player_scid.strip()}})
+        who = scid_condition(player_scid)
+        if who is not None:
+            pipeline.append({'$match': {'player.star_citizen_id': who}})
 
         pipeline += [
             {'$group': {
@@ -467,6 +480,7 @@ class Blueprint:
                 }},
                 'holder_count': {'$sum': 1},
             }},
+            *count_match({'holder_count': holders}),
             {'$sort': {'holder_count': -1, 'name': 1}},
             {'$limit': max(1, min(limit, 200))},
             # holders 陣列本身也要有上限。
@@ -482,7 +496,7 @@ class Blueprint:
         # src/models/inventory.py 的 list_stock
         groups = list(cls._col().aggregate(pipeline, allowDiskUse=True))
         if not groups and not _loose and name_search.tokens(query):
-            return cls.find_holders(query, limit, blueprint_uuids, player_scid, _loose=True)
+            return cls.find_holders(query, limit, blueprint_uuids, player_scid, exclude_uuids, holders, _loose=True)
         for group in groups:
             group['holders'] = [_redact_contact(h) for h in group.get('holders') or []]
         return cls._enrich_name_zh(groups)

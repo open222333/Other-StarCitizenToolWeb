@@ -12,7 +12,7 @@
           <span class="form-label small fw-semibold mb-0">搜尋條件</span>
           <button type="button" class="btn btn-sm btn-warning" @click="clearWhoFilters">清除全部</button>
         </div>
-        <div class="row g-2 align-items-end">
+        <div class="row g-2 align-items-start">
           <div class="col-12 col-md-7">
             <label class="form-label small mb-1" for="who-name">名稱</label>
             <AutocompleteField id="who-name" v-model="whoName" :search="searchWhoNames" :get-label="whoNameLabel"
@@ -21,10 +21,8 @@
           </div>
           <div class="col-12 col-md-5">
             <label class="form-label small mb-1" for="who-player">玩家</label>
-            <AutocompleteField id="who-player" v-model="whoPlayerText" :search="searchPlayersLocal"
-              :get-label="c => holderLabel(c.nickname, c.player_name, c.star_citizen_id)"
-              aria-label="玩家id或暱稱" placeholder="點一下看全部玩家…" :min-chars="0" :debounce-ms="0"
-              @select="c => { whoPlayerScid = c ? c.star_citizen_id : '' }" />
+            <!-- 可以選好幾位（取聯集） -->
+            <MultiSelectFilter id="who-player" v-model="whoPlayers" :options="playerOptions" label="玩家" placeholder="全部" block searchable :inline-max="0" />
           </div>
           <div class="col-12">
             <span class="form-label small mb-1 d-block">種類</span>
@@ -32,44 +30,98 @@
             <SfChoice v-model="whoKind" required label="種類"
               :options="whoKinds.map(k => ({ value: k.key, label: k.label, count: k.count }))" />
           </div>
-          <!-- 選了單一種類才出現它專用的條件（手機收進「篩選」面板） -->
-          <SfFilterSheet v-if="whoKind === 'items'" :count="itemsSheetCount" title="物品篩選" @clear="clearItemsSheet">
+          <!-- 共同條件＋選了單一種類才出現它專用的條件（手機收進「篩選」面板） -->
+          <SfFilterSheet :count="sheetCount" @clear="clearSheet">
+            <template v-if="whoKind === 'items'">
+              <div class="col-12 col-md-3">
+                <label class="form-label small mb-1" for="items-type">物品類型</label>
+                <MultiSelectFilter id="items-type" v-model="itemsSelectedTypes" :options="itemTypeTreeOpts"
+                  label="物品類型" placeholder="全部" block searchable />
+              </div>
+              <LocationAreaFilter :names="locations" :loc-label="locLabel" col-class="col-12 col-md-3"
+                v-model:systems="itemsSelectedSystems" v-model:planets="itemsSelectedPlanets"
+                v-model:locations="itemsSelectedLocations" />
+              <div v-for="x in itemAttrFields" :key="x.key" class="col-6 col-md-3">
+                <label class="form-label small mb-1" :for="`items-${x.key}`">{{ x.label }}</label>
+                <MultiSelectFilter :id="`items-${x.key}`" v-model="itemAttrs[x.key]" :options="x.options" :label="x.label"
+                  placeholder="全部" block :searchable="x.searchable" />
+              </div>
+              <div class="col-12 col-md-3">
+                <span class="form-label small mb-1 d-block">庫存歸屬</span>
+                <SfChoice id="items-owner" v-model="more.owner" :options="OWNER_OPTIONS" label="庫存歸屬" />
+              </div>
+            </template>
+            <template v-else-if="whoKind === 'blueprints'">
+              <div class="col-12 col-md-4">
+                <label class="form-label small mb-1" for="bp-type">藍圖類型</label>
+                <MultiSelectFilter id="bp-type" v-model="bpSelectedTypes" :options="blueprintTypeOptions"
+                  label="藍圖類型" placeholder="全部" block searchable />
+              </div>
+              <div class="col-12 col-md-4">
+                <label class="form-label small mb-1" for="bp-material">材料</label>
+                <MultiSelectFilter id="bp-material" v-model="bpMaterials" :options="materialOptions" label="材料" placeholder="全部" block searchable />
+              </div>
+              <div class="col-12 col-md-4">
+                <span class="form-label small mb-1 d-block">解鎖任務</span>
+                <SfChoice id="bp-missions" v-model="more.missions" :options="HAS_OPTIONS" label="解鎖任務" />
+              </div>
+            </template>
+            <template v-else-if="whoKind === 'fleet'">
+              <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="fl-type">類型</label>
+                <MultiSelectFilter id="fl-type" v-model="flSelectedTypes" :options="vehicleFacets.types"
+                  label="類型" placeholder="全部" block />
+              </div>
+              <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="fl-size">尺寸</label>
+                <MultiSelectFilter id="fl-size" v-model="flSelectedSizes" :options="vehicleSizeOptions"
+                  label="尺寸" placeholder="全部" block />
+              </div>
+              <div class="col-12 col-md-3">
+                <label class="form-label small mb-1" for="fl-mfr">廠商</label>
+                <MultiSelectFilter id="fl-mfr" v-model="flSelectedMfrs" :options="manufacturerOptions"
+                  label="廠商" placeholder="全部" block searchable />
+              </div>
+              <div class="col-12 col-md-3">
+                <label class="form-label small mb-1" for="fl-role">角色</label>
+                <MultiSelectFilter id="fl-role" v-model="flSelectedRoles" :options="roleOptions"
+                  label="角色" placeholder="全部" block searchable />
+              </div>
+              <div class="col-12 col-md-6">
+                <label class="form-label small mb-1" for="fl-acquire">取得方式</label>
+                <MultiSelectFilter id="fl-acquire" v-model="flAcquire" :options="VEHICLE_ACQUIRE_OPTIONS" label="取得方式" placeholder="全部" block />
+              </div>
+              <div class="col-12 col-md-6">
+                <label class="form-label small mb-1" for="fl-feature">其他資料</label>
+                <MultiSelectFilter id="fl-feature" v-model="flFeatures" :options="VEHICLE_FEATURE_OPTIONS" label="其他資料" placeholder="全部" block />
+              </div>
+              <VehicleRangeFilter id="fl" :range="flRange" />
+              <div class="col-12 col-md-6">
+                <label class="form-label small mb-1" for="fl-unit">識別名稱</label>
+                <input id="fl-unit" v-model="more.unit" type="search" class="form-control form-control-sm" maxlength="60" placeholder="每艘的識別名稱" autocomplete="off">
+              </div>
+              <div class="col-12 col-md-6">
+                <span class="form-label small mb-1 d-block">配件網址</span>
+                <div class="sf-pills sf-pills--field"><SfToggle v-model="more.links">只看有配件網址</SfToggle></div>
+              </div>
+            </template>
+            <div class="w-100 d-none d-md-block"></div>
             <div class="col-12 col-md-3">
-              <label class="form-label small mb-1" for="items-type">物品類型</label>
-              <MultiSelectFilter id="items-type" v-model="itemsSelectedTypes" :options="itemTypeTreeOpts"
-                label="物品類型" placeholder="全部" block searchable />
-            </div>
-            <LocationAreaFilter :names="locations" :loc-label="locLabel" col-class="col-12 col-md-3"
-              v-model:systems="itemsSelectedSystems" v-model:planets="itemsSelectedPlanets"
-              v-model:locations="itemsSelectedLocations" />
-          </SfFilterSheet>
-          <SfFilterSheet v-if="whoKind === 'blueprints'" :count="bpHolderSheetCount" title="藍圖篩選" @clear="clearBpHolderSheet">
-            <div class="col-12 col-md-6">
-              <label class="form-label small mb-1" for="bp-type">藍圖類型</label>
-              <MultiSelectFilter id="bp-type" v-model="bpSelectedTypes" :options="blueprintTypeOptions"
-                label="藍圖類型" placeholder="全部" block searchable />
-            </div>
-          </SfFilterSheet>
-          <SfFilterSheet v-if="whoKind === 'fleet'" :count="flSheetCount" title="船艦篩選" @clear="clearFlSheet">
-            <div class="col-6 col-md-3">
-              <label class="form-label small mb-1" for="fl-type">類型</label>
-              <MultiSelectFilter id="fl-type" v-model="flSelectedTypes" :options="vehicleFacets.types"
-                label="類型" placeholder="全部" block />
-            </div>
-            <div class="col-6 col-md-3">
-              <label class="form-label small mb-1" for="fl-size">尺寸</label>
-              <MultiSelectFilter id="fl-size" v-model="flSelectedSizes" :options="vehicleSizeOptions"
-                label="尺寸" placeholder="全部" block />
+              <span class="form-label small mb-1 d-block">我的持有</span>
+              <SfChoice id="who-mine" v-model="more.mine" :options="MINE_OPTIONS" label="我的持有" />
             </div>
             <div class="col-12 col-md-3">
-              <label class="form-label small mb-1" for="fl-mfr">廠商</label>
-              <MultiSelectFilter id="fl-mfr" v-model="flSelectedMfrs" :options="manufacturerOptions"
-                label="廠商" placeholder="全部" block searchable />
+              <span class="form-label small mb-1 d-block">聯絡方式</span>
+              <div class="sf-pills sf-pills--field"><SfToggle v-model="more.discord">有公開 Discord</SfToggle></div>
             </div>
             <div class="col-12 col-md-3">
-              <label class="form-label small mb-1" for="fl-role">角色</label>
-              <MultiSelectFilter id="fl-role" v-model="flSelectedRoles" :options="roleOptions"
-                label="角色" placeholder="全部" block searchable />
+              <label class="form-label small mb-1" for="who-holders">持有人數</label>
+              <SfRangeFilter id="who-holders" v-model="more.holders" :max="100" :presets="HOLDER_PRESETS" unit="人" label="持有人數" />
+            </div>
+            <!-- 藍圖沒有數量 -->
+            <div v-if="whoKind === 'items' || whoKind === 'fleet'" class="col-12 col-md-3">
+              <label class="form-label small mb-1" for="who-qty">總數量</label>
+              <SfRangeFilter id="who-qty" v-model="more.qty" :max="10000" :presets="QTY_PRESETS" label="總數量" />
             </div>
           </SfFilterSheet>
         </div>
@@ -118,8 +170,7 @@
             <td class="d-none d-md-table-cell" :class="{ 'who-na': !row.typeLabel }" data-label="類型">{{ row.typeLabel }}</td>
             <td class="d-none d-lg-table-cell" :class="{ 'who-na': !row.sizeLabel }" data-label="尺寸">{{ row.sizeLabel }}</td>
             <td class="d-none d-lg-table-cell" :class="{ 'who-na': !row.mfr }" data-label="廠商">
-              <MfrTag v-if="row.kind === 'fleet' && row.mfr" :name="row.src.vehicle?.manufacturer_name" :code="row.src.vehicle?.manufacturer_code" />
-              <template v-else>{{ row.mfr }}</template>
+              <MfrTag v-if="row.mfr" :name="row.mfrName" :code="row.mfrCode" />
             </td>
             <td class="text-end text-nowrap d-none d-xl-table-cell" :class="{ 'who-na': !row.cargo }" data-label="載貨">{{ row.cargo ? scuLabel(row.cargo) : '' }}</td>
             <td class="text-end" data-label="持有人數">{{ row.holders }}</td>
@@ -218,7 +269,7 @@ import SfChoice from '@/components/SfChoice.vue'
  * 查詢條件記在網址（?tab=search&q=…&p=…，鍵名見 SEARCH_URL_KEYS），重新整理或貼給隊友都是同一個查詢。
  * 選項資料（物品類型樹、藍圖類型、船艦 facets、地點）由 MyPlayerView 載入後傳進來，跟倉庫、艦隊共用。
  */
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, toRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AutocompleteField from '@/components/AutocompleteField.vue'
 import CargoGridButton from '@/components/CargoGridButton.vue'
@@ -226,17 +277,25 @@ import BlueprintRegisterButton from '@/components/BlueprintRegisterButton.vue'
 import LocationAreaFilter from '@/components/LocationAreaFilter.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import SfFilterSheet from '@/components/SfFilterSheet.vue'
+import SfRangeFilter from '@/components/SfRangeFilter.vue'
+import SfToggle from '@/components/SfToggle.vue'
 import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import VehicleLoadoutLinks from '@/components/VehicleLoadoutLinks.vue'
+import VehicleRangeFilter from '@/components/VehicleRangeFilter.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
+import { rangeIn, rangeOut } from '@/composables/useUrlSync'
+import { materialLabel } from '@/utils/blueprintMaterial'
 import { blueprintTypeLabel } from '@/utils/blueprintOutputType'
 import { copyText } from '@/utils/clipboard'
-import { itemTypeLabel, loadItemTypeZh } from '@/utils/itemType'
+import { getJson } from '@/utils/getJson'
+import { itemClassOption, itemTypeLabel, loadItemClassZh, loadItemTypeZh } from '@/utils/itemType'
 import { nameLabel, searchBlueprintNames, searchItemNames, searchVehicleNames } from '@/utils/nameLookup'
 import { SEARCH_URL_KEYS } from '@/utils/playerTabs'
+import { rangeActive } from '@/utils/rangeScale'
 import { loadTranslations } from '@/utils/translations'
+import { emptyVehicleRange, vehicleRangeCount, vehicleRangeParams, VEHICLE_ACQUIRE_OPTIONS, VEHICLE_FEATURE_OPTIONS } from '@/utils/uexCommodity'
 import { groupRoleOptions, manufacturerLabel, scuLabel, vehicleRoleLabel, vehicleSizeLabel, vehicleTypeLabel } from '@/utils/vehicle'
 
 /** 第一次顯示過了沒（之前條件變了也不查） */
@@ -329,18 +388,35 @@ watch(whoName, (v) => {
   whoNameTimer = setTimeout(() => { whoNameQuery.value = (v || '').trim() }, 300)
 })
 onBeforeUnmount(() => clearTimeout(whoNameTimer))
-// 玩家：id 或暱稱都能找，選定才算數
-const whoPlayerText = ref('')
-const whoPlayerScid = ref('')
+// 玩家（遊戲ID）：可以選好幾位，取聯集
+const whoPlayers = ref([])
+// 其他條件：mine 我有（1）／我沒有（0）、discord 有公開 Discord、holders／qty 持有人數與總數量範圍（三種共同，qty 藍圖沒有）；
+// owner 庫存歸屬（物品）、missions 解鎖任務有沒有（藍圖）、unit 識別名稱、links 有公開配件網址（船艦）
+const emptyRange = () => ({ min: '', max: '' })
+const emptyMore = () => ({ mine: '', discord: false, holders: emptyRange(), qty: emptyRange(), owner: '', missions: '', unit: '', links: false })
+const more = reactive(emptyMore())
+const MINE_OPTIONS = [{ value: '1', label: '我有的' }, { value: '0', label: '我沒有的' }]
+const OWNER_OPTIONS = [{ value: 'player', label: '玩家' }, { value: 'guild', label: '公會共享庫' }]
+const HAS_OPTIONS = [{ value: '1', label: '有' }, { value: '0', label: '沒有' }]
+const HOLDER_PRESETS = [{ label: '只有 1 人', min: 1, max: 1 }, { label: '2 人以上', min: 2, max: '' }, { label: '5 人以上', min: 5, max: '' }]
+const QTY_PRESETS = [{ label: '只有 1', min: 1, max: 1 }, { label: '2 以上', min: 2, max: '' }, { label: '10 以上', min: 10, max: '' }, { label: '100 以上', min: 100, max: '' }]
+/** 三種查詢共同的參數 */
+function commonParams(params, withQty = true) {
+  whoPlayers.value.forEach(p => params.append('player_id', p))
+  if (more.mine) params.set('mine', more.mine)
+  if (more.discord) params.set('discord', '1')
+  for (const [k, r] of [['holders', more.holders], ...(withQty ? [['qty', more.qty]] : [])]) {
+    if (r.min !== '') params.set(`${k}_min`, r.min)
+    if (r.max !== '') params.set(`${k}_max`, r.max)
+  }
+}
+const commonKey = computed(() => JSON.stringify([whoPlayers.value, more.mine, more.discord, more.holders]))
 const itemsSelectedItemId = computed(() => (whoPick.value?.kind === 'item' ? whoPick.value.id : null))
 const itemsNameQuery = computed(() => (itemsSelectedItemId.value ? '' : whoNameQuery.value))
 const bpSelectedName = computed(() => (whoPick.value?.kind === 'bp' ? whoPick.value.name : ''))
 const bpNameQuery = computed(() => (bpSelectedName.value ? '' : whoNameQuery.value))
 const flSelectedVehicleId = computed(() => (whoPick.value?.kind === 'vehicle' ? whoPick.value.id : ''))
 const flNameQuery = computed(() => (flSelectedVehicleId.value ? '' : whoNameQuery.value))
-const itemsPlayerScid = whoPlayerScid
-const bpPlayerScid = whoPlayerScid
-const flPlayerScid = whoPlayerScid
 
 // ── 查詢 › 持有藍圖：誰登記了這張藍圖 ──────────────────────────
 // 這是藍圖版的 /inventory/where —— 查的是別人的名冊，不是自己的。
@@ -353,6 +429,10 @@ const loadingBpHolders = ref(false)
 
 // 「藍圖類型」可多選（取聯集）
 const bpSelectedTypes   = ref([])
+// 材料（多選，取聯集）：選項是有人登記的藍圖用到的
+const bpMaterials = ref([])
+const materialNames = ref([])
+const materialOptions = computed(() => materialNames.value.map(name => ({ value: name, label: materialLabel({ name, resource_type_uuid: 'x' }) })))
 
 let bpHolderSeq = 0
 async function loadBlueprintHolders() {
@@ -362,7 +442,9 @@ async function loadBlueprintHolders() {
   const params = new URLSearchParams({ limit: '100' })
   if (bpSelectedName.value || bpNameQuery.value) params.set('q', bpSelectedName.value || bpNameQuery.value)
   bpSelectedTypes.value.forEach(t => params.append('output_type', t))
-  if (bpPlayerScid.value) params.set('player_id', bpPlayerScid.value)
+  bpMaterials.value.forEach(m => params.append('material', m))
+  if (more.missions) params.set('has_missions', more.missions)
+  commonParams(params, false)
   const res = await props.fetcher(`/blueprint/holders?${params.toString()}`)
   if (seq !== bpHolderSeq) return   // 已經有更新的查詢在跑了
   loadingBpHolders.value = false
@@ -371,17 +453,18 @@ async function loadBlueprintHolders() {
   bpHolders.value = (res.ok && data?.success) ? (data.data || []) : []
 }
 
-watch([bpSelectedName, bpNameQuery, bpSelectedTypes, bpPlayerScid], () => { if (loaded) loadBlueprintHolders() })
+watch([bpSelectedName, bpNameQuery, bpSelectedTypes, bpMaterials, () => more.missions, commonKey], () => { if (loaded) loadBlueprintHolders() })
 
 
 
 
 
 
-// 查詢 › 持有藍圖：手機「篩選」面板裡的條件（名稱以外）
-const bpHolderSheetCount = computed(() => bpSelectedTypes.value.length)
+const bpHolderCount = computed(() => bpSelectedTypes.value.length + bpMaterials.value.length + (more.missions ? 1 : 0))
 function clearBpHolderSheet() {
   if (bpSelectedTypes.value.length) bpSelectedTypes.value = []
+  if (bpMaterials.value.length) bpMaterials.value = []
+  more.missions = ''
 }
 
 // ── 查詢 › 持有物品（原「物品庫存」）：物品名稱／類型／地點／玩家id／玩家暱稱，AND 篩選 ──
@@ -404,6 +487,7 @@ const whoTree = computed(() => {
     if (!items.has(itemKey)) {
       items.set(itemKey, { key: itemKey, name: r.item_name, name_zh: r.item_name_zh,
         retired: r.item_retired, type: r.item_type, sub_type: r.item_sub_type, size: r.item_size,
+        mfrCode: r.item_manufacturer_code, mfrName: r.item_manufacturer_name,
         total: 0, holders: new Map() })
     }
     const item = items.get(itemKey)
@@ -426,11 +510,38 @@ const itemsSelectedSystems   = ref([])
 const itemsSelectedPlanets   = ref([])
 const itemsSelectedLocations = ref([])
 
+// 尺寸、等級、廠商、組件類別（多選）：選項只列有庫存的物品有的（GET /inventory/search/facets）
+const itemAttrs = reactive({ size: [], grade: [], manufacturer_code: [], item_class: [] })
+const itemFacets = ref({ sizes: [], grades: [], manufacturers: [], item_classes: [] })
+const itemAttrFields = computed(() => [
+  { key: 'size', label: '尺寸', options: itemFacets.value.sizes.map(n => ({ value: String(n), label: `S${n}` })) },
+  { key: 'grade', label: '等級', options: itemFacets.value.grades.map(n => ({ value: String(n), label: `等級 ${n}` })) },
+  { key: 'item_class', label: '組件類別', options: itemFacets.value.item_classes.map(itemClassOption) },
+  { key: 'manufacturer_code', label: '廠商', searchable: true, options: itemFacets.value.manufacturers.map(m => ({ value: m.value, label: manufacturerLabel(m.label, m.value) })) },
+])
+// 選了物品／藍圖才需要的選項，第一次選到才載
+const facetsLoaded = new Set()
+async function loadFacets(kind) {
+  const url = { items: '/inventory/search/facets', blueprints: '/blueprint/holders/facets' }[kind]
+  if (!url || facetsLoaded.has(kind)) return
+  facetsLoaded.add(kind)
+  const res = await getJson(props.fetcher, url)
+  if (!res.ok) { facetsLoaded.delete(kind); return }
+  if (kind === 'items') {
+    itemFacets.value = res.data
+    loadItemClassZh(res.data.item_classes)
+  } else {
+    materialNames.value = res.data.materials
+    loadTranslations('mining_resource', materialNames.value)
+    loadTranslations('item', materialNames.value)
+  }
+}
 
 const hasStockFilter = computed(() => !!(
   itemsSelectedItemId.value || itemsNameQuery.value || itemsSelectedTypes.value.length ||
   itemsSelectedSystems.value.length || itemsSelectedPlanets.value.length ||
-  itemsSelectedLocations.value.length || itemsPlayerScid.value
+  itemsSelectedLocations.value.length || whoPlayers.value.length || more.mine || more.discord || more.owner
+  || Object.values(itemAttrs).some(v => v.length) || [more.holders, more.qty].some(rangeActive)
 ))
 
 // 每次搜尋遞增。慢的舊請求回來時若序號已過期就丟掉。
@@ -452,7 +563,9 @@ async function runStockSearch() {
   itemsSelectedSystems.value.forEach(sys => params.append('star_system', sys))
   itemsSelectedPlanets.value.forEach(p => params.append('planet', p))
   itemsSelectedLocations.value.forEach(loc => params.append('location', loc))
-  if (itemsPlayerScid.value) params.set('player_id', itemsPlayerScid.value)
+  for (const [k, vs] of Object.entries(itemAttrs)) vs.forEach(v => params.append(k, v))
+  if (more.owner) params.set('owner', more.owner)
+  commonParams(params)
   const res = await props.fetcher(`/inventory/search?${params.toString()}`)
   if (seq !== whoSeq) return          // 已經有更新的搜尋在跑了
   loadingWho.value = false
@@ -463,7 +576,7 @@ async function runStockSearch() {
 }
 
 watch([itemsSelectedItemId, itemsNameQuery, itemsSelectedTypes, itemsSelectedSystems, itemsSelectedPlanets,
-  itemsSelectedLocations, itemsPlayerScid], () => { if (loaded) runStockSearch() })
+  itemsSelectedLocations, () => JSON.stringify([itemAttrs, more.owner, more.qty]), commonKey], () => { if (loaded) runStockSearch() })
 
 
 
@@ -472,7 +585,7 @@ watch([itemsSelectedItemId, itemsNameQuery, itemsSelectedTypes, itemsSelectedSys
 // ── 玩家名單（「查詢」各分頁的玩家id／玩家暱稱欄位共用）──────────────
 //
 // 一進「查詢」就把全公會玩家名單載一次（/player/search 不帶 q＝列出全部），
-// 欄位一 focus 就列出全部玩家，打字時在前端逐字篩選——名單只有幾十～
+// 下拉列出全部玩家，打字時在前端逐字篩選——名單只有幾十～
 // 幾百人，比每打一個字就打一次 API 順暢，也不會有「打太快結果跳動」的問題。
 const playerRoster = ref([])
 let rosterLoading = null
@@ -489,24 +602,19 @@ function ensureRoster() {
   return rosterLoading
 }
 
-async function searchPlayersLocal(q) {
-  await ensureRoster()
-  const query = (q || '').trim().toLowerCase()
-  if (!query) return playerRoster.value
-  return playerRoster.value.filter(p =>
-    [p.star_citizen_id, p.nickname, p.player_name]
-      .some(v => (v || '').toLowerCase().includes(query)))
-}
+const playerOptions = computed(() => playerRoster.value.map(p => ({
+  value: p.star_citizen_id, label: holderLabel(p.nickname, p.player_name, p.star_citizen_id) })))
 
-
-// 查詢 › 持有物品：手機「篩選」面板裡的條件（名稱以外）
-const itemsSheetCount = computed(() => itemsSelectedTypes.value.length + itemsSelectedSystems.value.length
-  + itemsSelectedPlanets.value.length + itemsSelectedLocations.value.length)
+const itemsCount = computed(() => itemsSelectedTypes.value.length + itemsSelectedSystems.value.length
+  + itemsSelectedPlanets.value.length + itemsSelectedLocations.value.length
+  + Object.values(itemAttrs).reduce((n, v) => n + v.length, 0) + (more.owner ? 1 : 0))
 function clearItemsSheet() {
   if (itemsSelectedTypes.value.length) itemsSelectedTypes.value = []
   if (itemsSelectedSystems.value.length) itemsSelectedSystems.value = []
   if (itemsSelectedPlanets.value.length) itemsSelectedPlanets.value = []
   if (itemsSelectedLocations.value.length) itemsSelectedLocations.value = []
+  for (const k of Object.keys(itemAttrs)) if (itemAttrs[k].length) itemAttrs[k] = []
+  more.owner = ''
 }
 
 // ── 查詢 › 持有船艦：誰有哪款船 ──────────────────────────────
@@ -522,6 +630,10 @@ const flSelectedTypes      = ref([])
 const flSelectedSizes      = ref([])
 const flSelectedMfrs       = ref([])
 const flSelectedRoles      = ref([])
+// 取得方式、其他資料、價格與貨物量：跟資料庫 › 艦船同一套
+const flAcquire  = ref([])
+const flFeatures = ref([])
+const flRange    = reactive(emptyVehicleRange())
 
 
 let fleetHolderSeq = 0
@@ -536,7 +648,12 @@ async function loadFleetHolders() {
   flSelectedSizes.value.forEach(v => params.append('size_class', v))
   flSelectedMfrs.value.forEach(v => params.append('manufacturer_code', v))
   flSelectedRoles.value.forEach(v => params.append('role', v))
-  if (flPlayerScid.value) params.set('player_id', flPlayerScid.value)
+  flAcquire.value.forEach(v => params.append('acquire', v))
+  flFeatures.value.forEach(v => params.append('feature', v))
+  for (const [k, v] of Object.entries(vehicleRangeParams(flRange))) params.set(k, v)
+  if (more.unit.trim()) params.set('unit_name', more.unit.trim())
+  if (more.links) params.set('has_links', '1')
+  commonParams(params)
   const res = await props.fetcher(`/player/fleet/holders?${params.toString()}`)
   if (seq !== fleetHolderSeq) return   // 已經有更新的查詢在跑了
   loadingFleetHolders.value = false
@@ -545,20 +662,42 @@ async function loadFleetHolders() {
   fleetHolders.value = (res.ok && data?.success) ? (data.data || []) : []
 }
 
-watch([flSelectedVehicleId, flNameQuery, flSelectedTypes, flSelectedSizes, flSelectedMfrs, flSelectedRoles, flPlayerScid],
-  () => { if (loaded) loadFleetHolders() })
+// 識別名稱、範圍是打字／拖拉的，停手 300ms 再查
+let flTimer = null
+watch([flSelectedVehicleId, flNameQuery, flSelectedTypes, flSelectedSizes, flSelectedMfrs, flSelectedRoles, flAcquire, flFeatures,
+  () => JSON.stringify([vehicleRangeParams(flRange), more.unit.trim(), more.links, more.qty]), commonKey], () => {
+  if (!loaded) return
+  clearTimeout(flTimer)
+  flTimer = setTimeout(loadFleetHolders, 300)
+})
+onBeforeUnmount(() => clearTimeout(flTimer))
 
 
 
 
-// 查詢 › 持有船艦：手機「篩選」面板裡的條件（名稱以外）
-const flSheetCount = computed(() => flSelectedTypes.value.length + flSelectedSizes.value.length
-  + flSelectedMfrs.value.length + flSelectedRoles.value.length)
+const flCount = computed(() => flSelectedTypes.value.length + flSelectedSizes.value.length
+  + flSelectedMfrs.value.length + flSelectedRoles.value.length + flAcquire.value.length + flFeatures.value.length
+  + vehicleRangeCount(flRange) + (more.unit.trim() ? 1 : 0) + (more.links ? 1 : 0))
 function clearFlSheet() {
   if (flSelectedTypes.value.length) flSelectedTypes.value = []
   if (flSelectedSizes.value.length) flSelectedSizes.value = []
   if (flSelectedMfrs.value.length) flSelectedMfrs.value = []
   if (flSelectedRoles.value.length) flSelectedRoles.value = []
+  if (flAcquire.value.length) flAcquire.value = []
+  if (flFeatures.value.length) flFeatures.value = []
+  Object.assign(flRange, emptyVehicleRange())
+  more.unit = ''
+  more.links = false
+}
+
+// 手機「篩選」面板裡的條件（名稱、玩家、種類以外）：三種專用的＋共同的
+const sheetCount = computed(() => itemsCount.value + bpHolderCount.value + flCount.value
+  + (more.mine ? 1 : 0) + (more.discord ? 1 : 0) + [more.holders, more.qty].filter(rangeActive).length)
+function clearSheet() {
+  clearItemsSheet()
+  clearBpHolderSheet()
+  clearFlSheet()
+  Object.assign(more, emptyMore())
 }
 
 
@@ -586,12 +725,9 @@ function onWhoNameSelect(x) {
 function clearWhoFilters() {
   whoName.value = ''
   whoPick.value = null
-  whoPlayerText.value = ''
-  whoPlayerScid.value = ''
+  whoPlayers.value = []
   whoKind.value = ''
-  clearItemsSheet()
-  clearBpHolderSheet()
-  clearFlSheet()
+  clearSheet()
 }
 // ── 整合列表：物品／藍圖／船艦整理成同一種列，不屬於那一類的欄位留空（null／''）──
 const WHO_KIND_LABEL = { items: '物品', blueprints: '藍圖', fleet: '船艦' }
@@ -603,12 +739,14 @@ watch(whoKind, (k) => {
   if (k !== 'items') clearItemsSheet()
   if (k !== 'blueprints') clearBpHolderSheet()
   if (k !== 'fleet') clearFlSheet()
+  if (k !== 'items' && k !== 'fleet') more.qty = emptyRange()
+  if (loaded) loadFacets(k)
 })
 const whoAll = computed(() => [
   ...whoTree.value.map(i => ({
     kind: 'items', key: `i|${i.key}`, name: i.name, name_zh: i.name_zh, retired: i.retired,
     typeLabel: itemTypeLabel(i.type, i.sub_type) || '', sizeLabel: i.size != null ? `S${i.size}` : '', sizeSort: i.size ?? null,
-    mfr: '', cargo: null, holders: i.holders.length, qty: i.total, src: i,
+    mfr: manufacturerLabel(i.mfrName, i.mfrCode) || '', mfrName: i.mfrName, mfrCode: i.mfrCode, cargo: null, holders: i.holders.length, qty: i.total, src: i,
   })),
   ...bpHolders.value.map(g => ({
     kind: 'blueprints', key: `b|${g._id}`, name: g.name, name_zh: g.name_zh, freeText: !g.blueprint_uuid,
@@ -620,6 +758,7 @@ const whoAll = computed(() => [
     typeLabel: vehicleTypeLabel(g.vehicle?.vehicle_type) || '', sizeLabel: vehicleSizeLabel(g.vehicle?.size_class) || '',
     sizeSort: g.vehicle?.size_class ?? null,
     mfr: manufacturerLabel(g.vehicle?.manufacturer_name, g.vehicle?.manufacturer_code) || '',
+    mfrName: g.vehicle?.manufacturer_name, mfrCode: g.vehicle?.manufacturer_code,
     cargo: g.vehicle?.cargo_capacity_scu || null, holders: g.holder_count, qty: g.total_quantity, src: g,
   })),
 ])
@@ -651,7 +790,12 @@ const SEARCH_URL_ARR = {
   i_t: itemsSelectedTypes, i_sys: itemsSelectedSystems, i_pl: itemsSelectedPlanets, i_loc: itemsSelectedLocations,
   b_t: bpSelectedTypes,
   f_t: flSelectedTypes, f_s: flSelectedSizes, f_m: flSelectedMfrs, f_r: flSelectedRoles,
+  p: whoPlayers, b_m: bpMaterials, f_a: flAcquire, f_x: flFeatures,
+  i_s: toRef(itemAttrs, 'size'), i_g: toRef(itemAttrs, 'grade'), i_m: toRef(itemAttrs, 'manufacturer_code'), i_c: toRef(itemAttrs, 'item_class'),
 }
+// 單一值的條件：[網址鍵, more 的欄位, 型態]
+const SEARCH_URL_MORE = [['mine', 'mine', 'str'], ['dc', 'discord', 'bool'], ['hn', 'holders', 'range'], ['qn', 'qty', 'range'],
+  ['i_o', 'owner', 'str'], ['b_n', 'missions', 'str'], ['f_n', 'unit', 'str'], ['f_l', 'links', 'bool']]
 const asArray = v => (v == null ? [] : Array.isArray(v) ? v : [v]).filter(Boolean).map(String)
 
 function applySearchQuery(q) {
@@ -663,15 +807,13 @@ function applySearchQuery(q) {
     whoNameQuery.value = q.q.trim()
   }
   if (WHO_KINDS[q.pk] && typeof q.pid === 'string') whoPick.value = { kind: q.pk, id: q.pid, name: q.pn || '' }
-  if (typeof q.p === 'string' && q.p) {
-    whoPlayerScid.value = q.p
-    whoPlayerText.value = q.p
-    // 名單載入後換成「暱稱（id）」
-    ensureRoster().then(() => {
-      const r = playerRoster.value.find(x => x.star_citizen_id === q.p)
-      if (r && whoPlayerScid.value === q.p) whoPlayerText.value = holderLabel(r.nickname, r.player_name, q.p)
-    })
+  for (const [k, field, type] of SEARCH_URL_MORE) {
+    if (typeof q[k] !== 'string' || !q[k]) continue
+    more[field] = type === 'bool' ? q[k] === '1' : type === 'range' ? rangeIn(q[k]) : q[k]
   }
+  flRange.priceOn = asArray(q.f_cur).filter(k => k in flRange.price)
+  for (const k of flRange.priceOn) if (typeof q[`f_${k}`] === 'string') flRange.price[k] = rangeIn(q[`f_${k}`])
+  if (typeof q.f_scu === 'string') flRange.scu = rangeIn(q.f_scu)
 }
 
 function searchUrlQuery() {
@@ -683,12 +825,18 @@ function searchUrlQuery() {
     out.pid = String(whoPick.value.id)
     if (whoPick.value.name) out.pn = whoPick.value.name
   }
-  if (whoPlayerScid.value) out.p = whoPlayerScid.value
+  for (const [k, field, type] of SEARCH_URL_MORE) {
+    const v = type === 'bool' ? (more[field] ? '1' : '') : type === 'range' ? rangeOut(more[field]) : more[field].trim()
+    if (v) out[k] = v
+  }
+  if (flRange.priceOn.length) out.f_cur = [...flRange.priceOn]
+  for (const k of flRange.priceOn) if (rangeActive(flRange.price[k])) out[`f_${k}`] = rangeOut(flRange.price[k])
+  if (rangeActive(flRange.scu)) out.f_scu = rangeOut(flRange.scu)
   for (const [k, r] of Object.entries(SEARCH_URL_ARR)) if (r.value.length) out[k] = [...r.value]
   return out
 }
 let searchUrlTimer = null
-watch([whoKind, whoName, whoPick, whoPlayerScid, ...Object.values(SEARCH_URL_ARR)], () => {
+watch([whoKind, whoName, whoPick, more, flRange, ...Object.values(SEARCH_URL_ARR)], () => {
   clearTimeout(searchUrlTimer)
   searchUrlTimer = setTimeout(() => {
     if (!props.active) return
@@ -712,6 +860,7 @@ watch(() => props.active, (on) => {
     runStockSearch()
     loadBlueprintHolders()
     loadFleetHolders()
+    loadFacets(whoKind.value)
   })
 }, { immediate: true })
 

@@ -26,7 +26,8 @@ from src.models.starmap import Starmap
 from src.permissions import (PLAYER_CLAIM, READ_ROLES, WRITE_ROLES,
                              admin_api, require_role)
 from src.sc_zh import location_name_zh
-from app._shared import attach_item_names, paging
+from app._holders import holder_args, self_scid, split_mine
+from app._shared import attach_item_names, multi_arg, paging
 
 app_inventory = Blueprint('app_inventory', __name__)
 
@@ -260,6 +261,32 @@ def where_item(item_id):
     }})
 
 
+#: 「查詢 › 持有物品」依主檔欄位的多選條件（參數名稱＝欄位名稱）
+HELD_FILTERS = ('size', 'grade', 'manufacturer_code', 'item_class')
+
+
+@app_inventory.route('/search/facets', methods=['GET'])
+@jwt_required()
+def search_facets():
+    """「查詢 › 持有物品」的篩選選項：有庫存的物品的尺寸、等級、廠商、組件類別。
+    ---
+    tags: [Inventory]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {sizes, grades, item_classes, manufacturers: [{value, label}]}"
+    """
+    rows = ItemMaster.held_attrs(Inventory.held_item_ids(WMS_SCOPE_ID))
+
+    def values(field):
+        return sorted({r[field] for r in rows if r.get(field) not in (None, '')}, key=lambda v: (str(type(v)), v))
+    names = {r['manufacturer_code']: r.get('manufacturer_name') or r['manufacturer_code'] for r in rows if r.get('manufacturer_code')}
+    return jsonify({'success': True, 'data': {
+        'sizes': values('size'), 'grades': values('grade'), 'item_classes': values('item_class'),
+        'manufacturers': [{'value': k, 'label': v} for k, v in sorted(names.items(), key=lambda kv: kv[1].lower())]}})
+
+
 def _locations_matching(query: str) -> list:
     """地點名稱含 query 的地點（英文名或中文對照都算）。
 
@@ -309,7 +336,13 @@ def search_stock():
       - {in: query, name: location, type: string, description: "精確地點，可重複帶多個（新版分欄位模式，「物品地點」欄位多選）"}
       - {in: query, name: star_system, type: string, description: "地點所屬星系，可重複帶多個（新版分欄位模式）"}
       - {in: query, name: planet, type: string, description: "地點所屬行星，可重複帶多個（新版分欄位模式）"}
-      - {in: query, name: player_id, type: string, description: "精確玩家遊戲ID（新版分欄位模式，來自「玩家id」或「玩家暱稱」欄位自動完成）"}
+      - {in: query, name: player_id, type: array, items: {type: string}, description: "玩家遊戲ID，可重複帶多個（新版分欄位模式）"}
+      - {in: query, name: size, type: array, items: {type: string}, description: "尺寸；另有 grade 等級、manufacturer_code 廠商、item_class 組件類別，都可重複帶（選項見 /inventory/search/facets）"}
+      - {in: query, name: owner, type: string, description: "player＝只看玩家的、guild＝只看公會共享庫"}
+      - {in: query, name: discord,     type: integer, description: "1＝只看有公開 Discord 的玩家"}
+      - {in: query, name: mine,        type: integer, description: "1＝只看我有的、0＝只看我沒有的（玩家 token）"}
+      - {in: query, name: holders_min, type: integer, description: "持有人數下限（holders_max 上限）"}
+      - {in: query, name: qty_min,     type: integer, description: "每種物品的總數量下限（qty_max 上限）"}
       - {in: query, name: name, type: string, description: "物品名稱關鍵字（英文或中文中綴，新版分欄位模式；「物品名稱」欄位打字還沒選定時用，可跟 item_type 一起 AND）"}
       - {in: query, name: all, type: string, description: "1＝不帶任何條件也列出全部（「持有物品」沒選條件時瀏覽用，受 limit 限制）"}
       - {in: query, name: limit, type: integer, default: 100, description: "最多 300"}
@@ -327,7 +360,12 @@ def search_stock():
     if locations_exact == []:   # 星系／行星底下沒有任何有庫存的地點
         return jsonify({'success': True, 'data': [], 'matched': None})
     locations_exact = locations_exact or []
-    player_id = (request.args.get('player_id') or '').strip()
+    attrs = {f: multi_arg(f) for f in HELD_FILTERS if multi_arg(f)}
+    owner = request.args.get('owner') if request.args.get('owner') in (OWNER_PLAYER, OWNER_GUILD) else ''
+    who = holder_args()
+    _, exclude = mine = split_mine(None, lambda: Inventory.held_item_ids(WMS_SCOPE_ID, self_scid()))
+    more = bool(attrs or owner or who['player_scid'] != '' or mine != (None, None)
+                or any(v is not None for v in (*who['holders'], *who['qty'])))
     name = (request.args.get('name') or '').strip()
     browse_all = (request.args.get('all') or '').strip().lower() in ('1', 'true')
 
@@ -336,7 +374,7 @@ def search_stock():
     except ValueError:
         limit = 100
 
-    if item_id or item_types or name or locations_exact or player_id or browse_all:
+    if item_id or item_types or name or locations_exact or more or browse_all:
         item_ids = None
         if item_id:
             item_ids = [item_id]
@@ -347,10 +385,18 @@ def search_stock():
             if name:
                 by_name = ItemMaster.ids_matching(name, limit=1000)
                 item_ids = by_name if item_ids is None else [i for i in item_ids if i in set(by_name)]
+        if attrs:
+            # 尺寸、等級、廠商、組件類別：只看有庫存的物品
+            hit = {d['_id'] for d in ItemMaster.held_attrs(Inventory.held_item_ids(WMS_SCOPE_ID))
+                   if all(str(d.get(f)) in values for f, values in attrs.items())}
+            item_ids = list(hit) if item_ids is None else [i for i in item_ids if i in hit]
+        if mine[0] is not None:
+            own = set(mine[0])
+            item_ids = list(own) if item_ids is None else [i for i in item_ids if i in own]
 
         rows = Inventory.search_filtered(
             WMS_SCOPE_ID, item_ids=item_ids, location=locations_exact,
-            player_scid=player_id, limit=limit, browse_all=browse_all,
+            limit=limit, browse_all=browse_all, exclude_ids=exclude, owner_type=owner, **who,
         )
         _add_holder_info(rows)
         return jsonify({'success': True, 'data': rows, 'matched': None})

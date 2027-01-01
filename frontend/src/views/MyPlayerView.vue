@@ -766,7 +766,7 @@ import { DB_URL_PREFIX, boolOff, dbUrlKeysToDrop, flushUrlNow, rangeIn, rangeOut
 import { copyText } from '@/utils/clipboard'
 import { getJson } from '@/utils/getJson'
 import { REP_PRESETS, contractScopeOptions, guildOptions, pruneRepSelection, repFacetFor, repMaxOf, repScopeOptions, standingOptions, withFacetDefaults } from '@/utils/missionRepFilter'
-import { auecPerUsd, auecWithPlace, fmtAuec, fmtAuecPerUsd, fmtUsd, locationLabel, PRICE_CURRENCIES, SCU_RANGE, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
+import { auecPerUsd, auecWithPlace, fmtAuec, fmtAuecPerUsd, fmtUsd, locationLabel, VEHICLE_ACQUIRE_OPTIONS } from '@/utils/uexCommodity'
 import SfRangeFilter from '@/components/SfRangeFilter.vue'
 import SfToggle from '@/components/SfToggle.vue'
 import SfBackToTop from '@/components/SfBackToTop.vue'
@@ -1889,7 +1889,7 @@ provide('myInventory', myInventoryState)
 provide('myBlueprints', myBlueprintState)
 provide('myFleet', myFleetState)
 provide('myPlayerPage', {
-  INVENTORY_SORT_OPTIONS, MY_BP_SORT_OPTIONS, MY_FLEET_SORT_OPTIONS, PRICE_CURRENCIES, SCU_RANGE,
+  INVENTORY_SORT_OPTIONS, MY_BP_SORT_OPTIONS, MY_FLEET_SORT_OPTIONS,
   VEHICLE_ACQUIRE_OPTIONS, activePane, auecPerUsd, blueprintTypeLabel, blueprintTypeOptions, bpDataOpen,
   confirmDeleteKey, deletingKey, dismantleHits, fleetDataOpen, fleetImportOpen, fmtAuec, fmtAuecPerUsd,
   fmtUsd, formatTs, historyOpen, isGuest, isPhone, itemTypeTreeOpts, itemsBpActive, itemsVehActive, locLabel,

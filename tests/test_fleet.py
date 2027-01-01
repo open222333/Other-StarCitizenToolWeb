@@ -920,3 +920,26 @@ def test_player_facets_skip_hidden_vehicles(client, alice, auth_headers, seed_ve
     player = {m['value'] for m in client.get('/item/vehicles/facets', headers=alice).get_json()['data']['manufacturers']}
     admin = {m['value'] for m in client.get('/item/vehicles/facets', headers=auth_headers).get_json()['data']['manufacturers']}
     assert 'TMBL' in admin and 'TMBL' not in player
+
+
+def test_holders_more_filters(client, alice, bob, seeded_fleets):
+    """查詢持有資訊的細項條件：玩家多選、我有／我沒有、公開 Discord、人數與艘數範圍、識別名稱、配件網址、船艦條件。"""
+    def ids(headers=alice, **params):
+        return {g['vehicle_uuid'] for g in _holders(client, headers, **params)}
+    every = {'v-avenger', 'v-cyclone', 'v-cutlass'}
+    assert ids(player_id=['AlicePilot', 'BobHauler']) == every and ids(player_id='Nobody') == set()
+    assert ids(mine=1) == {'v-avenger', 'v-cyclone'} and ids(mine=0) == {'v-cutlass'}
+    assert ids(headers=bob, mine=0, type='ground') == {'v-cyclone'} and ids(mine=1, manufacturer_code='DRAK') == set()
+    # 只有 Alice 公開 Discord；同時選 Bob 就沒有人符合
+    assert ids(discord=1) == {'v-avenger', 'v-cyclone'} and ids(discord=1, player_id='BobHauler') == set()
+    assert ids(holders_min=2) == {'v-avenger'} and ids(holders_max=1) == {'v-cyclone', 'v-cutlass'}
+    assert ids(qty_min=2, qty_max=2) == {'v-cyclone'}
+    # 識別名稱；有公開配件網址（不公開的不算，查不出誰有私人網址）
+    db = get_db()
+    db['fleet'].update_one({'vehicle_uuid': 'v-cutlass'}, {'$set': {
+        'unit_names': ['Red Baron'], 'unit_loadouts': [[{'url': 'https://x', 'private': True}]]}})
+    db['fleet'].update_one({'vehicle_uuid': 'v-cyclone'}, {'$set': {'unit_loadouts': [[{'url': 'https://y'}]]}})
+    assert ids(unit_name='baron') == {'v-cutlass'} and ids(has_links=1) == {'v-cyclone'}
+    # 跟資料庫 › 艦船同一套：貨艙、取得方式
+    db['vehicle_master'].update_one({'_id': 'v-cutlass'}, {'$set': {'cargo_capacity_scu': 46, 'msrp': 110}})
+    assert ids(scu_min=40) == {'v-cutlass'} and ids(usd_max=50) == set() and ids(acquire='buy') == set()
