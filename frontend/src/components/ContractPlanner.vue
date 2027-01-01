@@ -6,7 +6,7 @@
   結果四種方案（最快完成／總時間最少／總油量最少／站點平均：每個站點只給一隊、各隊航程平均）：
   分配表＋每隊的航段表／3D 星圖。
   表單分三個分頁（小隊、合約、航線規劃）：小隊與合約是卡片，新增／編輯用跳出視窗；全部合約都沒填 SCU 時只出「站點平均」。
-  表單記在這台瀏覽器（localStorage）；分頁列右邊「匯出設定」「匯入設定」可以存成／讀入 JSON 檔（components/PlanJsonIO.vue）。
+  表單記在這台瀏覽器（localStorage）；分頁列右邊「JSON 設定」可以匯出／匯入 JSON（components/PlanJsonIO.vue）。
 -->
 <template>
   <div>

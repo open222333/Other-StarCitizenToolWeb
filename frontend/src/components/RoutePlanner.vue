@@ -10,7 +10,7 @@
   結果上方「規劃紀錄」：這趟每次規劃／重新規劃／調整順序各一筆，可切回（composables/useRouteTrip.js，存在這台瀏覽器）；按結束或終點設為起點才清空。
   表單（地點、船、貨運）記在這台瀏覽器（localStorage）。
   表單底下「儲存路線」「我的路線」「分享」見 components/RouteSaveShare.vue；開分享網址（?r=代碼）會填入表單並自動規劃。
-  「匯出設定」「匯入設定」（JSON 檔）見 components/PlanJsonIO.vue；匯入勾選的購買地點會加進站點，用「購買地點比較」（BuyPlaceCompare.vue）比價格與航程。
+  「JSON 設定」（匯出、匯入、複製範例）見 components/PlanJsonIO.vue；匯入勾選的購買地點會加進站點，用「購買地點比較」（BuyPlaceCompare.vue）比價格與航程。
 -->
 <template>
   <div>

@@ -1,5 +1,5 @@
 <!--
-  購買地點列表勾選後的操作列：全選、清除、匯出 JSON（下載）、複製 JSON；航線規劃「匯入設定」讀進去變成站點並比較（utils/buyPlaces.js）。
+  購買地點列表勾選後的操作列：全選、清除、匯出 JSON（下載）、複製 JSON；航線規劃「JSON 設定」讀進去變成站點並比較（utils/buyPlaces.js）。
   state：composables/usePlacePicks.js 的結果。沒有勾選時不顯示。
 -->
 <template>
@@ -26,9 +26,9 @@ const props = defineProps({
 const plan = () => wrapPlan(PLACES_KIND, { stops: buyStops(props.state.picks.value) })
 function download() {
   downloadJson(plan(), planFileName(PLACES_KIND))
-  toast('已匯出，可到「航線規劃」的「匯入設定」讀入')
+  toast('已匯出，可到「航線規劃」的「JSON 設定」讀入')
 }
 function copy() {
-  copyText(JSON.stringify(plan(), null, 2), { okText: '已複製，可到「航線規劃」的「匯入設定」貼上' })
+  copyText(JSON.stringify(plan(), null, 2), { okText: '已複製，可到「航線規劃」的「JSON 設定」貼上' })
 }
 </script>
