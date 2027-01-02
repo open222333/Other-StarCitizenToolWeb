@@ -26,6 +26,8 @@ export const PLAYER_TABS = [
       { key: 'missions', label: '任務' }, { key: 'factions', label: '勢力' }, { key: 'wikelo', label: '維克洛' },
       // 礦物、精煉站、精煉方式（components/MineralHub.vue）
       { key: 'minerals', label: '礦物與精煉' }, { key: 'commodities', label: '商品購買地點' },
+      // 星圖：地點、礦物產地（components/StarMapDatabase.vue；通用的 3D 星圖是 components/StarMap3D.vue）
+      { key: 'starmap', label: '星圖' },
     ],
   },
   // 量子航線規劃（多站點；見 components/RoutePlanner.vue）、合約分配（多合約 × 多小隊；見 components/ContractPlanner.vue）

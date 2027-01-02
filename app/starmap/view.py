@@ -112,6 +112,21 @@ def nav_places():
     return jsonify({'success': True, 'data': nav.places(visible_only=not viewer_sees_hidden())})
 
 
+@app_starmap.route('/nav/map', methods=['GET'])
+@public_api
+def nav_map():
+    """3D 星圖的底圖：全部星系的恆星、行星、衛星、跳躍點（座標公尺，星系座標系）。
+    ---
+    tags: [Starmap]
+    security:
+      - Bearer: []
+    responses:
+      200:
+        description: "data: {星系代號: {name, name_zh, bodies: [{id, name, name_zh, type, p, radius, parent}]}}"
+    """
+    return jsonify({'success': True, 'data': nav.star_map(nav.world(not viewer_sees_hidden()))})
+
+
 @app_starmap.route('/nav/ships', methods=['GET'])
 @public_api
 def nav_ships():

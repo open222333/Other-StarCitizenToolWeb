@@ -522,6 +522,12 @@
         :active="activeTab === 'items' && activeSub === 'commodities'" />
     </div>
 
+    <!-- ══════════ 資料庫 › 星圖：3D 星圖，標地點或礦物產地（components/StarMapDatabase.vue）══════════ -->
+    <div v-if="paneOnce('starmap')" v-show="activeTab === 'items' && activeSub === 'starmap'" id="panel-items-starmap">
+      <StarMapDatabase url-prefix="ds_" :fetcher="playerAuth.playerFetch" :active="activeTab === 'items' && activeSub === 'starmap'"
+        card-class="card scifi-card" />
+    </div>
+
     <!-- ══════════ 查詢持有資訊（components/PlayerHoldersSearch.vue）══════════ -->
     <PlayerHoldersSearch v-if="!isGuest && tabOnce('search')" v-show="activeTab === 'search'"
       :fetcher="playerAuth.playerFetch" :active="!isGuest && activeTab === 'search'" :locations="locations"
@@ -778,6 +784,7 @@ import { LEGACY_TABS, PLAYER_TABS, SEARCH_URL_KEYS, isTabClosed, normalizeHidden
 // 戰術小隊：多數人不會打開，拆成另一個檔案，用到才下載
 // 大元件按需載入（第一次打開那個分頁才下載，見待辦 A6／2-1）；新聞是所有人的首頁，同步載入（待辦 D6）
 const SquadBoards = defineAsyncComponent(() => import('@/components/SquadBoards.vue'))
+const StarMapDatabase = defineAsyncComponent(() => import('@/components/StarMapDatabase.vue'))
 const MineralHub = defineAsyncComponent(() => import('@/components/MineralHub.vue'))
 const RoutePlanner = defineAsyncComponent(() => import('@/components/RoutePlanner.vue'))
 const ContractPlanner = defineAsyncComponent(() => import('@/components/ContractPlanner.vue'))

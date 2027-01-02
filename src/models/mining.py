@@ -138,7 +138,11 @@ class MiningLocation:
                         if d.get('resource_uuid') not in hidden_deposits]
             if visible_only:
                 row['groups'] = [g for g in row.get('groups', []) if g.get('deposits')]
-        return rows
+        # places：這個採礦區實際涵蓋的每個地點與星圖座標（上游常常一筆掛好幾個，location_name 只是第一個）
+        from src.models.mining_places import attach_places
+        raw = {d['_id']: (d.get('raw') or {}).get('Locations')
+               for d in cls._col().find({'_id': {'$in': [r['_id'] for r in rows]}}, {'raw.Locations': 1})}
+        return attach_places(rows, raw)
 
     @classmethod
     def systems(cls) -> list:

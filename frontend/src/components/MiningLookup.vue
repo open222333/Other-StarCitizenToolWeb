@@ -269,6 +269,7 @@
 </template>
 
 <script setup>
+import { placesOf } from '@/utils/mineralPlaces'
 import SfToggle from '@/components/SfToggle.vue'
 import { ref, computed, reactive, watch, effectScope, onScopeDispose } from 'vue'
 import SortTh from '@/components/SortTh.vue'
@@ -636,7 +637,6 @@ function locationsFor(group) {
   const seen = new Set()
   const result = []
   for (const loc of locations.value) {
-    if (!loc.location_name) continue
     let hit = false
     for (const g of (loc.groups || [])) {
       for (const dep of (g.deposits || [])) {
@@ -645,10 +645,12 @@ function locationsFor(group) {
       if (hit) break
     }
     if (!hit) continue
-    const key = `${loc.system}/${loc.location_name}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    result.push({ system: loc.system, location_name: loc.location_name, location_name_zh: loc.location_name_zh })
+    for (const { system, name, name_zh } of placesOf(loc)) {
+      const key = `${system}/${name}`
+      if (!name || seen.has(key)) continue
+      seen.add(key)
+      result.push({ system, location_name: name, location_name_zh: name_zh })
+    }
   }
   return result.sort((a, b) => (a.system || '').localeCompare(b.system || '') || a.location_name.localeCompare(b.location_name))
 }

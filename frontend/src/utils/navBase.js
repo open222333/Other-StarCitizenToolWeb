@@ -1,10 +1,18 @@
 // 航線規劃的基本資料（地點、船、量子引擎），「航線規劃」「合約分配」共用同一份，只載一次。
 import { getJson } from '@/utils/getJson'
+import { onceLoader } from '@/utils/onceLoader'
 import { computed, ref } from 'vue'
 import { maxOf } from '@/utils/cargoPack'
 import { shipSearchPasses, useShipSearch } from '@/utils/shipSearch'
 
 const places = ref([])
+/** 可以量子航行的地點（GET /starmap/nav/places），航線規劃、合約分配、資料庫 › 星圖共用，只載一次 */
+export const navPlaces = places
+export const loadNavPlaces = onceLoader(async (fetcher) => {
+  const { ok, data } = await getJson(fetcher, '/starmap/nav/places', undefined, '')
+  if (ok) places.value = data || []
+  return ok
+})
 const ships = ref([])
 const quantumDrives = ref([])
 // 貨物（商品資料庫的 UEX 商品），只有「合約分配」用，另外載
@@ -61,15 +69,14 @@ export function useNavBase(fetcher) {
     loading.value = true
     error.value = ''
     pending = (async () => {
-      const [p, s, q] = await Promise.all([getJson(fetcher, '/starmap/nav/places'),
+      const [placesOk, s, q] = await Promise.all([loadNavPlaces(fetcher),
         getJson(fetcher, '/starmap/nav/ships'), getJson(fetcher, '/starmap/nav/quantum-drives')])
       loading.value = false
       pending = null
-      if (!p.ok || !s.ok) {
+      if (!placesOk || !s.ok) {
         error.value = '讀取失敗。'
         return
       }
-      places.value = p.body.data || []
       ships.value = s.body.data || []
       quantumDrives.value = q.ok ? q.body.data || [] : []
       loaded.value = true

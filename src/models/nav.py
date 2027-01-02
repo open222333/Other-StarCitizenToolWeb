@@ -346,14 +346,14 @@ def places(visible_only: bool = False) -> list:
 MAP_TYPES = ('Star', 'Planet', 'Moon', 'JumpPoint')
 
 
-def star_map(w: World, systems) -> dict:
-    """航線經過的星系 → {name, name_zh, bodies: [{id, name, name_zh, type, p, radius, parent}]}，
-    給航線結果的 3D 星圖畫背景（恆星、行星、衛星、跳躍點）。"""
+def star_map(w: World, systems=None) -> dict:
+    """星系（systems；None＝全部，例如航線經過的）→ {name, name_zh, bodies: [{id, name, name_zh, type, p, radius, parent}]}，
+    給 3D 星圖畫背景（恆星、行星、衛星、跳躍點）。"""
     out = {}
     for n in w.nodes.values():
         # 跳躍點：星圖類型是 JumpPoint，或實際連到別的星系的那個點（類型常是 Anomaly）
         is_jump = bool(n.get('jump_links'))
-        if n.get('synthetic') or n['system'] not in systems or (n['type'] not in MAP_TYPES and not is_jump):
+        if n.get('synthetic') or (systems is not None and n['system'] not in systems) or (n['type'] not in MAP_TYPES and not is_jump):
             continue
         entry = out.setdefault(n['system'], {'name': n.get('system_name') or n['system'],
                                              'name_zh': n.get('system_name_zh'), 'bodies': []})

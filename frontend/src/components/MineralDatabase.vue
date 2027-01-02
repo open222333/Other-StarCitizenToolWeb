@@ -113,6 +113,8 @@
                         <template #more>
                           <button type="button" class="btn btn-sm btn-primary text-nowrap" aria-haspopup="dialog"
                             @click="openMarket(m, 'refine')"><i class="bi bi-tools me-1"></i>精煉</button>
+                          <button v-if="hasMap(m)" type="button" class="btn btn-sm btn-info text-nowrap" aria-haspopup="dialog"
+                            @click="openMap(m)"><i class="bi bi-globe2 me-1"></i>星圖</button>
                           <button type="button" class="btn btn-sm btn-secondary text-nowrap" aria-haspopup="dialog"
                             @click="openRelated(m, 'bp')"><i class="bi bi-hammer me-1"></i>藍圖</button>
                           <button type="button" class="btn btn-sm btn-secondary text-nowrap" aria-haspopup="dialog"
@@ -159,7 +161,10 @@
                           target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary"><i class="bi bi-box-arrow-up-right me-1"></i>參考資料</a>
                         <div class="mb-3"></div>
                       </template>
-                      <div v-if="m.occurrences.length || !sources[m.key]" class="mdb-sec">產地</div>
+                      <div v-if="m.occurrences.length || !sources[m.key]" class="mdb-sec">產地
+                        <button v-if="hasMap(m)" type="button" class="btn btn-sm btn-info ms-2" aria-haspopup="dialog" @click="openMap(m)">
+                          <i class="bi bi-globe2 me-1"></i>星圖</button>
+                      </div>
                       <p v-if="!m.occurrences.length && !sources[m.key]" class="small text-muted mb-2">
                         遊戲資料沒有標出產地。
                       </p>
@@ -172,7 +177,11 @@
                         </thead>
                         <tbody>
                           <tr v-for="o in m.occurrences" :key="o.key">
-                            <td data-label="地點" class="fw-semibold">{{ placeLabel(o) }}</td>
+                            <td data-label="地點" class="fw-semibold">
+                              <button v-if="o.points.length" type="button" class="btn btn-sm btn-info text-start" aria-haspopup="dialog"
+                                :aria-label="`在星圖看 ${placeLabel(o)}`" @click="openMap(m, o)"><i class="bi bi-geo-alt me-1"></i>{{ placeLabel(o) }}</button>
+                              <template v-else>{{ placeLabel(o) }}</template>
+                            </td>
                             <td data-label="星系">{{ systemLabel(o.system) }}</td>
                             <td data-label="類型">{{ typeLabel(o.type) }}</td>
                             <td data-label="採集方式">{{ methodLabel(o.method) }}</td>
@@ -200,6 +209,11 @@
           <template v-if="marketTarget && sellOpen">
             <MineralPricePanel :key="marketTarget.group.resource_key" :market="market" :group="marketTarget.group" :name="marketTarget.label" :fetcher="fetcher" />
           </template>
+        </SfModal>
+        <!-- 產地星圖：全部挖得到的地點；從某個地點按進來的直接飛過去 -->
+        <SfModal :id="`${marketUid}-map`" v-model:open="mapOpen" width="1100px" icon="bi bi-globe2"
+          :title="mapTarget ? `產地星圖 · ${mapTarget.m.name_zh || mapTarget.m.name}` : '產地星圖'">
+          <MineralStarMap v-if="mapTarget && mapOpen" :key="mapTarget.m.key" :occurrences="mapTarget.m.occurrences" :focus="mapTarget.focus" :fetcher="fetcher" />
         </SfModal>
         <SfModal :id="`${marketUid}-refine`" v-model:open="refineOpen" width="1000px" icon="bi bi-hammer"
           :title="marketTarget ? `精煉 · ${marketTarget.label}` : '精煉'">
@@ -300,6 +314,7 @@ import SfState from '@/components/SfState.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
+import MineralStarMap from '@/components/MineralStarMap.vue'
 import MineralPricePanel from '@/components/MineralPricePanel.vue'
 import MineralRefinePanel from '@/components/MineralRefinePanel.vue'
 import SfModal from '@/components/SfModal.vue'
@@ -315,6 +330,9 @@ import { renderMarkdown } from '@/utils/markdown'
 import { loadTranslations, translate } from '@/utils/translations'
 import { bonusClass, fmtBonus } from '@/utils/refinery'
 import { mineralBaseName } from '@/utils/miningSignature'
+import {
+  MINING_METHODS, buildMinerals, loadMining, miningDeposits, miningLocations, miningMethodLabel, miningPlaceType, placeKey, placesOf,
+} from '@/utils/mineralPlaces'
 import { loadLocationZh, locationLabel, locationZh } from '@/utils/uexCommodity'
 
 const props = defineProps({
@@ -346,47 +364,36 @@ function openMarket(m, kind) {
   else refineOpen.value = true
 }
 
-/** 地點的礦床群組 → 採集方式（其餘群組：打撈、殘骸、化石、戰利品箱不列） */
-const METHODS = [
-  { key: 'ship', label: '船載採礦', re: /^spaceship/i },
-  { key: 'vehicle', label: '地面載具', re: /^groundvehicle/i },
-  { key: 'fps', label: '手持採礦', re: /^fps/i },
-  { key: 'harvest', label: '採集', re: /^(ha(r)?vestables?|plants?)$/i },
-]
-const methodOf = group => METHODS.find(m => m.re.test(group || ''))?.key || ''
-const methodLabel = k => METHODS.find(m => m.key === k)?.label || k
-const TYPE_LABEL = { planet: '行星', moon: '衛星', lagrange: '拉格朗日點', belt: '小行星帶', cluster: '小行星群',
-  cave: '洞穴', special: '特殊地點' }
-const typeLabel = t => (t ? TYPE_LABEL[t] || t : '—')
+// ── 產地星圖（components/MineralStarMap.vue）──
+const mapOpen = ref(false)
+const mapTarget = ref(null)   // { m, focus }
+const hasMap = m => m.occurrences.some(o => o.points.length)
+function openMap(m, o = null) {
+  mapTarget.value = { m, focus: o ? placeKey(o) : '' }
+  mapOpen.value = true
+}
+
+const METHODS = MINING_METHODS
+const methodLabel = miningMethodLabel
+const typeLabel = miningPlaceType
 // 星系名稱走翻譯資料庫（「中文（英文）」，沒有中文只顯示英文；選項清單出來後預載，見下面 watch）
 const systemLabel = s => (s ? locationLabel(s) : '—')
-// 遊戲資料裡還沒補名稱的會是 <= PLACEHOLDER =>，改用 key
-const realName = s => (s && !s.includes('<=') ? s : '')
 const pct = (v, digits = 0) => (v == null || !Number.isFinite(v) ? '—'
   : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: digits })}%`)
 const range = (min, max) => (min == null || max == null ? '—' : min === max ? `${min}%` : `${min}–${max}%`)
 
 // ── 資料 ──
-const deposits = ref([])
-const locations = ref([])
+const deposits = miningDeposits
+const locations = miningLocations
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
 async function load() {
   loading.value = true
   error.value = ''
-  const [d, l] = await Promise.all(['/mining/deposits', '/mining/locations'].map(async url => {
-    const res = await props.fetcher(url)
-    const body = res ? await res.json().catch(() => null) : null
-    return res?.ok && body?.success ? body.data || [] : null
-  }))
+  const ok = await loadMining(props.fetcher)
   loading.value = false
-  if (!d || !l) {
-    error.value = '讀取失敗。'
-    return
-  }
-  deposits.value = d
-  locations.value = l
+  if (!ok) { error.value = '讀取失敗。'; return }
   loaded.value = true
   loadSources()
 }
@@ -414,53 +421,7 @@ async function loadSources() {
 }
 watch(() => props.active, on => { if (on && !loaded.value && !loading.value) load() }, { immediate: true })
 
-/** 礦物 → 出現的地方（同一個地點、同一種採集方式合成一筆：含量取最大範圍、出現率取最高） */
-const minerals = computed(() => {
-  const depById = new Map(deposits.value.map(d => [d._id, d]))
-  const byKey = new Map()
-  for (const loc of locations.value) {
-    for (const g of loc.groups || []) {
-      const method = methodOf(g.group_name)
-      if (!method) continue
-      for (const dref of g.deposits || []) {
-        const dep = depById.get(dref.resource_uuid)
-        if (!dep) continue
-        for (const p of dep.parts || []) {
-          const key = p.resource_key || p.resource_name
-          if (!key) continue
-          let m = byKey.get(key)
-          if (!m) {
-            m = { key, name: realName(p.resource_name) || key.replace(/_/g, ' '), name_zh: p.resource_name_zh || '', uex_code: p.uex?.code || '', uex: p.uex || null,
-              occ: new Map() }
-            byKey.set(key, m)
-          }
-          const okey = `${loc.system}|${loc.location_name}|${method}`
-          const chance = (dref.relative_probability ?? 0) * (p.probability ?? 1)
-          let o = m.occ.get(okey)
-          if (!o) {
-            o = { key: okey, system: loc.system, name: loc.location_name, name_zh: loc.location_name_zh, type: loc.location_type,
-              method, deposits: [], min: p.min_percentage, max: p.max_percentage, chance: 0 }
-            m.occ.set(okey, o)
-          }
-          const depName = dep.deposit_name_zh || dep.deposit_name
-          if (depName && !o.deposits.includes(depName)) o.deposits.push(depName)
-          if (p.min_percentage != null && (o.min == null || p.min_percentage < o.min)) o.min = p.min_percentage
-          if (p.max_percentage != null && (o.max == null || p.max_percentage > o.max)) o.max = p.max_percentage
-          o.chance = Math.max(o.chance, chance)
-        }
-      }
-    }
-  }
-  // 有礦床、但沒放到任何地點的礦物（Carinite 等）：一樣列出來，產地空白
-  for (const dep of deposits.value) {
-    for (const p of dep.parts || []) {
-      const key = p.resource_key || p.resource_name
-      if (!key || byKey.has(key) || !realName(p.resource_name)) continue
-      byKey.set(key, { key, name: p.resource_name, name_zh: p.resource_name_zh || '', uex_code: p.uex?.code || '', uex: p.uex || null, occ: new Map() })
-    }
-  }
-  return [...byKey.values()].map(m => ({ ...m, all: [...m.occ.values()] }))
-})
+const minerals = computed(() => buildMinerals(deposits.value, locations.value))
 
 // ── 篩選 ──
 const query = ref('')
@@ -471,16 +432,16 @@ const place = ref('')
 const method = ref('')
 const { on: wishOnly, active: wishActive, pass: inWish } = useSavedOnly(wishlist)
 const { on: followOnly, active: followActive, pass: inFollow } = useSavedOnly(follows)
-const systems = computed(() => [...new Set(locations.value.map(l => l.system).filter(Boolean))].sort())
+const systems = computed(() => [...new Set(locations.value.flatMap(placesOf).map(l => l.system).filter(Boolean))].sort())
 const systemOptions = computed(() => systems.value.map(s => ({ value: s, label: systemLabel(s) })))
 watch(systems, v => loadLocationZh(v), { immediate: true })
 const inSystem = s => !system.value.length || system.value.includes(s)
 const placeOptions = computed(() => {
   const seen = new Map()
-  for (const l of locations.value) {
-    if (!l.location_name || !inSystem(l.system)) continue
-    const key = `${l.system}|${l.location_name}`
-    if (!seen.has(key)) seen.set(key, { key, label: placeLabel({ name: l.location_name, name_zh: l.location_name_zh }), system: l.system })
+  for (const l of locations.value.flatMap(placesOf)) {
+    if (!l.name || !inSystem(l.system)) continue
+    const key = `${l.system}|${l.name}`
+    if (!seen.has(key)) seen.set(key, { key, label: placeLabel(l), system: l.system })
   }
   return [...seen.values()].sort((a, b) => a.system.localeCompare(b.system) || a.label.localeCompare(b.label))
 })

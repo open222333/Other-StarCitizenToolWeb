@@ -297,6 +297,7 @@ UNGUARDED_ALLOWLIST = {
     'app_starmap.home_locations',     # 可選居住地清單，刻意公開（同 storage_locations）
     # 航線規劃（玩家頁「航線」分頁）：公開星圖座標與艦船量子參數，唯讀計算
     'app_starmap.nav_places',
+    'app_starmap.nav_map',
     'app_starmap.nav_ships',
     'app_starmap.nav_quantum_drives',
     'app_starmap.nav_route',

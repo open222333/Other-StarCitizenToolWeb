@@ -5,7 +5,8 @@
     "格式：domain → id → {en, zh-TW}，en 省略時就是 id 本身。",
     "只放翻譯包真的沒有的條目——翻譯包有的一律以翻譯包為準，不要在這裡覆蓋。",
     "item_type_override：遊戲翻譯包有、但想改成別的名稱的物品類型（例如 Shield 翻譯包是「護盾生成器」→「護盾」），查物品類型時比翻譯包優先。",
-    "item_event：物品的限定取得來源（Wiki event_source：活動、訂閱者、IAE…），翻譯包沒有活動名稱；奠基節、瓦拉節沿用翻譯包的叫法。"
+    "item_event：物品的限定取得來源（Wiki event_source：活動、訂閱者、IAE…），翻譯包沒有活動名稱；奠基節、瓦拉節沿用翻譯包的叫法。",
+    "location：地點名稱；翻譯包有中文但英文名稱對不到的（Aaron Halo 的 key 是 AaronHalo），沿用翻譯包的叫法。"
   ],
   "blueprint_type": {
     "Cargo": {
@@ -600,6 +601,11 @@
     },
     "WeaponDefensive": {
       "zh-TW": "反制"
+    }
+  },
+  "location": {
+    "Aaron Halo": {
+      "zh-TW": "亞倫環"
     }
   },
   "item_event": {
