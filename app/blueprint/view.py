@@ -17,11 +17,12 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 
-from app._holders import holder_args, split_mine
+from app._holders import holder_args, saved_only, self_player_id, split_mine
 from app._shared import multi_arg, paging
 from src.models.blueprint import Blueprint as BlueprintModel
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.models.sorting import sort_args
+from src.models.follow import FOLLOWS
 from src.models.item import BlueprintMaster
 from src.models.blueprint_event import attach_unlocks, unlockable_uuids
 from src.permissions import READ_ROLES, WRITE_ROLES, admin_api, viewer_sees_hidden, visibility_arg, public_api
@@ -138,19 +139,8 @@ def delete_blueprint(blueprint_id):
 
 def _my_registered_uuids() -> set:
     """玩家 token：這個玩家已登記的主檔 uuid；不是玩家 token（後台）回空集合。"""
-    from flask_jwt_extended import get_jwt, get_jwt_identity
-
-    from src.models.player import Player
-    from src.permissions import PLAYER_CLAIM
-
-    if not get_jwt().get(PLAYER_CLAIM):
-        return set()
-    identity = get_jwt_identity() or ''
-    scid = identity.split(':', 1)[1] if identity.startswith('player:') else ''
-    player = Player.find_by_star_citizen_id(scid) if scid else None
-    if not player:
-        return set()
-    return BlueprintModel.registered_uuids_for_player(str(player['_id']))
+    player_id = self_player_id()
+    return BlueprintModel.registered_uuids_for_player(player_id) if player_id else set()
 
 
 @app_blueprint.route('/master', methods=['GET'])
@@ -169,6 +159,7 @@ def list_master():
       - {in: query, name: missing_zh,  type: integer, description: "1 = 只看沒有中文名稱的"}
       - {in: query, name: has_missions, type: integer, description: "1 = 只看有任務會給的（需任務解鎖），含活動進度獎勵"}
       - {in: query, name: player_visible, type: integer, description: "後台用：1 = 只看玩家頁面顯示的、0 = 只看不顯示的（玩家 token 一律只看得到顯示的）"}
+      - {in: query, name: followed, type: integer, description: "玩家 token 用：1 = 只看自己關注的（後台 token、沒登入時忽略）"}
       - {in: query, name: unregistered, type: integer, description: "玩家 token 用：1 = 不列自己已登記的藍圖（後台 token 忽略）"}
       - {in: query, name: limit,       type: integer, default: 50, description: "最多 200"}
       - {in: query, name: offset,      type: integer, default: 0}
@@ -179,6 +170,10 @@ def list_master():
     limit, offset = paging(MAX_LIMIT)
     hide = not viewer_sees_hidden()
     sort_by, sort_dir = sort_args(request.args)
+    only_ids = saved_only('followed', FOLLOWS, 'blueprint')
+    if request.args.get('has_missions') == '1':
+        unlock = unlockable_uuids(visible_only=hide)
+        only_ids = unlock if only_ids is None else unlock & set(only_ids)
     meta: dict = {}
     rows, total = BlueprintMaster.list_all(
         limit=limit, offset=offset, sort_by=sort_by, sort_dir=sort_dir, meta=meta,
@@ -187,8 +182,7 @@ def list_master():
         exclude_available=request.args.get('available') == '0',
         query=(request.args.get('q') or '').strip(),
         missing_zh=request.args.get('missing_zh') == '1',
-        only_ids=(unlockable_uuids(visible_only=hide)
-                  if request.args.get('has_missions') == '1' else None),
+        only_ids=only_ids,
         exclude_ids=(_my_registered_uuids() if request.args.get('unregistered') == '1' else None),
         visible_only=hide,
         visibility=None if hide else visibility_arg(request.args),

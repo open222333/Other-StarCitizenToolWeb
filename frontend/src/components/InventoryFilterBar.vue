@@ -45,6 +45,7 @@
             <div class="sf-pills sf-pills--field" role="group" aria-labelledby="wh-more-l">
               <SfToggle :model-value="buyable" @update:model-value="$emit('update:buyable', $event)">只看買得到</SfToggle>
               <SfToggle :model-value="dismantlable" @update:model-value="$emit('update:dismantlable', $event)">只看可拆解</SfToggle>
+              <SavedOnlyToggle :list="wishlist" :model-value="wishlisted" @update:model-value="$emit('update:wishlisted', $event)" />
             </div>
           </div>
           <!-- 購買地點（物品資料用）：在選的星系／行星／地點買得到的物品 -->
@@ -66,6 +67,8 @@
 </template>
 
 <script setup>
+import SavedOnlyToggle from '@/components/SavedOnlyToggle.vue'
+import { wishlist } from '@/utils/myWishlist'
 import SfToggle from '@/components/SfToggle.vue'
 import { computed } from 'vue'
 import BuyAreaFilter from '@/components/BuyAreaFilter.vue'
@@ -96,6 +99,8 @@ const props = defineProps({
   buyable:     { type: Boolean, default: false },
   // 「只看可拆解」：同樣只給物品資料用
   dismantlable: { type: Boolean, default: false },
+  // 「只看願望清單」：同樣只給物品資料用
+  wishlisted: { type: Boolean, default: false },
   // 拆解材料（多選，空陣列＝不限）與選項（{ value, label }），父層查「哪些物品拆解會回收這些材料」
   dismantle:        { type: Array, default: () => [] },
   dismantleOptions: { type: Array, default: () => [] },
@@ -108,17 +113,18 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:q', 'update:types', 'update:systems', 'update:planets', 'update:locations',
-  'update:buyable', 'update:dismantle', 'update:dismantlable', 'update:buyArea'])
+  'update:buyable', 'update:dismantle', 'update:dismantlable', 'update:wishlisted', 'update:buyArea'])
 
 const active = computed(() => !!(props.q.trim() || props.types.length || props.systems.length
   || props.planets.length || props.locations.length || props.dismantle.length || buyAreaCount(props.buyArea)
-  || (props.showBuyable && (props.buyable || props.dismantlable))))
+  || (props.showBuyable && (props.buyable || props.dismantlable || props.wishlisted))))
 
 const { isPhone } = useBreakpoint()
 // 手機「篩選」按鈕上的數字：收進面板的條件有幾個在作用
 const sheetCount = computed(() => props.types.length + props.systems.length + props.planets.length
   + props.locations.length + props.dismantle.length + buyAreaCount(props.buyArea)
-  + (props.showBuyable && props.buyable ? 1 : 0) + (props.showBuyable && props.dismantlable ? 1 : 0))
+  + (props.showBuyable && props.buyable ? 1 : 0) + (props.showBuyable && props.dismantlable ? 1 : 0)
+  + (props.showBuyable && props.wishlisted ? 1 : 0))
 
 const locationNames = computed(() =>
   [...new Set([...props.rows.map(r => r.location), ...props.knownLocations].filter(Boolean))])
@@ -131,6 +137,7 @@ function clear() {
   emit('update:locations', [])
   emit('update:buyable', false)
   emit('update:dismantlable', false)
+  emit('update:wishlisted', false)
   emit('update:dismantle', [])
   emit('update:buyArea', emptyBuyArea())
 }

@@ -1,4 +1,4 @@
-<!-- 「關注」按鈕：kind＝mission（任務）／blueprint（藍圖）；其他屬性見 SavedListButton.vue -->
+<!-- 「關注」按鈕：kind 見 utils/myFollows.js；其他屬性見 SavedListButton.vue -->
 <template><SavedListButton :list="follows" /></template>
 
 <script setup>

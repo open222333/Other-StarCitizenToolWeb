@@ -13,6 +13,7 @@ import hashlib
 from flask import Blueprint, current_app, g, jsonify, make_response, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
+from app._holders import saved_only
 from app._shared import multi_arg, paging
 from app._vehicle_filter import vehicle_filter_args, vehicle_id_limits
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
@@ -30,6 +31,7 @@ from src.models.sync_schedule import (JOB_KEYS, SCHEDULE_TZ, SyncJobs, SyncSched
 from src.permissions import (READ_ROLES, WRITE_ROLES, admin_api, public_api, require_role, viewer_sees_hidden,
                              visibility_arg)
 from src.models.translation import DEFAULT_LANG
+from src.models.wishlist import WISHLIST
 from src.sync_version import VersionedTtlCache, run_ids
 from src.sc_zh import LOOKUPS, blueprint_type_names, known_location_names, manufacturer_names
 
@@ -72,6 +74,7 @@ def list_items():
       - {in: query, name: buy_only,          type: integer, description: "1＝只看其他地方都沒賣的（要有帶購買地點條件）；有帶地點時 uex_price.cheaper＝其他地方更便宜的 {buy_min, buy_at}"}
       - {in: query, name: dismantlable,      type: integer, description: "1 = 只看可拆解的物品（有藍圖且藍圖有拆解回收），每筆附 dismantle_hits（全部拆解回收）"}
       - {in: query, name: dismantle,         type: array, items: {type: string}, description: "拆解後會回收這些材料的物品（取聯集；見 /blueprint/master/dismantle-materials），每筆附 dismantle_hits"}
+      - {in: query, name: wishlisted,        type: integer, description: "玩家 token 用：1 = 只看自己願望清單裡的（後台 token、沒登入時忽略）"}
       - {in: query, name: player_visible,    type: integer, description: "後台用：1 = 只看玩家頁面顯示的、0 = 只看不顯示的"}
       - {in: query, name: with_prices,       type: integer, description: "1 = 每筆附 uex_price（最低購買價／最高收購價與地點數）"}
       - {in: query, name: sort_by,           type: string,  description: "name（預設）／type／size／grade／volume_uscu／mass／manufacturer_name／buy_min（最低購買價，有帶購買地點時是那裡的；沒有價格的排最後）／dismantle_scu（拆解回收量，要搭配 dismantle 或 dismantlable）"}
@@ -100,6 +103,9 @@ def list_items():
     if dismantlable and not dismantle:
         able = set(BlueprintMaster.dismantlable_items(visible_only=hide))
         ids = able if ids is None else ids & able
+    wished = saved_only('wishlisted', WISHLIST, 'item')
+    if wished is not None:
+        ids = set(wished) if ids is None else ids & set(wished)
     sort_by = request.args.get('sort_by', 'name')
     sort_dir = -1 if request.args.get('sort_dir') == 'desc' else 1
     # 依拆解回收量排序（所選材料的 SCU 加總；只勾「只看可拆解」時是全部拆解回收的加總）：
@@ -527,6 +533,7 @@ def list_vehicles():
       - {in: query, name: buy_only,          type: integer, description: "1＝只看其他地方都沒賣的（要有帶購買地點條件）；有帶地點時 uex_price.cheaper＝其他地方更便宜的 {buy_min, buy_at}"}
       - {in: query, name: feature,            type: array, items: {type: string}, description: "其他資料：loaner（有借用船）／cargo_grid（有貨物網格）／loadout（有配裝資料），可重複帶多個（取聯集）"}
       - {in: query, name: owned,              type: integer, description: "帶玩家 token 時：1＝只看我的艦隊有的、0＝只看沒有的（沒登入忽略）"}
+      - {in: query, name: wishlisted,        type: integer, description: "玩家 token 用：1 = 只看自己願望清單裡的（後台 token、沒登入時忽略）"}
       - {in: query, name: with_prices,        type: integer, description: "1 = 每筆附 uex_price（遊戲內最低購買價／租船價與地點數，見 src/models/uex_vehicle_price.py）"}
       - {in: query, name: usd_min,  type: number, description: "官網售價（美金）下限"}
       - {in: query, name: usd_max,  type: number, description: "官網售價（美金）上限"}
@@ -564,8 +571,9 @@ def list_vehicles():
     hide = not viewer_sees_hidden()
     visibility = None if hide else visibility_arg(request.args)
     # concept=only：只列概念／製作中的船（遊戲內數值的條件對它們沒意義，不套）
+    wished = saved_only('wishlisted', WISHLIST, 'vehicle')
     if request.args.get('concept') == 'only':
-        concepts = _concept_rows(query, manufacturer_codes, usd_range)
+        concepts = _concept_rows(query, manufacturer_codes, usd_range) if wished is None else []   # 概念船不能加進願望清單
         return jsonify({'success': True, 'data': concepts[offset:offset + limit], 'total': len(concepts),
                         'limit': limit, 'offset': offset, 'match': ''})
 
@@ -579,7 +587,7 @@ def list_vehicles():
     # 名稱搜尋規則見 src/models/name_search.py（多個關鍵字、英文比字首、中文任意位置；沒指定排序時依相符程度排）
     meta: dict = {}
     # 概念船（RSI 商店有、遊戲裡還沒有）：只在條件它們也可能符合時（沒有遊戲內數值的條件）才列
-    with_concepts = not (careers or roles or size_classes or acquire or features or owned or visibility is not None or bought is not None
+    with_concepts = wished is None and not (careers or roles or size_classes or acquire or features or owned or visibility is not None or bought is not None
                          or any(v is not None for v in (*auec_range, *rent_range, *scu_range))
                          or (types and 'ship' not in types))
     concepts = _concept_rows(query, manufacturer_codes, usd_range) if with_concepts else []
@@ -590,7 +598,7 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by='name', sort_dir=1, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought), meta=meta)
+            ids=vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought, wished), meta=meta)
         attach_prices(all_rows)
         key = PRICE_SORTS[sort_by]
         # 依美金價排序：有美金價的概念船一起排進去（其他排序概念船沒有值，接在最後）
@@ -608,7 +616,7 @@ def list_vehicles():
             manufacturer_codes=manufacturer_codes, size_classes=size_classes,
             query=query, sort_by=sort_by, sort_dir=sort_dir, types=types,
             visible_only=hide, visibility=visibility, ranges=ranges,
-            ids=vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought),
+            ids=vehicle_id_limits(acquire, auec_range, rent_range, features, owned, bought, wished),
             relevance=not request.args.get('sort_by'), meta=meta)
 
     for row in rows:

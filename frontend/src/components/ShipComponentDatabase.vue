@@ -48,6 +48,7 @@
               <div class="sf-pills sf-pills--field">
                 <SfToggle v-model="buyOnly">可購買</SfToggle>
                 <SfToggle v-model="craftOnly">可製作</SfToggle>
+                <SavedOnlyToggle v-model="wishOnly" :list="wishlist" />
               </div>
             </div>
             <!-- 尺寸／等級／分類：選項直接列出來（依目前種類有的值），可以複選；都沒選＝全部 -->
@@ -124,6 +125,9 @@
 </template>
 
 <script setup>
+import SavedOnlyToggle from '@/components/SavedOnlyToggle.vue'
+import { useSavedOnly } from '@/composables/useSavedOnly'
+import { wishlist } from '@/utils/myWishlist'
 import { zhEnLabel } from '@/utils/navFormat'
 import { filterByName } from '@/utils/nameSearch'
 import WishlistButton from '@/components/WishlistButton.vue'
@@ -170,6 +174,7 @@ const mfrs = ref([])
 // 取得方式開關：打開的都要符合（兩個都開＝兩種都行的）
 const buyOnly = ref(false)
 const craftOnly = ref(false)
+const { on: wishOnly, active: wishActive, pass: inWish } = useSavedOnly(wishlist)
 const buyOpen = ref(false)
 const buyItem = ref(null)
 function openBuy(it) {
@@ -271,7 +276,7 @@ const chipGroups = computed(() => [
   { key: 'class', label: '分類', model: classes, options: classOptions.value },
 ].filter(g => g.options.length > 1))
 const sheetCount = computed(() => sizes.value.length + grades.value.length + classes.value.length + mfrs.value.length
-  + (buyOnly.value ? 1 : 0) + (craftOnly.value ? 1 : 0))
+  + (buyOnly.value ? 1 : 0) + (craftOnly.value ? 1 : 0) + (wishActive.value ? 1 : 0))
 function clearSheet() {
   sizes.value = []
   grades.value = []
@@ -279,6 +284,7 @@ function clearSheet() {
   mfrs.value = []
   buyOnly.value = false
   craftOnly.value = false
+  wishOnly.value = false
 }
 
 // 名稱搜尋跟其他資料庫同一套（utils/nameSearch.js：空白分詞、英文比字首、中文任意位置，找不到才放寬）
@@ -286,7 +292,7 @@ const shown = computed(() => {
   const has = (sel, v) => !sel.length || sel.includes(String(v ?? ''))
   const rows = items.value.filter(it => has(sizes.value, it.size) && has(grades.value, it.grade)
     && has(classes.value, it.item_class) && has(mfrs.value, it.manufacturer)
-    && (!buyOnly.value || it.buyable) && (!craftOnly.value || it.blueprint))
+    && (!buyOnly.value || it.buyable) && (!craftOnly.value || it.blueprint) && inWish('item', it.id))
   return filterByName(rows, query.value, it => [it.name, it.name_zh, it.manufacturer, it.manufacturer_name, it.class_name]).rows
 })
 
@@ -319,12 +325,13 @@ useUrlSync(props.urlPrefix, {
     mfrs.value = urlArr(q.mf)
     buyOnly.value = urlBool(q.buy)
     craftOnly.value = urlBool(q.craft)
+    wishOnly.value = urlBool(q.wl)
     sortFromUrl(sort, q)
     pendingOpen = urlStr(q.o)
   },
   write: () => ({
     type: type.value, q: query.value.trim(), sz: sizes.value, gr: grades.value, cl: classes.value, mf: mfrs.value,
-    buy: buyOnly.value, craft: craftOnly.value, ...sortToUrl(sort), o: buyOpen.value && buyItem.value ? buyItem.value.id : '',
+    buy: buyOnly.value, craft: craftOnly.value, wl: wishOnly.value, ...sortToUrl(sort), o: buyOpen.value && buyItem.value ? buyItem.value.id : '',
   }),
 })
 </script>

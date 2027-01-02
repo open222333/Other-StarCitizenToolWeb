@@ -19,7 +19,7 @@
   後端也會再擋重複（Blueprint.bulk_create_for_player）。登記完 emit('registered') 讓父層重抓我的藍圖。
   原本獨立的「批量登記」元件已併進這裡（已刪除）。
 
-  玩家頁傳 sharedFilters（{ q, types, hasMissions, hideAvailable, unregistered }）時，名稱／類型／只看需任務解鎖
+  玩家頁傳 sharedFilters（{ q, types, hasMissions, hideAvailable, unregistered, followed }）時，名稱／類型／只看需任務解鎖
   全部改用「藍圖」分頁頂端的共用搜尋卡，這裡自己的條件卡整個不顯示；hideAvailable＝不列預設可用的
   （視同已登記，後端 available=0）；unregistered＝只顯示未登記（後端 unregistered=1 依玩家 token 排除自己已登記的，
   登記完名冊一變就重抓這一頁）。
@@ -257,6 +257,8 @@
 </template>
 
 <script setup>
+import { useSavedReload } from '@/composables/useSavedOnly'
+import { follows } from '@/utils/myFollows'
 import FollowButton from '@/components/FollowButton.vue'
 import SfChoice from '@/components/SfChoice.vue'
 import { VISIBLE_CHOICES, YES_NO_CHOICES } from '@/utils/adminChoices'
@@ -479,6 +481,8 @@ const adminUrl = props.adminUrlPrefix && !props.player && !shared.value
 // 名稱關鍵字照「字首」規則找不到、後端放寬成任意位置才找到（回應 match='loose'，見 src/models/name_search.py）
 const looseMatch = ref(false)
 
+useSavedReload(follows, () => loaded && shared.value && !!props.sharedFilters.followed, { rows, offset, limit, reload })
+
 async function reload(newOffset = 0) {
   offset.value = newOffset
   loading.value = true
@@ -493,6 +497,7 @@ async function reload(newOffset = 0) {
     has_missions: effectiveHasMissions.value ? 1 : '',
     player_visible: props.player ? '' : playerVisible.value,
     unregistered: shared.value && props.sharedFilters.unregistered ? 1 : '',
+    followed: shared.value && props.sharedFilters.followed ? 1 : '',
     ...sort.params.value,
     limit, offset: newOffset,
   })}`)

@@ -8,9 +8,10 @@ const keyOf = (kind, refId) => `${kind}:${refId}`
 /**
  * url：API（GET ?keys=1 拿 [{_id, kind, ref_id}]、POST 加入、DELETE /<id> 移出）；
  * addText／removeText：動作名稱（按鈕、訊息：「已加入願望清單：…」「取消關注失敗…」）；
- * addedText：加入後按鈕的文字；shortText：還沒加入時按鈕的文字；icon／addedIcon：圖示。
+ * addedText：加入後按鈕的文字；shortText：還沒加入時按鈕的文字；icon／addedIcon：圖示；
+ * onlyText：列表篩選開關的文字（components/SavedOnlyToggle.vue）。
  */
-export function createSavedList({ url, addText, removeText, shortText, addedText, icon, addedIcon }) {
+export function createSavedList({ url, addText, removeText, shortText, addedText, onlyText, icon, addedIcon }) {
   /** `${kind}:${ref_id}` → 清單那一筆的 _id */
   const map = ref(new Map())
   const loaded = ref(false)
@@ -37,7 +38,7 @@ export function createSavedList({ url, addText, removeText, shortText, addedText
   }
 
   return {
-    addText, removeText, shortText, addedText, icon, addedIcon, setRows,
+    addText, removeText, shortText, addedText, onlyText, icon, addedIcon, setRows,
     entryId: (kind, refId) => map.value.get(keyOf(kind, refId)) || '',
     clear() {
       map.value = new Map()

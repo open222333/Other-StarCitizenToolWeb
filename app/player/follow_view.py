@@ -1,4 +1,4 @@
-"""關注（任務、藍圖）：/player/follows*，見 src/models/follow.py。
+"""關注（任務、藍圖、勢力、維克洛、礦物、商品）：/player/follows*，見 src/models/follow.py。
 
 路由掛在同一個 Blueprint `app_player` 上（由 view.py 最後面 import 進來註冊），只能動自己的資料。
 """
@@ -15,7 +15,7 @@ from app.player.view import app_player, player_required, _self_player_doc  # noq
 @app_player.route('/follows', methods=['GET'])
 @player_required
 def list_my_follows():
-    """自己關注的任務、藍圖。
+    """自己關注的項目。
     ---
     tags: [Player]
     security:
@@ -35,7 +35,7 @@ def list_my_follows():
 @player_required
 @limiter.limit('60 per minute')
 def add_my_follow():
-    """關注一個任務或一張藍圖。
+    """關注一個項目。
     ---
     tags: [Player]
     security:
@@ -46,8 +46,8 @@ def add_my_follow():
         schema:
           required: [kind, ref_id]
           properties:
-            kind:   {type: string, enum: [mission, blueprint]}
-            ref_id: {type: string, description: "任務／藍圖 uuid"}
+            kind:   {type: string, enum: [mission, blueprint, faction, wikelo, mineral, commodity]}
+            ref_id: {type: string, description: "那一種主檔的 id（礦物是 resource_key、商品是 UEX 商品 id）"}
     responses:
       201:
         description: "成功：data＝{_id, kind, ref_id}"

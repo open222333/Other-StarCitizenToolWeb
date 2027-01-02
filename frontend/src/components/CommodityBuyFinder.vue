@@ -41,6 +41,7 @@
               label="類別" placeholder="全部" block searchable />
           </div>
           <LocationAreaFilter v-model:systems="systems" v-model:planets="planets" v-model:locations="places" :areas="areas" />
+          <SavedOnlyFilter v-model:wish="wishOnly" v-model:follow="followOnly" class="col-12 col-md-4" />
           <BuyOnlyToggle v-if="mode === 'area' && areaPicked.length" v-model="onlyHere" class="col-12 col-md-4" />
           </SfFilterSheet>
         </div>
@@ -55,6 +56,7 @@
               {{ commodityZh(c.name) || c.name }}<i class="bi bi-x-lg ms-1"></i>
             </button>
             <WishlistButton kind="commodity" :ref-id="c.id" :name="commodityZh(c.name) || c.name" icon />
+            <FollowButton kind="commodity" :ref-id="c.id" :name="commodityZh(c.name) || c.name" icon />
           </span>
         </div>
 
@@ -125,6 +127,7 @@
               <span class="text-muted">庫存 {{ fmtScu(item.scu_buy) }}<template v-if="uexStatusLabel(item.status_buy)">（{{ uexStatusLabel(item.status_buy) }}）</template></span>
               <span class="sf-tree-meta">更新 {{ fmtUexTime(item.date_modified) }}</span>
               <WishlistButton kind="commodity" :ref-id="item.id" :name="commodityZh(item.name) || item.name" icon />
+              <FollowButton kind="commodity" :ref-id="item.id" :name="commodityZh(item.name) || item.name" icon />
             </div>
           </div>
         </div>
@@ -183,6 +186,11 @@
 </template>
 
 <script setup>
+import SavedOnlyFilter from '@/components/SavedOnlyFilter.vue'
+import { useSavedOnly } from '@/composables/useSavedOnly'
+import { wishlist } from '@/utils/myWishlist'
+import { follows } from '@/utils/myFollows'
+import FollowButton from '@/components/FollowButton.vue'
 import { getJson } from '@/utils/getJson'
 import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -229,17 +237,19 @@ const planets = ref([])
 const places = ref([])
 /** 只有這裡買得到（依地點看商品）：其他地方也有賣的商品不列 */
 const onlyHere = ref(false)
+const { on: wishOnly, active: wishActive, pass: inWish } = useSavedOnly(wishlist)
+const { on: followOnly, active: followActive, pass: inFollow } = useSavedOnly(follows)
 /** 交易終端分布（[{system, planet, place}]，/player/commodities/buyable 的 areas），三段篩選的選項 */
 const areas = ref([])
 /** 勾選的商品 id（依勾選順序，結果裡每個終端的商品也照這個順序） */
 const selected = ref([])
 const selectedSet = computed(() => new Set(selected.value))
 const hasAnyFilter = computed(() => !!(nameQuery.value.trim() || kinds.value.length || areaPicked.value.length
-  || selected.value.length))
+  || selected.value.length || wishActive.value || followActive.value))
 /** 名稱／類別條件（依地點看商品時篩每個終端的商品） */
 function matchesCommodity(c) {
   const q = nameQuery.value.trim().toLowerCase()
-  return (!kinds.value.length || kinds.value.includes(c.kind))
+  return inWish('commodity', c.id) && inFollow('commodity', c.id) && (!kinds.value.length || kinds.value.includes(c.kind))
     && (!q || [c.name, c.code, commodityZh(c.name)].some(t => (t || '').toLowerCase().includes(q)))
 }
 const areaPicked = computed(() => [...systems.value, ...planets.value, ...places.value])
@@ -267,6 +277,7 @@ function toggle(id, checked) {
 
 /** 手機「篩選」面板裡的條件數（名稱以外） */
 const sheetCount = computed(() => kinds.value.length + areaPicked.value.length
+  + (wishActive.value ? 1 : 0) + (followActive.value ? 1 : 0)
   + (mode.value === 'area' && areaPicked.value.length && onlyHere.value ? 1 : 0))
 function clearSheet() {
   kinds.value = []
@@ -274,6 +285,8 @@ function clearSheet() {
   planets.value = []
   places.value = []
   onlyHere.value = false
+  wishOnly.value = false
+  followOnly.value = false
 }
 
 function clearAll() {
@@ -283,6 +296,8 @@ function clearAll() {
   planets.value = []
   places.value = []
   onlyHere.value = false
+  wishOnly.value = false
+  followOnly.value = false
   selected.value = []
 }
 
@@ -432,11 +447,13 @@ useUrlSync(props.urlPrefix, {
     planets.value = urlArr(q.pl)
     places.value = urlArr(q.pc)
     onlyHere.value = urlBool(q.bo)
+    wishOnly.value = urlBool(q.wl)
+    followOnly.value = urlBool(q.fo)
     selected.value = urlArr(q.c).slice(0, maxSelected)
   },
   write: () => ({ m: mode.value === 'area' ? 'area' : '', q: nameQuery.value.trim(), k: kinds.value, sys: systems.value, pl: planets.value, pc: places.value,
     bo: mode.value === 'area' && areaPicked.value.length > 0 && onlyHere.value,
-    c: selected.value }),
+    wl: wishOnly.value, fo: followOnly.value, c: selected.value }),
 })
 </script>
 

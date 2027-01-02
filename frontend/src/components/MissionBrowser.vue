@@ -116,6 +116,8 @@ import { useTableSort } from '@/composables/useTableSort'
 import { useListUrl } from '@/composables/useUrlSync'
 import { factionLabel, missionFlags, rewardLabel } from '@/utils/mission'
 import MissionDetail from '@/components/MissionDetail.vue'
+import { useSavedReload } from '@/composables/useSavedOnly'
+import { follows } from '@/utils/myFollows'
 import { missionPool, registeredInPool } from '@/utils/missionBlueprints'
 import { loadTranslations } from '@/utils/translations'
 import { scrollToListTop } from '@/utils/scrollAnchor'
@@ -128,7 +130,7 @@ const props = defineProps({
   fetcher: { type: Function, required: true },
   /** 分頁第一次變成可見才載入 */
   active: { type: Boolean, default: true },
-  /** 共用搜尋卡的條件 { q, scopes, systems, factions, legality, release, hasBlueprints } */
+  /** 共用搜尋卡的條件 { q, scopes, systems, factions, legality, release, hasBlueprints, followed } */
   filters: { type: Object, required: true },
   /** 我的藍圖的 blueprint_uuid（預設可用的視同已登記） */
   registeredUuids: { type: Array, default: () => [] },
@@ -206,6 +208,7 @@ async function reload(newOffset = 0) {
     released: f.release || '',
     has_blueprints: f.hasBlueprints ? 1 : '',
     has_reward: f.hasReward ? 1 : '',
+    followed: f.followed ? 1 : '',
     rep_scope: f.repScopes || [],
     standing: f.standings || [],
     rep_min: f.rep?.min ?? '',
@@ -253,6 +256,7 @@ watch(() => props.filters, () => {
   timer = setTimeout(() => reload(0), 300)
 }, { deep: true })
 onBeforeUnmount(() => clearTimeout(timer))
+useSavedReload(follows, () => loaded && !!props.filters.followed, { rows, offset, limit, reload })
 
 // 上一頁／下一頁：載入後把列表頂端捲回畫面（見 utils/scrollAnchor.js）
 const rootEl = ref(null)

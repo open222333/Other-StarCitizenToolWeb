@@ -246,6 +246,8 @@
 </template>
 
 <script setup>
+import { useSavedReload } from '@/composables/useSavedOnly'
+import { wishlist } from '@/utils/myWishlist'
 import BuyPlace from '@/components/BuyPlace.vue'
 import { buyAreaParams } from '@/utils/buyArea'
 import MfrTag from '@/components/MfrTag.vue'
@@ -471,6 +473,7 @@ async function reload(nextOffset = 0) {
   ;(f.features || []).forEach(v => params.append('feature', v))
   for (const [k, vs] of Object.entries(buyAreaParams(f.buyArea))) vs.forEach(v => params.append(k, v))
   if (f.owned) params.set('owned', f.owned)
+  if (f.wishlisted) params.set('wishlisted', '1')
   if (f.conceptOnly) params.set('concept', 'only')
   for (const [k, v] of Object.entries(vehicleRangeParams(f))) params.set(k, v)
   for (const [k, v] of Object.entries(sort.params.value)) params.set(k, v)
@@ -508,6 +511,8 @@ watch(() => props.filters, () => {
   timer = setTimeout(() => reload(0), 300)
 }, { deep: true })
 onBeforeUnmount(() => { clearTimeout(timer) })
+
+useSavedReload(wishlist, () => loaded && !!props.filters?.wishlisted, { rows, offset, limit, reload })
 
 defineExpose({ refresh: () => { if (loaded) reload(offset.value) } })
 

@@ -55,9 +55,15 @@ export function useMyBlueprintList($p) {
   // 資料庫 › 藍圖：同一張搜尋卡，但是列全部藍圖（含預設可用的、已登記的）；
   // 登入後多一個自己的「只顯示未登記」（預設不勾，跟登記視窗那個分開記）
   const itemsBpUnregisteredOnly = ref(false)
+  // 資料庫 › 藍圖的「只看關注」；打開時順便關掉「只看需任務解鎖」，關注的才不會被藏起來
+  const itemsBpFollowed = ref(false)
+  function setItemsBpFollowed(on) {
+    itemsBpFollowed.value = on
+    if (on) bpHasMissionsOnly.value = false
+  }
   const itemsBpUnregShown = computed(() => !$p.isGuest.value && $p.itemsBpActive.value && !$p.bpDataOpen.value)
   const itemsBpFilters = computed(() => ({ ...bpFilters.value, hideAvailable: false,
-    unregistered: !$p.isGuest.value && itemsBpUnregisteredOnly.value }))
+    unregistered: !$p.isGuest.value && itemsBpUnregisteredOnly.value, followed: !$p.isGuest.value && itemsBpFollowed.value }))
   // 藍圖、艦隊的共用搜尋卡要移到哪裡：登記視窗開著就進視窗，在「資料庫 › 藍圖／艦船」就進那裡
   const bpCardTarget = computed(() => ($p.bpDataOpen.value ? '#bp-modal-filters' : $p.itemsBpActive.value ? '#items-bp-filters' : null))
   const fleetCardTarget = computed(() => ($p.fleetDataOpen.value ? '#fleet-modal-filters' : $p.itemsVehActive.value ? '#items-veh-filters' : null))
@@ -68,14 +74,14 @@ export function useMyBlueprintList($p) {
   // 手機「篩選」按鈕上的數字：收進面板的條件有幾個在作用
   const bpSheetCount = computed(() => myBpTypes.value.length + (bpHasMissionsOnly.value ? 1 : 0)
     + ($p.bpDataOpen.value && bpUnregisteredOnly.value ? 1 : 0)
-    + (itemsBpUnregShown.value && itemsBpUnregisteredOnly.value ? 1 : 0))
+    + (itemsBpUnregShown.value && itemsBpUnregisteredOnly.value ? 1 : 0) + (itemsBpUnregShown.value && itemsBpFollowed.value ? 1 : 0))
   const bpFilterActive = computed(() => !!(bpFilters.value.q || myBpTypes.value.length || bpHasMissionsOnly.value
-    || (itemsBpUnregShown.value && itemsBpUnregisteredOnly.value)))
+    || (itemsBpUnregShown.value && (itemsBpUnregisteredOnly.value || itemsBpFollowed.value))))
   function clearBpFilter() {
     bpFilterQuery.value = ''
     myBpTypes.value = []
     bpHasMissionsOnly.value = false
-    if (itemsBpUnregShown.value) itemsBpUnregisteredOnly.value = false
+    if (itemsBpUnregShown.value) { itemsBpUnregisteredOnly.value = false; itemsBpFollowed.value = false }
   }
 
   // 我的藍圖：預設可用的不列
@@ -186,6 +192,8 @@ export function useMyBlueprintList($p) {
     bpHasMissionsOnly,
     bpUnregisteredOnly,
     itemsBpUnregisteredOnly,
+    itemsBpFollowed,
+    setItemsBpFollowed,
     itemsBpUnregShown,
     itemsBpFilters,
     bpCardTarget,

@@ -90,6 +90,7 @@
                 <span class="form-label small mb-1 d-none d-md-block" aria-hidden="true">&nbsp;</span>
                 <div class="sf-pills sf-pills--field">
                   <SfToggle v-model="myFleetConceptOnly">只顯示概念船</SfToggle>
+                  <SavedOnlyToggle :list="wishlist" :model-value="myFleetWished" @update:model-value="setFleetWished" />
                 </div>
               </div>
               <!-- 購買地點：遊戲幣在選的星系／行星／地點買得到的 -->
@@ -335,6 +336,8 @@
 </template>
 
 <script setup>
+import SavedOnlyToggle from '@/components/SavedOnlyToggle.vue'
+import { wishlist } from '@/utils/myWishlist'
 import BuyPlace from '@/components/BuyPlace.vue'
 import FleetPriceTotals from '@/components/FleetPriceTotals.vue'
 import { computed, inject, ref } from 'vue'
@@ -374,7 +377,7 @@ const {
 } = inject('myBlueprints')
 const {
   loadFleet, myFleetQuery, fleetSheetCount, clearMyFleetFilters, myFleetTypes, myFleetTypeOptions,
-  myFleetAcquire, myFleetFeatures, myFleetBuy, fleetOwnedModel, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
+  myFleetAcquire, myFleetFeatures, myFleetBuy, fleetOwnedModel, myFleetTags, fleetTagOptions, fleetTagSummary, myFleetConceptOnly, myFleetWished, setFleetWished, myFleetSizes, myFleetSizeOptions, myFleetMfrs, myFleetMfrOptions,
   myFleetRoles, myFleetRoleOptions, myFleetRange, fleet, myFleetHasFilter,
   filteredFleet, filteredFleetShipCount, fleetScuOf, fleetUsdLabel, fleetShipCount, loadingFleet,
   fleetLoaded, myFleetSort, fleetUnitLoadouts, openFleetEdit, openMyFleet, toggleMyFleet, removeFleet,

@@ -3,5 +3,5 @@ import { createSavedList } from './savedList'
 
 export const wishlist = createSavedList({
   url: '/player/wishlist', addText: '加入願望清單', removeText: '移出願望清單',
-  shortText: '願望清單', addedText: '已在願望清單', icon: 'bi-bookmark-plus', addedIcon: 'bi-star-fill',
+  shortText: '願望清單', addedText: '已在願望清單', onlyText: '只看願望清單', icon: 'bi-bookmark-plus', addedIcon: 'bi-star-fill',
 })

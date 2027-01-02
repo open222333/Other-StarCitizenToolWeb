@@ -68,14 +68,17 @@ class Mission:
                 faction_uuids=None, legality=None, released: str = '', has_blueprints: bool = False, has_reward: bool = False,
                 missing_zh: bool = False, mission_id: str = '', blueprint_uuid: str = '',
                 rep_scopes=None, rep_min=None, rep_max=None, standings=None, contract_scopes=None, guilds=None,
-                visible_only: bool = False, visibility=None) -> dict:
+                only_ids=None, visible_only: bool = False, visibility=None) -> dict:
         """rep_scopes＝完成後給的聲望種類（reputation_gained.scope，多選）；rep_min／rep_max＝得到的聲望數量
         （reputation_gained 裡有一筆落在範圍內，有選種類時要同一筆）；standings＝聲望門檻（min_standing_name，
-        多選，STANDING_NONE＝沒有門檻）；contract_scopes／guilds＝任務板的合約範圍、公會（faction uuid），多選。"""
+        多選，STANDING_NONE＝沒有門檻）；contract_scopes／guilds＝任務板的合約範圍、公會（faction uuid），多選；
+        only_ids 不是 None 時只列這些 uuid（「只看關注」）。"""
         filt: dict = {'is_current': True}
         add_visibility_filter(filt, visible_only=visible_only, visibility=visibility)
         if (mission_id or '').strip():
             filt['_id'] = mission_id.strip()
+        elif only_ids is not None:
+            filt['_id'] = _in(list(only_ids))
         scopes = _clean_list(reward_scopes)
         if scopes:
             filt['reward_scope'] = _in(scopes)

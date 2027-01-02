@@ -466,7 +466,7 @@
     <div v-show="activeTab === 'items' && activeSub === 'data'" id="panel-items-data" class="sf-split">
       <InventoryFilterBar :rows="[]" :show-locations="false" show-buyable :type-options="itemTypeTreeOpts"
         v-model:q="itemDataFilter.q" v-model:types="itemDataFilter.types" v-model:buyable="itemDataFilter.buyable"
-        v-model:dismantlable="itemDataFilter.dismantlable" v-model:dismantle="itemDataFilter.dismantle"
+        v-model:dismantlable="itemDataFilter.dismantlable" v-model:dismantle="itemDataFilter.dismantle" v-model:wishlisted="itemDataFilter.wishlisted"
         v-model:buy-area="itemDataFilter.buyArea" :buy-areas="itemBuyAreas" :dismantle-options="dismantleOptions" />
       <ItemDataBrowser v-if="paneOnce('data')" url-prefix="di_" :fetcher="playerAuth.playerFetch" :filters="itemDataFilters"
         :active="activeTab === 'items' && activeSub === 'data'" />
@@ -597,6 +597,7 @@
               <div class="sf-pills sf-pills--field" role="group" aria-labelledby="ms-filter-more-l">
                 <SfToggle v-model="msFilter.hasBlueprints">只看有藍圖</SfToggle>
                 <SfToggle v-model="msFilter.hasReward">只看固定報酬</SfToggle>
+                <SavedOnlyToggle :list="follows" :model-value="msFilter.followed" @update:model-value="setMsFollowed" />
               </div>
             </div>
           </SfFilterSheet>
@@ -614,7 +615,7 @@
 
     <MyFleetPane v-if="paneOnce('fleet') || paneOnce('vehicles')" />
     <MyWishlistPane v-if="!isGuest && paneOnce('wishlist')" />
-    <MyFollowsPane v-if="!isGuest && paneOnce('follows')" :registered-uuids="myBlueprintUuids" @registered="onBulkRegistered" />
+    <MyFollowsPane v-if="!isGuest && paneOnce('follows')" :inventory="myInventory" :registered-uuids="myBlueprintUuids" @registered="onBulkRegistered" />
 
     <!-- ══════════ 礦物參考查詢 ══════════ -->
 
@@ -743,6 +744,7 @@ import { toast } from '@/utils/toast'
 import { passwordMismatch, passwordTooShort } from '@/utils/fieldCheck'
 import { clearMyBlueprints } from '@/utils/myBlueprints'
 import { follows } from '@/utils/myFollows'
+import SavedOnlyToggle from '@/components/SavedOnlyToggle.vue'
 import { wishlist } from '@/utils/myWishlist'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import NewsBoard from '@/components/NewsBoard.vue'
@@ -835,7 +837,7 @@ const {
 // 我的藍圖（名冊、共用搜尋條件、批量登記後重新載入、配方展開、刪除；composables/useMyBlueprintList.js）
 const myBlueprintState = useMyBlueprintList({ get playerAuth() { return playerAuth }, get isGuest() { return isGuest }, get itemsBpActive() { return itemsBpActive }, get bpDataOpen() { return bpDataOpen }, get fleetDataOpen() { return fleetDataOpen }, get itemsVehActive() { return itemsVehActive }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  myBlueprintUuids, onBulkRegistered, focusBlueprint, bpFilterQuery, myBpTypes, dismantleMaterials, dismantleOptions, loadDismantleMaterials, bpHasMissionsOnly, itemsBpUnregisteredOnly, itemsBpFilters, bpFilters, loadBlueprints, bpQuality
+  myBlueprintUuids, onBulkRegistered, focusBlueprint, bpFilterQuery, myBpTypes, dismantleMaterials, dismantleOptions, loadDismantleMaterials, bpHasMissionsOnly, itemsBpUnregisteredOnly, itemsBpFollowed, itemsBpFilters, bpFilters, loadBlueprints, bpQuality
 } = myBlueprintState
 // 品質試算視窗（延遲載入）：範本的 v-if／ref 要用頂層變數
 const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQualityInst } = bpQuality
@@ -844,7 +846,7 @@ const { component: BlueprintQualityModal, mounted: bpQualityMounted, inst: bpQua
 // 艦隊（我的艦隊、共用搜尋條件、編輯視窗、配件網址；composables/useMyFleet.js）
 const myFleetState = useMyFleet({ get itemsVehActive() { return itemsVehActive }, get fleetDataOpen() { return fleetDataOpen }, get isGuest() { return isGuest }, get vehicleFacets() { return vehicleFacets }, get vehicleSizeOptions() { return vehicleSizeOptions }, get manufacturerOptions() { return manufacturerOptions }, get playerAuth() { return playerAuth }, get deletingKey() { return deletingKey }, get confirmDeleteKey() { return confirmDeleteKey } })
 const {
-  fleet, fleetLoaded, fleetTagsPerUnit, fleetTagMaxLen, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetBuy, myFleetConceptOnly, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, auecOptions, setAuecTerminal, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
+  fleet, fleetLoaded, fleetTagsPerUnit, fleetTagMaxLen, fleetMaxQuantity, savingFleetId, fleetVehicleUuids, myFleetQuery, myFleetAcquire, myFleetBuy, myFleetConceptOnly, myFleetWished, myFleetOwned, myFleetTypes, myFleetSizes, myFleetMfrs, myFleetRoles, myFleetRange, fleetFilters, clearMyFleetFilters, loadFleet, updateFleetQuantity, setFleetQuantity, removeFleetUnit, fleetEditRow, fleetEditOpen, saveUnitNameFromInput, saveUnitName, auecOptions, setAuecTerminal, fleetTagOptions, tagDraft, toggleUnitTag, addUnitTag, loadoutEditId, loadoutDraft, toggleLoadoutEdit, saveLoadouts, onFleetImported
 } = myFleetState
 
 
@@ -1055,7 +1057,7 @@ const itemsVehActive = computed(() => activeTab.value === 'items' && activeSub.v
 // 「從別頁跳過來找這艘」（?find=）寫入之前先換好，那些照常蓋上去
 let otherFleetFilters = null
 const fleetFilterSnapshot = () => JSON.parse(JSON.stringify({
-  q: myFleetQuery.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, t: myFleetTypes.value,
+  q: myFleetQuery.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, wl: myFleetWished.value, t: myFleetTypes.value,
   sz: myFleetSizes.value, mf: myFleetMfrs.value, rl: myFleetRoles.value, range: myFleetRange, buy: myFleetBuy.value,
 }))
 watch(itemsVehActive, () => {
@@ -1066,6 +1068,7 @@ watch(itemsVehActive, () => {
   myFleetQuery.value = next.q
   myFleetAcquire.value = next.acq
   myFleetConceptOnly.value = next.concept
+  myFleetWished.value = next.wl
   myFleetTypes.value = next.t
   myFleetSizes.value = next.sz
   myFleetMfrs.value = next.mf
@@ -1511,12 +1514,12 @@ async function loadBlueprintOutputTypes() {
 }
 
 // 物品資料分頁自己的搜尋條件（名稱、類型、只看買得到、只看可拆解、拆解材料）
-const itemDataFilter = reactive({ q: '', types: [], buyable: false, dismantlable: false, dismantle: [],
+const itemDataFilter = reactive({ q: '', types: [], buyable: false, dismantlable: false, dismantle: [], wishlisted: false,
   buyArea: emptyBuyArea() })
 const itemDataFilters = computed(() => ({
   q: itemDataFilter.q.trim(), types: itemDataFilter.types, buyable: itemDataFilter.buyable,
   dismantlable: itemDataFilter.dismantlable, dismantle: itemDataFilter.dismantle,
-  buyArea: itemDataFilter.buyArea }))
+  wishlisted: !isGuest.value && itemDataFilter.wishlisted, buyArea: itemDataFilter.buyArea }))
 // 購買地點的選項：買得到物品的星系／行星／地點
 const itemBuyAreas = ref([])
 async function loadItemBuyAreas() {
@@ -1634,7 +1637,7 @@ function openFactionRep(f) {
   factionRepOpen.value = true
 }
 const MS_LEGALITY_OPTIONS = [{ value: 'legal', label: '合法' }, { value: 'illegal', label: '違法' }]
-const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], release: '', contractScopes: [], guilds: [], hasBlueprints: true, hasReward: false,
+const msFilter = reactive({ q: '', scopes: [], systems: [], factions: [], legality: [], release: '', contractScopes: [], guilds: [], hasBlueprints: true, hasReward: false, followed: false,
   repScopes: [], standings: [], rep: { min: '', max: '' } })
 const msFacets = ref(withFacetDefaults())
 // 聲望篩選：種類、門檻（選了勢力時只列那幾個勢力有的）、得到的聲望範圍（utils/missionRepFilter.js，後台任務資料庫共用）
@@ -1659,12 +1662,17 @@ const msContractScopeOptions = computed(() => contractScopeOptions(msFacets.valu
 const msGuildOptions = computed(() => guildOptions(msFacets.value))
 const msSystemOptions = computed(() => msFacets.value.star_systems.map(s => zhOption('location', s)))
 const msSheetCount = computed(() => msFilter.scopes.length + msFilter.systems.length + msFilter.factions.length
-  + msFilter.contractScopes.length + msFilter.guilds.length + msFilter.legality.length + (msFilter.release ? 1 : 0) + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0)
+  + msFilter.contractScopes.length + msFilter.guilds.length + msFilter.legality.length + (msFilter.release ? 1 : 0) + (msFilter.hasBlueprints ? 1 : 0) + (msFilter.hasReward ? 1 : 0) + (msFilter.followed ? 1 : 0)
   + msFilter.repScopes.length + msFilter.standings.length + (msFilter.rep.min !== '' || msFilter.rep.max !== '' ? 1 : 0))
 const msFilterActive = computed(() => !!msFilter.q.trim() || msSheetCount.value > 0)
 function clearMsFilter() {
-  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], release: '', contractScopes: [], guilds: [], hasBlueprints: false, hasReward: false,
+  Object.assign(msFilter, { q: '', scopes: [], systems: [], factions: [], legality: [], release: '', contractScopes: [], guilds: [], hasBlueprints: false, hasReward: false, followed: false,
     repScopes: [], standings: [], rep: { min: '', max: '' } })
+}
+/** 打開「只看關注」時順便關掉預設的「只看有藍圖」，不然關注了但沒有藍圖的任務會被藏起來 */
+function setMsFollowed(on) {
+  msFilter.followed = on
+  if (on) msFilter.hasBlueprints = false
 }
 let msFacetsLoaded = false
 watch(activePane, async (tab) => {
@@ -1822,10 +1830,11 @@ useUrlSync('di_', {
     itemDataFilter.buyable = urlBool(q.buy)
     itemDataFilter.dismantlable = urlBool(q.dl)
     itemDataFilter.dismantle = urlArr(q.dm)
+    itemDataFilter.wishlisted = !isGuest.value && urlBool(q.wl)
     itemDataFilter.buyArea = buyAreaFromUrl(q, urlArr)
   },
   write: () => ({ q: itemDataFilter.q.trim(), t: itemDataFilter.types, buy: itemDataFilter.buyable,
-    dl: itemDataFilter.dismantlable, dm: itemDataFilter.dismantle,
+    dl: itemDataFilter.dismantlable, dm: itemDataFilter.dismantle, wl: itemDataFilter.wishlisted,
     ...buyAreaToUrl(itemDataFilter.buyArea) }),
 })
 useUrlSync('db_', {
@@ -1835,9 +1844,10 @@ useUrlSync('db_', {
     myBpTypes.value = urlArr(q.t)
     bpHasMissionsOnly.value = urlBool(q.mis, true)
     itemsBpUnregisteredOnly.value = urlBool(q.unreg)
+    itemsBpFollowed.value = !isGuest.value && urlBool(q.fo)
   },
   write: () => ({ q: bpFilterQuery.value.trim(), t: myBpTypes.value, mis: boolOff(bpHasMissionsOnly.value, true),
-    unreg: itemsBpUnregisteredOnly.value }),
+    unreg: itemsBpUnregisteredOnly.value, fo: itemsBpFollowed.value }),
 })
 useUrlSync('dv_', {
   active: () => itemsVehActive.value,
@@ -1849,6 +1859,7 @@ useUrlSync('dv_', {
     myFleetRoles.value = urlArr(q.rl)
     myFleetAcquire.value = urlArr(q.acq)
     myFleetConceptOnly.value = urlBool(q.concept)
+    myFleetWished.value = !isGuest.value && urlBool(q.wl)
     myFleetBuy.value = buyAreaFromUrl(q, urlArr)
     // 持有：預設「未擁有」不寫進網址；own=all＝不限
     myFleetOwned.value = q.own === 'all' ? '' : (['0', '1'].includes(q.own) ? q.own : '0')
@@ -1858,7 +1869,7 @@ useUrlSync('dv_', {
   },
   write: () => ({
     q: myFleetQuery.value.trim(), t: myFleetTypes.value, sz: myFleetSizes.value, mf: myFleetMfrs.value,
-    rl: myFleetRoles.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, cur: myFleetRange.priceOn,
+    rl: myFleetRoles.value, acq: myFleetAcquire.value, concept: myFleetConceptOnly.value, wl: myFleetWished.value, cur: myFleetRange.priceOn,
     ...buyAreaToUrl(myFleetBuy.value),
     own: myFleetOwned.value === '0' ? '' : (myFleetOwned.value || 'all'),
     ...Object.fromEntries(myFleetRange.priceOn.map(k => [`p_${k}`, rangeOut(myFleetRange.price[k])])),
@@ -1871,14 +1882,14 @@ useUrlSync('dm_', {
     Object.assign(msFilter, {
       q: urlStr(q.q), scopes: urlArr(q.t), systems: urlArr(q.sys), factions: urlArr(q.fac), legality: urlArr(q.legal),
       release: releaseFromUrl(q.rel), contractScopes: urlArr(q.cs), guilds: urlArr(q.gd),
-      hasBlueprints: urlBool(q.bp, true), hasReward: urlBool(q.reward), repScopes: urlArr(q.rs), standings: urlArr(q.st),
+      hasBlueprints: urlBool(q.bp, true), hasReward: urlBool(q.reward), followed: !isGuest.value && urlBool(q.fo), repScopes: urlArr(q.rs), standings: urlArr(q.st),
       rep: q.rep ? rangeIn(q.rep) : { min: '', max: '' },
     })
   },
   write: () => ({
     q: msFilter.q.trim(), t: msFilter.scopes, sys: msFilter.systems, fac: msFilter.factions, legal: msFilter.legality, rel: msFilter.release,
     cs: msFilter.contractScopes, gd: msFilter.guilds,
-    bp: boolOff(msFilter.hasBlueprints, true), reward: msFilter.hasReward, rs: msFilter.repScopes, st: msFilter.standings,
+    bp: boolOff(msFilter.hasBlueprints, true), reward: msFilter.hasReward, fo: msFilter.followed, rs: msFilter.repScopes, st: msFilter.standings,
     rep: rangeOut(msFilter.rep),
   }),
 })

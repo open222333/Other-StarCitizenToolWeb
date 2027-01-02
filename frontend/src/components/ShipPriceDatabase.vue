@@ -27,6 +27,7 @@
               <label class="form-label small mb-1" for="spd-msrp">標準價</label>
               <SfRangeFilter id="spd-msrp" v-model="msrp" label="標準價" unit="USD" :max="3000" :presets="MSRP_PRESETS" />
             </div>
+            <SavedOnlyFilter v-model:wish="wishOnly" class="col-12 col-lg-6" />
           </SfFilterSheet>
         </div>
       </div>
@@ -109,6 +110,9 @@
 </template>
 
 <script setup>
+import SavedOnlyFilter from '@/components/SavedOnlyFilter.vue'
+import { useSavedOnly } from '@/composables/useSavedOnly'
+import { wishlist } from '@/utils/myWishlist'
 import VehicleCard from '@/components/VehicleCard.vue'
 import VehicleCardGrid from '@/components/VehicleCardGrid.vue'
 import ViewModeToggle from '@/components/ViewModeToggle.vue'
@@ -128,7 +132,7 @@ import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
 import { useColumns } from '@/composables/useColumns'
-import { urlArr, urlStr, useUrlSync } from '@/composables/useUrlSync'
+import { urlArr, urlBool, urlStr, useUrlSync } from '@/composables/useUrlSync'
 import { AVAIL, AVAIL_ORDER, loadShipPrices, priceAttribution, priceByKey, usd } from '@/utils/shipPrices'
 import { ymd } from '@/utils/format'
 
@@ -174,6 +178,7 @@ watch(() => props.active, on => { if (on && !priceByKey.value.size && !loading.v
 const query = ref('')
 const state = ref('')          // '' 全部｜wb Warbond 販售中｜on 販售中｜off 未販售
 const avails = ref([])
+const { on: wishOnly, active: wishActive, pass: inWish } = useSavedOnly(wishlist)
 const msrp = ref({ min: '', max: '' })
 const stateOf = r => (r.warbond_now ? 'wb' : r.on_sale ? 'on' : 'off')
 const stateOptions = computed(() => [
@@ -183,11 +188,12 @@ const stateOptions = computed(() => [
 ])
 const availOptions = computed(() => AVAIL_ORDER.filter(k => rows.value.some(r => r.avail === k))
   .map(k => ({ value: k, label: AVAIL[k] })))
-const sheetCount = computed(() => (state.value ? 1 : 0) + (avails.value.length ? 1 : 0)
+const sheetCount = computed(() => (state.value ? 1 : 0) + (avails.value.length ? 1 : 0) + (wishActive.value ? 1 : 0)
   + (msrp.value.min !== '' || msrp.value.max !== '' ? 1 : 0))
 function clearSheet() {
   state.value = ''
   avails.value = []
+  wishOnly.value = false
   msrp.value = { min: '', max: '' }
 }
 
@@ -197,6 +203,7 @@ const shown = computed(() => {
   const lo = msrp.value.min === '' ? null : Number(msrp.value.min)
   const hi = msrp.value.max === '' ? null : Number(msrp.value.max)
   return rows.value.filter(r => {
+    if (!inWish('vehicle', r.vehicle_uuid)) return false
     if (words.length) {
       const hay = norm(`${r.name} ${r.name_zh || ''} ${r.manufacturer || ''}`)
       if (!words.every(w => hay.includes(w))) return false
@@ -231,11 +238,12 @@ useUrlSync(props.urlPrefix, {
     query.value = urlStr(q.q)
     state.value = urlStr(q.st)
     avails.value = urlArr(q.av)
+    wishOnly.value = urlBool(q.wl)
     msrp.value = { min: urlStr(q.min), max: urlStr(q.max) }
     if (q.s) { sort.sortKey.value = urlStr(q.s); sort.sortDir.value = urlStr(q.d) === 'desc' ? 'desc' : 'asc' }
   },
   write: () => ({
-    q: query.value.trim(), st: state.value, av: avails.value, min: msrp.value.min, max: msrp.value.max,
+    q: query.value.trim(), st: state.value, av: avails.value, wl: wishOnly.value, min: msrp.value.min, max: msrp.value.max,
     s: sort.sortKey.value, d: sort.sortKey.value ? sort.sortDir.value : '',
   }),
 })

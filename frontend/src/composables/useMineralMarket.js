@@ -12,7 +12,7 @@
 import { computed, effectScope, onScopeDispose, reactive, ref } from 'vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { getJson } from '@/utils/getJson'
-import { loadLocationZh } from '@/utils/uexCommodity'
+import { commoditySections, loadLocationZh } from '@/utils/uexCommodity'
 import { mineralBaseName } from '@/utils/miningSignature'
 
 export function useMineralMarket(fetcher) {
@@ -64,12 +64,7 @@ export function useMineralMarket(fetcher) {
   const sellOpen = reactive({})
   const sellSort = useTableSort(null, { key: 'price', dir: 'desc' })
   function sellSections(group) {
-    const u = group.uex
-    if (!u) return []
-    const out = []
-    if (u.id) out.push({ id: String(u.id), label: u.is_raw ? '原礦' : '精煉品', code: u.code })
-    if (u.raw_id && String(u.raw_id) !== String(u.id)) out.push({ id: String(u.raw_id), label: '原礦', code: u.raw_code })
-    return out.map(s => ({ ...s, loading: !Array.isArray(sellPrices[s.id]), rows: sellPrices[s.id] || [] }))
+    return commoditySections(group.uex).map(s => ({ ...s, loading: !Array.isArray(sellPrices[s.id]), rows: sellPrices[s.id] || [] }))
   }
   function sellRows(section) {
     const rows = sellSort.sortList(section.rows)

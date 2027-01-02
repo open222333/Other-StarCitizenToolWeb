@@ -44,6 +44,7 @@
               <option :value="SOURCE_FILTER">特殊取得（行動／任務／活動）</option>
             </select>
           </div>
+          <SavedOnlyFilter v-model:wish="wishOnly" v-model:follow="followOnly" class="col-12" />
         </div>
         <div v-if="hasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
           <span class="small text-muted">符合 {{ rows.length }} 種礦物</span>
@@ -116,6 +117,7 @@
                             @click="openRelated(m, 'bp')"><i class="bi bi-hammer me-1"></i>藍圖</button>
                           <button type="button" class="btn btn-sm btn-secondary text-nowrap" aria-haspopup="dialog"
                             @click="openRelated(m, 'ms')"><i class="bi bi-flag me-1"></i>任務</button>
+                          <FollowButton kind="mineral" :ref-id="m.key" :name="m.name_zh || m.name" />
                           <WishlistButton v-if="m.uex?.id" kind="commodity" :ref-id="m.uex.id" :name="m.name_zh || m.name" />
                         </template>
                       </RowActions>
@@ -196,10 +198,7 @@
         <SfModal :id="`${marketUid}-sell`" v-model:open="sellOpen" width="1000px" icon="bi bi-currency-dollar"
           :title="marketTarget ? `買賣價格 · ${marketTarget.label}` : '買賣價格'">
           <template v-if="marketTarget && sellOpen">
-            <div class="mdb-sec">收購（售價）</div>
-            <MineralSellPanel :key="`s-${marketTarget.group.resource_key}`" :market="market" :group="marketTarget.group" show-empty />
-            <div class="mdb-sec mt-3">購買</div>
-            <MineralBuyPanel :key="`b-${marketTarget.group.resource_key}`" :uex="marketTarget.group.uex" :fetcher="fetcher" :name="marketTarget.label" />
+            <MineralPricePanel :key="marketTarget.group.resource_key" :market="market" :group="marketTarget.group" :name="marketTarget.label" :fetcher="fetcher" />
           </template>
         </SfModal>
         <SfModal :id="`${marketUid}-refine`" v-model:open="refineOpen" width="1000px" icon="bi bi-hammer"
@@ -284,6 +283,11 @@
 </template>
 
 <script setup>
+import SavedOnlyFilter from '@/components/SavedOnlyFilter.vue'
+import { useSavedOnly } from '@/composables/useSavedOnly'
+import { wishlist } from '@/utils/myWishlist'
+import { follows } from '@/utils/myFollows'
+import FollowButton from '@/components/FollowButton.vue'
 import { eventText } from '@/utils/blueprintUnlock'
 import { placeLabel } from '@/utils/navFormat'
 import RowActions from '@/components/RowActions.vue'
@@ -296,8 +300,7 @@ import SfState from '@/components/SfState.vue'
 import MultiSelectFilter from '@/components/MultiSelectFilter.vue'
 import BlueprintDetailModal from '@/components/BlueprintDetailModal.vue'
 import BlueprintMissionsModal from '@/components/BlueprintMissionsModal.vue'
-import MineralBuyPanel from '@/components/MineralBuyPanel.vue'
-import MineralSellPanel from '@/components/MineralSellPanel.vue'
+import MineralPricePanel from '@/components/MineralPricePanel.vue'
 import MineralRefinePanel from '@/components/MineralRefinePanel.vue'
 import SfModal from '@/components/SfModal.vue'
 import { useMineralMarket } from '@/composables/useMineralMarket'
@@ -306,7 +309,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
-import { urlArr, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
+import { urlArr, urlBool, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
 import { blueprintTypeZh } from '@/utils/blueprintOutputType'
 import { renderMarkdown } from '@/utils/markdown'
 import { loadTranslations, translate } from '@/utils/translations'
@@ -466,6 +469,8 @@ watch(() => props.find, (v) => { if (v?.q) query.value = v.q }, { immediate: tru
 const system = ref([])
 const place = ref('')
 const method = ref('')
+const { on: wishOnly, active: wishActive, pass: inWish } = useSavedOnly(wishlist)
+const { on: followOnly, active: followActive, pass: inFollow } = useSavedOnly(follows)
 const systems = computed(() => [...new Set(locations.value.map(l => l.system).filter(Boolean))].sort())
 const systemOptions = computed(() => systems.value.map(s => ({ value: s, label: systemLabel(s) })))
 watch(systems, v => loadLocationZh(v), { immediate: true })
@@ -481,17 +486,20 @@ const placeOptions = computed(() => {
 })
 // 資料還沒載入時不判斷（分享連結帶進來的地點不能被清掉）
 watch(system, () => { if (place.value && locations.value.length && !placeOptions.value.some(p => p.key === place.value)) place.value = '' })
-const hasFilter = computed(() => !!(query.value.trim() || system.value.length || place.value || method.value))
+const hasFilter = computed(() => !!(query.value.trim() || system.value.length || place.value || method.value || wishActive.value || followActive.value))
 function clearFilters() {
   query.value = ''
   system.value = []
   place.value = ''
   method.value = ''
+  wishOnly.value = false
+  followOnly.value = false
 }
 
 const rows = computed(() => {
   const out = []
   for (const m of filterByName(minerals.value, query.value, x => [x.name, x.name_zh, x.key, x.uex_code]).rows) {
+    if (!inWish('commodity', m.uex?.id) || !inFollow('mineral', m.key)) continue
     // 「特殊取得」：只看後台補了取得方式的礦物（產地照常列）
     const bySource = method.value === SOURCE_FILTER
     if (bySource && !sources.value[m.key]) continue
@@ -615,11 +623,13 @@ useUrlSync(props.urlPrefix, {
     system.value = urlArr(q.sys)
     place.value = urlStr(q.place)
     method.value = urlStr(q.m)
+    wishOnly.value = urlBool(q.wl)
+    followOnly.value = urlBool(q.fo)
     sortFromUrl(sort, q)
     pendingOpen = urlStr(q.o)
   },
   write: () => ({
-    q: query.value.trim(), sys: system.value, place: place.value, m: method.value,
+    q: query.value.trim(), sys: system.value, place: place.value, m: method.value, wl: wishOnly.value, fo: followOnly.value,
     ...sortToUrl(sort, 'name'), o: openKey.value,
   }),
 })

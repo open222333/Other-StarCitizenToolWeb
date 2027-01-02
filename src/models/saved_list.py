@@ -74,6 +74,10 @@ class SavedList:
             return []
         return [self.key(d) for d in self.col().find({'player_id': pid}, {'kind': 1, 'ref_id': 1})]
 
+    def ids(self, player_id, kind: str) -> list:
+        """這位玩家存的那一種的 ref_id（列表「只看願望清單」「只看關注」用）。"""
+        return [k['ref_id'] for k in self.keys(player_id) if k['kind'] == kind]
+
     @staticmethod
     def key(doc: dict) -> dict:
         return {'_id': str(doc['_id']), 'kind': doc['kind'], 'ref_id': doc['ref_id']}

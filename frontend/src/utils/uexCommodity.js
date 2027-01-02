@@ -177,3 +177,13 @@ export function loadLocationZh(names) {
 export function locationPathLabel(path) {
   return (path || []).map(locationZh).join(' › ')
 }
+
+/** 礦物／商品的價格區塊：關聯的 UEX 商品（uex）分成精煉品、原礦各一段 [{ id, label, code }]；一般商品用 uex.label 當標題 */
+export function commoditySections(uex) {
+  const u = uex
+  if (!u) return []
+  const out = []
+  if (u.id) out.push({ id: String(u.id), label: u.label || (u.is_raw ? '原礦' : '精煉品'), code: u.code })
+  if (u.raw_id && String(u.raw_id) !== String(u.id)) out.push({ id: String(u.raw_id), label: '原礦', code: u.raw_code })
+  return out
+}

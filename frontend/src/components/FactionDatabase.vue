@@ -26,6 +26,7 @@
             <label class="form-label small fw-semibold mb-1" for="fdb-has">任務</label>
             <MultiSelectFilter id="fdb-has" v-model="hasMissions" :options="HAS_MISSION_OPTIONS" label="任務" placeholder="全部" block />
           </div>
+          <SavedOnlyFilter v-model:follow="followOnly" class="col-12" />
         </div>
         <div v-if="hasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
           <span class="small text-muted">符合 {{ rows.length }} 個勢力</span>
@@ -77,6 +78,7 @@
                     <td v-if="cols.show('mission_count')" class="text-end" data-label="任務數">{{ f.mission_count }}</td>
                     <td v-if="cols.show('bp_missions')" class="text-end d-none d-md-table-cell" data-label="有藍圖的任務">{{ f.blueprint_mission_count || 0 }}</td>
                     <td class="text-end pe-3 sf-stack__actions">
+                      <FollowButton kind="faction" :ref-id="f._id" :name="zhName(f) || f.name" icon class="me-1" />
                       <button type="button" class="btn btn-sm btn-info text-nowrap" :aria-expanded="openId === f._id ? 'true' : 'false'"
                         @click="openId = openId === f._id ? '' : f._id">
                         <i class="bi me-1" :class="openId === f._id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>聲望
@@ -104,6 +106,10 @@
 </template>
 
 <script setup>
+import SavedOnlyFilter from '@/components/SavedOnlyFilter.vue'
+import { useSavedOnly } from '@/composables/useSavedOnly'
+import { follows } from '@/utils/myFollows'
+import FollowButton from '@/components/FollowButton.vue'
 import { computed, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
 import FactionReputation from '@/components/FactionReputation.vue'
@@ -113,7 +119,7 @@ import SortSelect from '@/components/SortSelect.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useTableSort } from '@/composables/useTableSort'
-import { urlArr, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
+import { urlArr, urlBool, urlStr, sortFromUrl, sortToUrl, useUrlSync } from '@/composables/useUrlSync'
 import { missionTypeLabel } from '@/utils/mission'
 import { loadTranslations, translate } from '@/utils/translations'
 
@@ -164,20 +170,22 @@ const typeSel = ref([])
 // 任務：有任務／沒有任務（選項直接列出來，可複選；都選或都沒選＝全部），預設只列有任務的
 const HAS_MISSION_OPTIONS = [{ value: '1', label: '有任務' }, { value: '0', label: '沒有任務' }]
 const hasMissions = ref(['1'])
+const { on: followOnly, active: followActive, pass: inFollow } = useSavedOnly(follows)
 const optionsOf = key => [...new Set(factions.value.flatMap(f => f[key] || []))]
   .map(v => ({ value: v, label: typeLabel(v) })).sort((a, b) => a.label.localeCompare(b.label, 'zh-Hant'))
 const scopeOptions = computed(() => optionsOf('scopes'))
 const typeOptions = computed(() => optionsOf('mission_types'))
-const hasFilter = computed(() => !!(query.value.trim() || scopeSel.value.length || typeSel.value.length || hasMissions.value.length))
+const hasFilter = computed(() => !!(query.value.trim() || scopeSel.value.length || typeSel.value.length || hasMissions.value.length || followActive.value))
 function clearFilters() {
   query.value = ''
   scopeSel.value = []
   typeSel.value = []
   hasMissions.value = []
+  followOnly.value = false
 }
 const rows = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return factions.value.filter(f => (!q || [f.name, f.name_zh, translate('faction', f.name)].some(x => (x || '').toLowerCase().includes(q)))
+  return factions.value.filter(f => inFollow('faction', f._id) && (!q || [f.name, f.name_zh, translate('faction', f.name)].some(x => (x || '').toLowerCase().includes(q)))
     && (!scopeSel.value.length || scopeSel.value.some(s => (f.scopes || []).includes(s)))
     && (!typeSel.value.length || typeSel.value.some(t => (f.mission_types || []).includes(t)))
     && (hasMissions.value.length !== 1 || (hasMissions.value[0] === '1' ? f.mission_count > 0 : !f.mission_count)))
@@ -203,13 +211,14 @@ useUrlSync(props.urlPrefix, {
     scopeSel.value = urlArr(q.scope)
     typeSel.value = urlArr(q.t)
     if (q.hm) hasMissions.value = urlStr(q.hm) === 'all' ? [] : urlArr(q.hm)
+    followOnly.value = urlBool(q.fo)
     sortFromUrl(sort, q)
     openId.value = urlStr(q.o)
   },
   write: () => ({
     q: query.value.trim(), scope: scopeSel.value, t: typeSel.value,
     hm: hasMissions.value.length === 1 && hasMissions.value[0] === '1' ? '' : hasMissions.value.length ? hasMissions.value : 'all',
-    ...sortToUrl(sort, 'name'), o: openId.value,
+    fo: followOnly.value, ...sortToUrl(sort, 'name'), o: openId.value,
   }),
 })
 </script>

@@ -143,6 +143,29 @@ def _commodity_summary(cid: str, commodity: Optional[dict], price_row: Optional[
     }
 
 
+def commodity_briefs(ids) -> dict:
+    """{商品 id（字串）: {id, code, name, kind, is_illegal}}，查不到的不回。"""
+    return {cid: _commodity_summary(cid, c) for cid, c in _commodity_map(ids).items()}
+
+
+def price_summaries(ids) -> dict:
+    """{商品 id（字串）: {buy_min, buy_count, sell_max, sell_count}}：各終端最低買價、最高收購價（只算 > 0 的，
+    原礦的收購價在 RAW_PRICES）；沒有的那一邊是 None／0，兩邊都沒有的不回。"""
+    by_variant = {v: str(i) for i in ids for v in _id_variants(i)}
+    found: dict = {}
+    for source in (PRICES, RAW_PRICES) if by_variant else ():
+        for row in get_db()[source].find({'id_commodity': {'$in': list(by_variant)}},
+                                         {'id_commodity': 1, 'price_buy': 1, 'price_sell': 1}):
+            hit = found.setdefault(by_variant[row['id_commodity']], {'buy': [], 'sell': []})
+            for side in ('buy', 'sell'):
+                price = _num(row.get(f'price_{side}'))
+                if price and price > 0:
+                    hit[side].append(price)
+    return {cid: {'buy_min': min(v['buy'], default=None), 'buy_count': len(v['buy']),
+                  'sell_max': max(v['sell'], default=None), 'sell_count': len(v['sell'])}
+            for cid, v in found.items() if v['buy'] or v['sell']}
+
+
 def _newer(a: dict, b: dict) -> dict:
     """同一個「商品 × 終端」重複時取較新的那筆（理論上 _id 已經保證唯一，這裡只是防呆）。"""
     return a if (_num(a.get('date_modified')) or 0) >= (_num(b.get('date_modified')) or 0) else b

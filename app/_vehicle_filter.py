@@ -23,16 +23,18 @@ def vehicle_filter_args() -> dict:
     }
 
 
-def vehicle_id_limits(acquire, auec_range, rent_range=(None, None), features=(), owned=None, bought=None):
+def vehicle_id_limits(acquire, auec_range, rent_range=(None, None), features=(), owned=None, bought=None, only=None):
     """「取得方式」「其他資料」「我已擁有／未擁有」與「遊戲幣購買價／租船價範圍」先算出符合的 vehicle uuid
     （欄位之間取交集，同一欄位多選取聯集）；都沒有回 None。
     owned＝(True／False, 我的艦隊 uuid)：False 是「未擁有」，用「全部載具 − 我的艦隊」算。
-    bought＝所選購買地點買得到的 {uuid: {buy_min}}（None＝沒選地點）；有選時購買價範圍比那裡的價格。"""
+    bought＝所選購買地點買得到的 {uuid: {buy_min}}（None＝沒選地點）；有選時購買價範圍比那裡的價格。
+    only＝只在這些 uuid 裡找（願望清單；None＝不限）。"""
     from src.models import vehicle_features
-    ids = None
+    ids = None if only is None else set(only)
     if acquire:
-        ids = uex_vehicle_price.vehicle_ids_with([a for a in acquire if a in ('buy', 'rent')])
-        ids |= vehicle_features.ids_with_any([a for a in acquire if a in ('wikelo', 'store')])
+        got = uex_vehicle_price.vehicle_ids_with([a for a in acquire if a in ('buy', 'rent')])
+        got |= vehicle_features.ids_with_any([a for a in acquire if a in ('wikelo', 'store')])
+        ids = got if ids is None else ids & got
     if features:
         got = vehicle_features.ids_with_any(features)
         ids = got if ids is None else ids & got

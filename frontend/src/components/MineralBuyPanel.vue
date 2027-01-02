@@ -37,7 +37,7 @@ import { computed, reactive, watch } from 'vue'
 import PlaceExportBar from '@/components/PlaceExportBar.vue'
 import { usePlacePicks } from '@/composables/usePlacePicks'
 import { getJson as fetchJson } from '@/utils/getJson'
-import { fmtAuec, loadLocationZh, locationLabel } from '@/utils/uexCommodity'
+import { commoditySections, fmtAuec, loadLocationZh, locationLabel } from '@/utils/uexCommodity'
 
 const props = defineProps({
   /** 礦床成分的 uex：{ id, code, raw_id, raw_code, is_raw }；label＝區塊標題（不給就是「原礦」／「精煉品」，願望清單的貨物給商品名稱） */
@@ -47,14 +47,7 @@ const props = defineProps({
   name: { type: String, default: '' },
 })
 const PREVIEW = 5
-const sections = computed(() => {
-  const u = props.uex
-  if (!u) return []
-  const out = []
-  if (u.id) out.push({ id: String(u.id), label: u.label || (u.is_raw ? '原礦' : '精煉品'), code: u.code })
-  if (u.raw_id && String(u.raw_id) !== String(u.id)) out.push({ id: String(u.raw_id), label: '原礦', code: u.raw_code })
-  return out
-})
+const sections = computed(() => commoditySections(props.uex))
 const rows = reactive({})        // commodity id → rows（undefined＝載入中）
 const expanded = reactive({})
 const shown = id => (expanded[id] ? rows[id] : rows[id].slice(0, PREVIEW))

@@ -9,10 +9,12 @@ token 都可以）：玩家頁點藍圖名稱看「解鎖任務」要打 /missio
 
 from flask import Blueprint, jsonify, request
 
+from app._holders import saved_only
 from app._shared import paging, multi_arg
 from src.limiter import HEAVY_LIMIT, SEARCH_LIMIT, limiter
 from src.permissions import viewer_sees_hidden, visibility_arg, public_api
 
+from src.models.follow import FOLLOWS
 from src.models.sorting import sort_args
 from src.models.mission import MAX_LIMIT, Faction, Mission
 
@@ -43,6 +45,7 @@ def list_missions():
       - {in: query, name: rep_min,       type: number,  description: "得到的聲望數量下限"}
       - {in: query, name: rep_max,       type: number,  description: "得到的聲望數量上限"}
       - {in: query, name: standing,      type: string,  description: "聲望門檻（階級名稱），可重複帶；__none__ = 沒有門檻"}
+      - {in: query, name: followed,      type: integer, description: "玩家 token 用：1 = 只看自己關注的（後台 token、沒登入時忽略）"}
       - {in: query, name: missing_zh,    type: integer, description: "1 = 只看沒有中文標題的"}
       - {in: query, name: id,            type: string,  description: "指定單一任務 uuid（從別頁跳過來用）"}
       - {in: query, name: blueprint_uuid, type: string, description: "只看會給這張藍圖的任務"}
@@ -76,6 +79,7 @@ def list_missions():
         missing_zh=request.args.get('missing_zh') == '1',
         mission_id=(request.args.get('id') or '').strip(),
         blueprint_uuid=(request.args.get('blueprint_uuid') or '').strip(),
+        only_ids=saved_only('followed', FOLLOWS, 'mission'),
         visible_only=not sees_hidden,
         visibility=visibility_arg(request.args) if sees_hidden else None,
     )

@@ -47,6 +47,12 @@ export function useMyFleet($p) {
   const fleetPicked = ref(new Set())
   // 只顯示概念船（資料庫 › 艦船才有這個開關）
   const myFleetConceptOnly = ref(false)
+  // 只看願望清單（資料庫 › 艦船、登記船艦資料）；打開時「持有」改成不限，已經有一艘、想再買的才不會被藏起來
+  const myFleetWished = ref(false)
+  function setFleetWished(on) {
+    myFleetWished.value = on
+    if (on) fleetOwnedModel.value = ''
+  }
   // 購買地點（資料庫 › 艦船、登記船艦資料才有）：遊戲幣買得到的星系／行星／地點
   const myFleetBuy = ref(emptyBuyArea())
   const myFleetTypes = ref([])
@@ -60,8 +66,9 @@ export function useMyFleet($p) {
   // 登記視窗跟資料庫 › 艦船一樣有「持有」「概念船」（視窗開著時以視窗為準）
   const dbMode = () => $p.fleetDataOpen.value || $p.itemsVehActive.value
   const ownedNow = () => ($p.isGuest.value ? '' : fleetOwnedModel.value)
+  const wishedNow = () => !$p.isGuest.value && myFleetWished.value
   const modeCount = computed(() => (dbMode()
-    ? (myFleetConceptOnly.value ? 1 : 0) + (ownedNow() ? 1 : 0) + buyAreaCount(myFleetBuy.value)
+    ? (myFleetConceptOnly.value ? 1 : 0) + (ownedNow() ? 1 : 0) + (wishedNow() ? 1 : 0) + buyAreaCount(myFleetBuy.value)
     : myFleetTags.value.length))
   const fleetSheetCount = computed(() => myFleetAcquire.value.length + myFleetFeatures.value.length + myFleetTypes.value.length
     + myFleetSizes.value.length + myFleetMfrs.value.length + myFleetRoles.value.length + fleetRangeCount.value
@@ -76,6 +83,7 @@ export function useMyFleet($p) {
     manufacturers: myFleetMfrs.value, roles: myFleetRoles.value, acquire: myFleetAcquire.value,
     features: myFleetFeatures.value,
     owned: dbMode() ? ownedNow() : '',
+    wishlisted: dbMode() && wishedNow(),
     conceptOnly: dbMode() && myFleetConceptOnly.value,
     buyArea: dbMode() ? myFleetBuy.value : null,
     // 範圍條件整份複製（讀到每一層，拉條改了才會重新查）
@@ -212,6 +220,7 @@ export function useMyFleet($p) {
     }
     myFleetTags.value = []
     myFleetConceptOnly.value = false
+    myFleetWished.value = false
     myFleetBuy.value = emptyBuyArea()
     myFleetTypes.value = []
     myFleetSizes.value = []
@@ -585,6 +594,8 @@ export function useMyFleet($p) {
     toggleUnitTag,
     addUnitTag,
     myFleetConceptOnly,
+    myFleetWished,
+    setFleetWished,
     myFleetTypes,
     myFleetSizes,
     myFleetMfrs,

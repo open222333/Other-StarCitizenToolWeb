@@ -157,3 +157,23 @@ def test_fleet_add_units_limits(app):
     with pytest.raises(ValueError, match='標籤最多'):
         Fleet.add_units_for_player(pid, 'v-1', 'Avenger', 1, tags=['x' * 30])
     assert Fleet.add_units_for_player(pid, 'v-1', 'Avenger', 1)['quantity'] == MAX_QUANTITY
+
+
+def test_lists_wishlisted_only(client, app):
+    """物品、艦船列表「只看願望清單」（?wishlisted=1）；沒登入時忽略。只有收購價的商品，願望清單算沒有買價。"""
+    db = get_db()
+    db['item_master'].insert_many([{'_id': f'i{n}', 'name': f'Item {n}', 'name_lower': f'item {n}', 'is_current': True} for n in range(2)])
+    db['vehicle_master'].insert_many([{'_id': f'v{n}', 'name': f'Ship {n}', 'name_lower': f'ship {n}', 'is_current': True} for n in range(2)])
+    db['uex_commodities'].insert_one({'_id': '9', 'id': 9, 'name': 'Scrap'})
+    db['uex_commodities_prices'].insert_one({'_id': 'p', 'id_commodity': 9, 'id_terminal': 1, 'price_buy': 0, 'price_sell': 50})
+    alice = _register(client, 'AlicePilot')
+    for kind, ref in (('item', 'i1'), ('vehicle', 'v0'), ('commodity', '9')):
+        assert client.post('/player/wishlist', json={'kind': kind, 'ref_id': ref}, headers=alice).status_code == 201
+
+    def ids(path, headers=None, **params):
+        return {r['_id'] for r in client.get(path, query_string={'wishlisted': 1, **params}, headers=headers).get_json()['data']}
+    assert ids('/item/', alice) == {'i1'} and ids('/item/') == {'i0', 'i1'}
+    assert ids('/item/vehicles', alice) == {'v0'} and ids('/item/vehicles') >= {'v0', 'v1'}
+    assert ids('/item/vehicles', alice, acquire='buy') == set(), '跟其他條件取交集'
+    rows = {r['ref_id']: r for r in client.get('/player/wishlist', headers=alice).get_json()['data']}
+    assert rows['9']['price'] is None

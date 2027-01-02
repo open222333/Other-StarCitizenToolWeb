@@ -38,6 +38,7 @@
               <SfToggle v-model="bpHasMissionsOnly">只看需任務解鎖</SfToggle>
               <SfToggle v-if="bpDataOpen" v-model="bpUnregisteredOnly">只顯示未登記</SfToggle>
               <SfToggle v-else-if="itemsBpUnregShown" v-model="itemsBpUnregisteredOnly">只顯示未登記</SfToggle>
+              <SavedOnlyToggle v-if="itemsBpUnregShown" :list="follows" :model-value="itemsBpFollowed" @update:model-value="setItemsBpFollowed" />
             </div>
           </div>
         </SfFilterSheet>
@@ -142,6 +143,8 @@
 </template>
 
 <script setup>
+import SavedOnlyToggle from '@/components/SavedOnlyToggle.vue'
+import { follows } from '@/utils/myFollows'
 import { eventText } from '@/utils/blueprintUnlock'
 import { defineAsyncComponent, inject } from 'vue'
 import { craftDuration } from '@/utils/craftCalc'
@@ -156,7 +159,7 @@ const BlueprintCalculator = defineAsyncComponent(() => import('@/components/Blue
 
 const {
   loadBlueprints, bpCardTarget, bpFilterQuery, blueprintNameMeta, bpSheetCount, clearBpFilter, myBpTypes,
-  bpHasMissionsOnly, bpUnregisteredOnly, itemsBpUnregShown, itemsBpUnregisteredOnly, bpFilterActive,
+  bpHasMissionsOnly, bpUnregisteredOnly, itemsBpUnregShown, itemsBpUnregisteredOnly, itemsBpFollowed, setItemsBpFollowed, bpFilterActive,
   filteredBlueprints, visibleBlueprints, blueprintError, loadingBlueprints, myBpSort, showRecipe,
   bpQualityRef, removeBlueprint, recipeFor, focusBpUuid,
 } = inject('myBlueprints')

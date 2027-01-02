@@ -207,22 +207,6 @@ def _num(value) -> Optional[float]:
     return n if n > 0 else None
 
 
-def _commodity_prices(ids: list) -> dict:
-    """{商品 id: {buy_min, buy_count}}（UEX 商品在各終端的買價，只算 > 0 的）。"""
-    from src.models.uex_commodity_price import PRICES, _id_variants
-    if not ids:
-        return {}
-    by_variant = {v: i for i in ids for v in _id_variants(i)}
-    found: dict = {}
-    for row in get_db()[PRICES].find({'id_commodity': {'$in': list(by_variant)}, 'price_buy': {'$gt': 0}},
-                                     {'id_commodity': 1, 'price_buy': 1}):
-        cid = by_variant.get(row.get('id_commodity'))
-        price = _num(row.get('price_buy'))
-        if cid and price:
-            found.setdefault(cid, []).append(price)
-    return {cid: {'buy_min': min(v), 'buy_count': len(v)} for cid, v in found.items()}
-
-
 def list_for_player(player_id) -> dict:
     """{rows: [...], totals: {auec, auec_missing, usd, usd_missing}}；新加入的在前。
 
@@ -231,6 +215,7 @@ def list_for_player(player_id) -> dict:
           subtotal_auec, subtotal_usd, missing（主檔已經找不到）, register（已購買登記到 'fleet'／'inventory'／None）
     """
     from src.models import uex_item_price, uex_vehicle_price
+    from src.models.uex_commodity_price import price_summaries
     from src.sc_zh import item_name_zh, mining_resource_name_zh, vehicle_name_zh
     pid = _oid(player_id)
     if pid is None:
@@ -251,7 +236,7 @@ def list_for_player(player_id) -> dict:
                                                                {'name': 1, 'class_name': 1, 'game_name': 1, 'msrp': 1})}
     vehicle_prices = uex_vehicle_price.summary_map(ids['vehicle']) if ids['vehicle'] else {}
     commodities = _commodity_docs(ids['commodity'])
-    commodity_prices = _commodity_prices(ids['commodity'])
+    commodity_prices = price_summaries(ids['commodity'])
 
     rows = []
     totals = {'auec': 0.0, 'auec_missing': 0, 'usd': 0.0, 'usd_missing': 0}
@@ -277,7 +262,8 @@ def list_for_player(player_id) -> dict:
             if master:
                 # 跟合約分配的貨物選單同一套（nav.commodities）：礦物名稱優先，再查物品翻譯
                 name_zh = mining_resource_name_zh(name=master.get('name') or '') or item_name_zh(master.get('name') or '')
-            price = commodity_prices.get(ref)
+            p = commodity_prices.get(ref)
+            price = {'buy_min': p['buy_min'], 'buy_count': p['buy_count']} if p and p['buy_min'] else None
         name = (master or {}).get('name') or d.get('name')
         subtotal_auec = price['buy_min'] * qty if price else None
         subtotal_usd = usd * qty if usd else None

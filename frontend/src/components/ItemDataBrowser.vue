@@ -110,6 +110,8 @@
 </template>
 
 <script setup>
+import { useSavedReload } from '@/composables/useSavedOnly'
+import { wishlist } from '@/utils/myWishlist'
 import BuyPlace from '@/components/BuyPlace.vue'
 import { buyAreaParams } from '@/utils/buyArea'
 import { sameNameHint } from '@/utils/itemSameName'
@@ -165,6 +167,7 @@ async function reload(nextOffset = 0) {
   for (const [k, vs] of Object.entries(buyAreaParams(f.buyArea))) vs.forEach(v => params.append(k, v))
   ;(f.dismantle || []).forEach(v => params.append('dismantle', v))
   if (f.dismantlable) params.append('dismantlable', '1')
+  if (f.wishlisted) params.set('wishlisted', '1')
   for (const [k, v] of Object.entries(sort.params.value)) params.set(k, v)
   const res = await props.fetcher(`/item/?${params.toString()}`)
   const data = res ? await res.json().catch(() => null) : null
@@ -240,6 +243,8 @@ watch(() => props.filters, (f) => {
   timer = setTimeout(() => reload(0), 300)
 }, { deep: true })
 onBeforeUnmount(() => clearTimeout(timer))
+
+useSavedReload(wishlist, () => loaded && !!props.filters?.wishlisted, { rows, offset, limit, reload })
 
 defineExpose({ refresh: () => { if (loaded) reload(offset.value) } })
 

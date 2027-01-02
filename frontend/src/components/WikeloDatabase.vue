@@ -20,7 +20,8 @@
           </div>
         </div>
         <div v-if="hasInventory || hasFilter" class="d-flex flex-wrap align-items-center gap-2 mt-2">
-          <div v-if="hasInventory" class="sf-pills"><SfToggle v-model="readyOnly">只看我現在能換的</SfToggle></div>
+          <div v-if="hasInventory" class="sf-pills"><SfToggle v-model="readyOnly">只看我現在能換的</SfToggle>
+            <SavedOnlyToggle v-model="followOnly" :list="follows" /></div>
           <button v-if="hasFilter" type="button" class="btn btn-sm btn-warning ms-auto" @click="clearFilters">清除篩選</button>
         </div>
       </div>
@@ -49,6 +50,7 @@
                       <span class="fw-semibold">{{ t.title_zh || t.title }}</span>
                       <span v-if="t.title_zh" class="sf-name__en">{{ t.title }}</span>
                     </span>
+                    <FollowButton kind="wikelo" :ref-id="t._id" :name="t.title_zh || t.title" icon class="ms-2" />
                   </td>
                   <td v-if="cols.show('reward')" data-label="獎勵">
                     <div v-for="(r, i) in t.rewards" :key="r.item_uuid || i" class="wk-reward">
@@ -86,6 +88,10 @@
 </template>
 
 <script setup>
+import SavedOnlyToggle from '@/components/SavedOnlyToggle.vue'
+import { useSavedOnly } from '@/composables/useSavedOnly'
+import { follows } from '@/utils/myFollows'
+import FollowButton from '@/components/FollowButton.vue'
 import { filterByName } from '@/utils/nameSearch'
 import { computed, ref, watch } from 'vue'
 import { useColumns } from '@/composables/useColumns'
@@ -133,9 +139,10 @@ const error = ref('')
 const query = ref('')
 const kinds = ref([])
 const readyOnly = ref(false)
-watch(() => props.find, (v) => { if (v?.q) { query.value = v.q; kinds.value = []; readyOnly.value = false } }, { immediate: true })
-const hasFilter = computed(() => !!query.value.trim() || kinds.value.length > 0 || readyOnly.value)
-function clearFilters() { query.value = ''; kinds.value = []; readyOnly.value = false }
+const { on: followOnly, active: followActive, pass: inFollow } = useSavedOnly(follows)
+watch(() => props.find, (v) => { if (v?.q) { query.value = v.q; kinds.value = []; readyOnly.value = false; followOnly.value = false } }, { immediate: true })
+const hasFilter = computed(() => !!query.value.trim() || kinds.value.length > 0 || readyOnly.value || followActive.value)
+function clearFilters() { query.value = ''; kinds.value = []; readyOnly.value = false; followOnly.value = false }
 
 async function load() {
   loading.value = true
@@ -180,6 +187,7 @@ function openTrade(t) {
 // 名稱搜尋跟其他資料庫同一套（utils/nameSearch.js）：比對交易名稱、獎勵與需要的物品名稱
 const shown = computed(() => {
   const rows2 = rows.value.filter((t) => {
+    if (!inFollow('wikelo', t._id)) return false
     if (kinds.value.length && !(t.rewards || []).some(r => kinds.value.includes(rewardKind(r)))) return false
     if (readyOnly.value && hasInventory.value && progress(t).missing > 0) return false
     return true
@@ -208,11 +216,12 @@ useUrlSync(props.urlPrefix, {
     query.value = urlStr(q.q)
     kinds.value = urlArr(q.k)
     readyOnly.value = urlBool(q.ready)
+    followOnly.value = urlBool(q.fo)
     sortFromUrl(sort, q)
     pendingOpen = urlStr(q.o)
   },
   write: () => ({
-    q: query.value.trim(), k: kinds.value, ready: readyOnly.value, ...sortToUrl(sort), o: tradeOpen.value && trade.value ? trade.value._id : '',
+    q: query.value.trim(), k: kinds.value, ready: readyOnly.value, fo: followOnly.value, ...sortToUrl(sort), o: tradeOpen.value && trade.value ? trade.value._id : '',
   }),
 })
 </script>

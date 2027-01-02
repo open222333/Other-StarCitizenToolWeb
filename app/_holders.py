@@ -13,6 +13,20 @@ def self_scid() -> str:
     return identity.split(':', 1)[1] if identity.startswith('player:') else ''
 
 
+def self_player_id() -> str:
+    """玩家 token 的玩家 _id（字串）；後台 token、沒登入回空字串。"""
+    scid = self_scid()
+    player = Player.find_by_star_citizen_id(scid) if scid else None
+    return str(player['_id']) if player else ''
+
+
+def saved_only(param: str, saved_list, kind: str):
+    """列表「只看願望清單」（?wishlisted=1）「只看關注」（?followed=1）：自己清單裡那一種的 id；
+    沒帶參數、後台 token、沒登入都回 None（不限）。saved_list＝src/models/saved_list.py 的 SavedList。"""
+    player_id = self_player_id() if request.args.get(param) == '1' else ''
+    return saved_list.ids(player_id, kind) if player_id else None
+
+
 def holder_args() -> dict:
     """{player_scid, holders, qty}，直接傳給 find_holders／search_filtered。
     player_scid：沒有篩是空字串；有篩是清單（選的玩家 ∩ 有公開 Discord 的），空清單＝沒有人符合。"""
